@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="theme-color" content="#e53935" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Notatnik Mamy</title>
+  <link rel="manifest" href="manifest.json" />
+  <style>
+    :root {
+      --primary: #e53935;
+      --primary-dark: #c62828;
+      --bg: #fafafa;
+      --card: #ffffff;
+      --text: #212121;
+      --muted: #757575;
+      --star: #fbc02d;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      padding-bottom: 90px;
+    }
+    header {
+      background: var(--primary);
+      color: white;
+      padding: 16px 20px;
+      text-align: center;
+      font-size: 1.4rem;
+      font-weight: 700;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    }
+    .container { max-width: 600px; margin: 0 auto; padding: 16px; }
+    .btn-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr 1fr;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    button {
+      border: none;
+      border-radius: 12px;
+      padding: 12px 8px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .btn-mow {
+      grid-column: 1 / -1;
+      background: var(--primary);
+      color: white;
+      font-size: 1.3rem;
+      padding: 18px;
+      margin-bottom: 12px;
+    }
+    .btn-mow:active { background: var(--primary-dark); }
+    .btn-secondary { background: #eee; color: var(--text); }
+    .btn-ai { background: #1976d2; color: white; }
+    .btn-star { background: var(--star); color: #333; }
+    .btn-filter { background: #7b1fa2; color: white; }
+
+    .lista { display: flex; flex-direction: column; gap: 10px; }
+    .item {
+      background: var(--card);
+      border-radius: 14px;
+      padding: 14px 16px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+    }
+    .item.wazne { border-left: 5px solid var(--star); }
+    .item-text { flex: 1; line-height: 1.4; word-break: break-word; }
+    .item-data { font-size: 0.8rem; color: var(--muted); margin-bottom: 4px; }
+    .item-actions { display: flex; gap: 6px; flex-shrink: 0; }
+    .item-actions button {
+      width: 36px; height: 36px;
+      border-radius: 50%;
+      font-size: 1rem;
+      padding: 0;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      padding: 40px 20px;
+      font-size: 1.1rem;
+    }
+    .modal {
+      position: fixed; inset: 0;
+      background: rgba(0,0,0,0.5);
+      display: none; align-items: center; justify-content: center;
+      z-index: 200; padding: 20px;
+    }
+    .modal.show { display: flex; }
+    .modal-content {
+      background: white;
+      border-radius: 16px;
+      padding: 24px;
+      width: 100%; max-width: 400px;
+    }
+    .modal-content h3 { margin-bottom: 16px; }
+    .modal-content input, .modal-content textarea {
+      width: 100%;
+      padding: 12px;
+      border: 1px solid #ddd;
+      border-radius: 10px;
+      font-size: 1rem;
+      margin-bottom: 16px;
+    }
+    .modal-buttons { display: flex; gap: 10px; }
+    .modal-buttons button { flex: 1; padding: 12px; }
+    .btn-ok { background: var(--primary); color: white; }
+    .btn-cancel { background: #eee; }
+  </style>
+</head>
+<body>
+  <header>Notatnik Mamy</header>
+
+  <div class="container">
+    <button class="btn-mow" id="btnMow">🎤  MÓW</button>
+
+    <div class="btn-row">
+      <button class="btn-secondary" id="btnDzis">Dziś</button>
+      <button class="btn-ai" id="btnAI">AI</button>
+      <button class="btn-star" id="btnWazne">★ Ważne</button>
+      <button class="btn-filter" id="btnFiltr">Filtr ★</button>
+    </div>
+
+    <div class="lista" id="lista"></div>
+    <div class="empty" id="empty" style="display:none;">Brak notatek.<br>Naciśnij MÓW, żeby dodać.</div>
+  </div>
+
+  <!-- Modal edycji -->
+  <div class="modal" id="modalEdycja">
+    <div class="modal-content">
+      <h3>Edytuj wpis</h3>
+      <textarea id="editText" rows="4"></textarea>
+      <div class="modal-buttons">
+        <button class="btn-cancel" id="btnAnuluj">Anuluj</button>
+        <button class="btn-ok" id="btnZapisz">Zapisz</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal AI -->
+  <div class="modal" id="modalAI">
+    <div class="modal-content">
+      <h3>Wyślij do AI</h3>
+      <p style="margin-bottom:16px;color:#666;">Wybierz zakres notatek:</p>
+      <div style="display:flex;flex-direction:column;gap:10px;">
+        <button class="btn-ai" data-zakres="dzis">Dziś</button>
+        <button class="btn-ai" data-zakres="7dni">Ostatnie 7 dni</button>
+        <button class="btn-ai" data-zakres="miesiac">Ten miesiąc</button>
+        <button class="btn-ai" data-zakres="wszystko">Wszystko</button>
+        <button class="btn-cancel" id="btnAIAnuluj">Anuluj</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ========== DANE ==========
+    let sprawy = JSON.parse(localStorage.getItem("sprawy") || "[]");
+    let tylkoWazne = false;
+    let edytowanyId = null;
+
+    // ========== POMOCNICZE ==========
+    function dzisiejszaData() {
+      return new Date().toISOString().slice(0, 10);
+    }
+    function zapisz() {
+      localStorage.setItem("sprawy", JSON.stringify(sprawy));
+      render();
+    }
+    function generujId() {
+      return Date.now().toString(36) + Math.random().toString(36).slice(2);
+    }
+
+    // ========== RENDER ==========
+    function render() {
+      const lista = document.getElementById("lista");
+      const empty = document.getElementById("empty");
+      lista.innerHTML = "";
+
+      let doPokazania = tylkoWazne
+        ? sprawy.filter(s => s.wazne)
+        : sprawy;
+
+      // sortuj od najnowszych
+      doPokazania = [...doPokazania].sort((a, b) => b.data.localeCompare(a.data) || b.id.localeCompare(a.id));
+
+      if (doPokazania.length === 0) {
+        empty.style.display = "block";
+        return;
+      }
+      empty.style.display = "none";
+
+      doPokazania.forEach(s => {
+        const div = document.createElement("div");
+        div.className = "item" + (s.wazne ? " wazne" : "");
+        div.innerHTML = `
+          <div class="item-text">
+            <div class="item-data">${s.data}${s.wazne ? " ★" : ""}</div>
+            ${s.tekst}
+          </div>
+          <div class="item-actions">
+            <button onclick="edytuj('${s.id}')" title="Edytuj">✏️</button>
+            <button onclick="usun('${s.id}')" title="Usuń">🗑️</button>
+          </div>
+        `;
+        lista.appendChild(div);
+      });
+    }
+
+    // ========== AKCJE ==========
+    function dodajWpis(tekst) {
+      if (!tekst.trim()) return;
+      sprawy.push({
+        id: generujId(),
+        data: dzisiejszaData(),
+        tekst: tekst.trim(),
+        wazne: false
+      });
+      zapisz();
+    }
+
+    window.edytuj = function(id) {
+      const s = sprawy.find(x => x.id === id);
+      if (!s) return;
+      edytowanyId = id;
+      document.getElementById("editText").value = s.tekst;
+      document.getElementById("modalEdycja").classList.add("show");
+    };
+
+    window.usun = function(id) {
+      if (!confirm("Na pewno usunąć ten wpis?")) return;
+      sprawy = sprawy.filter(x => x.id !== id);
+      zapisz();
+    };
+
+    // ========== PRZYCISKI ==========
+    document.getElementById("btnMow").onclick = () => {
+      if (!("webkitSpeechRecognition" in window) && !("SpeechRecognition" in window)) {
+        alert("Twoja przeglądarka nie obsługuje rozpoznawania mowy.\nUżyj Chrome lub Edge.");
+        return;
+      }
+      const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      const rec = new Recognition();
+      rec.lang = "pl-PL";
+      rec.interimResults = false;
+      rec.maxAlternatives = 1;
+
+      document.getElementById("btnMow").textContent = "Słucham...";
+      document.getElementById("btnMow").style.background = "#43a047";
+
+      rec.onresult = (e) => {
+        const tekst = e.results[0][0].transcript;
+        dodajWpis(tekst);
+      };
+      rec.onerror = () => alert("Błąd rozpoznawania mowy");
+      rec.onend = () => {
+        document.getElementById("btnMow").textContent = "🎤  MÓW";
+        document.getElementById("btnMow").style.background = "";
+      };
+      rec.start();
+    };
+
+    document.getElementById("btnDzis").onclick = () => {
+      const dzis = sprawy.filter(s => s.data === dzisiejszaData());
+      if (dzis.length === 0) {
+        alert("Brak spraw z dzisiaj.");
+        return;
+      }
+      const tekst = dzis.map(s => (s.wazne ? "★ " : "") + s.tekst).join("\n");
+      alert("Sprawy z dziś:\n\n" + tekst);
+    };
+
+    document.getElementById("btnWazne").onclick = () => {
+      // oznacz ostatnio kliknięty lub zapytaj
+      const zaznaczone = document.querySelector(".item");
+      // proste: oznacz pierwszą z listy lub pokaż wybór
+      if (sprawy.length === 0) return alert("Brak notatek");
+      // oznaczamy ostatnią dodaną jako ważną (lub możesz kliknąć na listę)
+      // lepsze: dodajemy przełącznik przy edycji, na razie prosty sposób:
+      const ostatnia = sprawy[sprawy.length - 1];
+      ostatnia.wazne = !ostatnia.wazne;
+      zapisz();
+      alert(ostatnia.wazne ? "Oznaczono jako ważne ★" : "Usunięto oznaczenie ważności");
+    };
+
+    // Lepsze oznaczanie ważności – po kliknięciu w tekst
+    document.getElementById("lista").addEventListener("click", (e) => {
+      if (e.target.closest(".item-actions")) return;
+      const item = e.target.closest(".item");
+      if (!item) return;
+      // znajdź id po tekście (proste)
+      const tekst = item.querySelector(".item-text").innerText.split("\n").slice(1).join("\n").trim();
+      const s = sprawy.find(x => x.tekst === tekst);
+      if (s) {
+        s.wazne = !s.wazne;
+        zapisz();
+      }
+    });
+
+    document.getElementById("btnFiltr").onclick = () => {
+      tylkoWazne = !tylkoWazne;
+      document.getElementById("btnFiltr").textContent = tylkoWazne ? "Pokaż wszystkie" : "Filtr ★";
+      render();
+    };
+
+    // AI
+    document.getElementById("btnAI").onclick = () => {
+      document.getElementById("modalAI").classList.add("show");
+    };
+    document.getElementById("btnAIAnuluj").onclick = () => {
+      document.getElementById("modalAI").classList.remove("show");
+    };
+
+    document.querySelectorAll("[data-zakres]").forEach(btn => {
+      btn.onclick = () => {
+        const zakres = btn.dataset.zakres;
+        let wybrane = [];
+        const dzisiaj = dzisiejszaData();
+
+        if (zakres === "dzis") {
+          wybrane = sprawy.filter(s => s.data === dzisiaj);
+        } else if (zakres === "7dni") {
+          const tydzienTemu = new Date();
+          tydzienTemu.setDate(tydzienTemu.getDate() - 7);
+          const od = tydzienTemu.toISOString().slice(0, 10);
+          wybrane = sprawy.filter(s => s.data >= od);
+        } else if (zakres === "miesiac") {
+          const miesiac = dzisiaj.slice(0, 7); // yyyy-MM
+          wybrane = sprawy.filter(s => s.data.startsWith(miesiac));
+        } else {
+          wybrane = [...sprawy];
+        }
+
+        if (wybrane.length === 0) {
+          alert("Brak notatek w wybranym zakresie.");
+          return;
+        }
+
+        const tekst = "Przeszukaj te notatki i wskaż ważne sprawy, wizyty u lekarza, terminy:\n\n" +
+          wybrane.map(s => `${s.data} - ${s.wazne ? "★ " : ""}${s.tekst}`).join("\n");
+
+        // kopiuj do schowka + share
+        navigator.clipboard.writeText(tekst).then(() => {
+          alert("Skopiowano do schowka!\nMożesz teraz wkleić do ChatGPT / Gemini.");
+        }).catch(() => {
+          // fallback
+          prompt("Skopiuj ten tekst:", tekst);
+        });
+
+        // dodatkowo natywny share (jeśli dostępny)
+        if (navigator.share) {
+          navigator.share({ text: tekst }).catch(() => {});
+        }
+
+        document.getElementById("modalAI").classList.remove("show");
+      };
+    });
+
+    // Modal edycji
+    document.getElementById("btnAnuluj").onclick = () => {
+      document.getElementById("modalEdycja").classList.remove("show");
+      edytowanyId = null;
+    };
+    document.getElementById("btnZapisz").onclick = () => {
+      const nowyTekst = document.getElementById("editText").value.trim();
+      if (!nowyTekst || !edytowanyId) return;
+      const s = sprawy.find(x => x.id === edytowanyId);
+      if (s) {
+        s.tekst = nowyTekst;
+        zapisz();
+      }
+      document.getElementById("modalEdycja").classList.remove("show");
+      edytowanyId = null;
+    };
+
+    // start
+    render();
+
+    // Service Worker (PWA)
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("sw.js").catch(() => {});
+    }
+  </script>
+</body>
+</html>
