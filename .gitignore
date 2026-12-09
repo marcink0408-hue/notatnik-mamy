@@ -1,6 +1,9 @@
 # dependencies
 /node_modules
+/node_modules.old/
 /.pnp
+# Artefakty generowane przez skrypt postinstall (tesseract.js) przy każdej instalacji
+public/tesseract/
 .pnp.js
 
 # build
