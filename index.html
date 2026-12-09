@@ -411,6 +411,36 @@
     .btn-fab { position: fixed; bottom: 24px; right: 24px; width: 56px; height: 56px; background: linear-gradient(135deg, var(--c-violet), var(--c-violet-dark)); color: #fff; border-radius: 50%; box-shadow: var(--shadow-lg); display: flex; align-items: center; justify-content: center; font-size: 1.5rem; cursor: pointer; z-index: 150; transition: var(--transition); border: none; }
     .btn-fab:active { transform: scale(0.92); }
     @media (max-width: 899px) { .btn-fab { bottom: 90px; } }
+
+    /* MÓW – duży centralny przycisk dyktowania */
+    .btn-mow {
+      display: block;
+      margin: 0 auto 20px auto;
+      width: 100%;
+      max-width: 320px;
+      background: linear-gradient(135deg, var(--c-violet), var(--c-violet-dark));
+      color: #fff;
+      border: none;
+      border-radius: 30px;
+      padding: 24px;
+      font-family: inherit;
+      font-size: 1.6rem;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 10px 30px rgba(123,31,162,0.35);
+      transition: all 0.2s;
+      text-align: center;
+    }
+    .btn-mow:hover { filter: brightness(1.08); transform: translateY(-2px); }
+    .btn-mow:active { transform: translateY(2px); box-shadow: 0 6px 20px rgba(123,31,162,0.25); }
+    .btn-mow i { margin-right: 10px; }
+    .btn-mow.listening {
+      background: linear-gradient(135deg, var(--c-success), var(--c-success-dark));
+      box-shadow: 0 10px 30px rgba(76,175,80,0.35);
+      animation: mowPulse 1.5s infinite;
+    }
+    @keyframes mowPulse { 0% { box-shadow: 0 0 0 0 rgba(76,175,80,0.4); } 70% { box-shadow: 0 0 0 15px rgba(76,175,80,0); } 100% { box-shadow: 0 0 0 0 rgba(76,175,80,0); } }
+
     .badge-media { background: #FFF3E0; color: var(--c-warning); }
     .empty-state { text-align: center; padding: 48px 24px; color: var(--text-muted); }
     .empty-state i { font-size: 3rem; margin-bottom: 16px; color: var(--c-accent); display: block; opacity: 0.5; }
@@ -435,7 +465,7 @@
     .conn-bar { position: fixed; top: 0; left: 0; right: 0; padding: 8px 24px; background: var(--c-warning); color: white; font-size: 0.85rem; font-weight: 700; display: none; align-items: center; gap: 10px; z-index: 200; justify-content: center; }
     .conn-bar.show { display: flex; }
 
-    /* Sekcje â€“ nagĹ‚Ăłwki i siatki kart */
+    /* Sekcje – nagŁAlwki i siatki kart */
     .section-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px; padding-bottom: 14px; border-bottom: 1px solid var(--c-border); flex-wrap: wrap; gap: 12px; }
     .section-header > div { flex: 1; }
     .section-title { font-family: var(--font-head); font-size: 1.18rem; font-weight: 800; color: var(--text-main); display: flex; align-items: center; gap: 9px; }
@@ -459,7 +489,7 @@
 <body>
   <div class="conn-bar" id="connBar">
     <span class="status-dot status-offline" id="connDot"></span>
-    <span id="connText">ĹÄ…czono z Firebaseâ€¦</span>
+    <span id="connText">Łączono z Firebase…</span>
   </div>
 
   <header>
@@ -467,7 +497,7 @@
     <div class="logo"><img src="apple-touch-icon.png" alt="logo"></div>
     <div>
       <h1>Notatnik Mamy</h1>
-      <div class="sub">notatki Â· budĹĽet Â· paragony Â· dokumenty Â· media Â· AI</div>
+      <div class="sub">notatki · budżet · paragony · dokumenty · media · AI</div>
     </div>
   </header>
 
@@ -482,7 +512,7 @@
         <ul class="nav-list" style="margin:0;padding:0;list-style:none;">
           <li class="nav-item active" data-section="dashboard"><i class="fas fa-home"></i> <span>Pulpit</span></li>
           <li class="nav-item" data-section="notatnik"><i class="fas fa-sticky-note"></i> <span>Notatnik</span></li>
-          <li class="nav-item" data-section="budget"><i class="fas fa-wallet"></i> <span>BudĹĽet domowy</span></li>
+          <li class="nav-item" data-section="budget"><i class="fas fa-wallet"></i> <span>Budżet domowy</span></li>
           <li class="nav-item" data-section="receipts"><i class="fas fa-receipt"></i> <span>Paragony</span></li>
           <li class="nav-item" data-section="documents"><i class="fas fa-file-alt"></i> <span>Dokumenty</span></li>
           <li class="nav-item" data-section="media"><i class="fas fa-bolt"></i> <span>Media i rachunki</span></li>
@@ -492,8 +522,8 @@
         </ul>
       </nav>
       <div class="sidebar-foot">
-        <div id="userInfo" style="font-weight:800;color:#fff;margin-bottom:4px;">UĹĽytkownik lokalny</div>
-        <div style="font-size:0.72rem;opacity:0.8;">Firebase: <span id="connBadgeText" style="color:#E1BEE7;">â€”</span></div>
+        <div id="userInfo" style="font-weight:800;color:#fff;margin-bottom:4px;">Użytkownik lokalny</div>
+        <div style="font-size:0.72rem;opacity:0.8;">Firebase: <span id="connBadgeText" style="color:#E1BEE7;">—</span></div>
       </div>
     </aside>
   </div>
@@ -505,7 +535,7 @@
       <div class="section-header">
         <div>
           <div class="section-title"><i class="fas fa-home"></i> Pulpit</div>
-          <div class="section-sub">NajwaĹĽniejsze informacje na jeden rzut oka</div>
+          <div class="section-sub">Najważniejsze informacje na jeden rzut oka</div>
         </div>
         <div id="todayDate" style="font-weight:800;color:var(--c-violet-dark);"></div>
       </div>
@@ -522,7 +552,7 @@
       </div>
       <div class="panel-grid" style="margin-top:20px;">
         <div class="card" style="grid-column: span 2;">
-          <div class="card-header"><div class="card-title"><i class="fas fa-file-alt"></i> Dokumenty â€“ koĹ„czÄ…ca siÄ™ gwarancja</div></div>
+          <div class="card-header"><div class="card-title"><i class="fas fa-file-alt"></i> Dokumenty – kończąca się gwarancja</div></div>
           <div class="card-body" id="dashboardDocuments"></div>
         </div>
         <div class="card">
@@ -532,15 +562,15 @@
       </div>
       <div style="margin-top:20px;display:flex;gap:12px;flex-wrap:wrap;">
         <button class="btn btn-outline" onclick="showSection('notatnik')"><i class="fas fa-sticky-note"></i> Notatnik</button>
-        <button class="btn btn-outline" onclick="showSection('budget')"><i class="fas fa-wallet"></i> BudĹĽet</button>
+        <button class="btn btn-outline" onclick="showSection('budget')"><i class="fas fa-wallet"></i> Budżet</button>
         <button class="btn btn-outline" onclick="showSection('receipts')"><i class="fas fa-receipt"></i> Paragony</button>
         <button class="btn btn-outline" onclick="showSection('documents')"><i class="fas fa-file-alt"></i> Dokumenty</button>
         <button class="btn btn-outline" onclick="showSection('media')"><i class="fas fa-bolt"></i> Media</button>
         <button class="btn btn-outline" onclick="showSection('income')"><i class="fas fa-piggy-bank"></i> Przychody</button>
         <button class="btn btn-outline" onclick="showSection('summary')"><i class="fas fa-chart-pie"></i> Podsumowanie</button>
         <button class="btn btn-outline" onclick="showSection('ai')"><i class="fas fa-robot"></i> Asystent AI</button>
-        <button class="btn btn-primary btn-sm" onclick="document.getElementById('btnMow')?.click()"><i class="fas fa-microphone"></i> Dyktuj notatkÄ™</button>
-        <button class="btn btn-primary btn-sm" onclick="scanReceiptFile()"><i class="fas fa-camera"></i> Skanuj paragon</button>
+        <button class="btn btn-primary btn-sm" onclick="document.getElementById('btnMow')?.click()"><i class="fas fa-microphone"></i> Dyktuj notatkę</button>
+        <button class="btn btn-primary btn-sm" onclick="document.getElementById('receiptFile').click()"><i class="fas fa-camera"></i> Skanuj paragon</button>
       </div>
     </section>
 
@@ -551,46 +581,46 @@
           <div class="section-title"><i class="fas fa-sticky-note"></i> Notatnik</div>
           <div class="section-sub">Twoje notatki, zapisy i historia</div>
         </div>
-        <button class="btn btn-sm btn-ghost" onclick="showSection('dashboard')" title="PowrÃ³t do pulpitu"><i class="fas fa-arrow-left"></i> Pulpit</button>
-        <button class="btn btn-primary" id="btnFabNotatnik">+ Dodaj notatkÄ™</button>
+        <button class="btn btn-sm btn-ghost" onclick="showSection('dashboard')" title="Powrót do pulpitu"><i class="fas fa-arrow-left"></i> Pulpit</button>
+        <button class="btn btn-primary" id="btnFabNotatnik">+ Dodaj notatkę</button>
       </div>
       <div class="panel">
-        <button class="btn btn-sm" id="btnMow" style="background:var(--c-danger);box-shadow:0 4px 0 var(--c-danger-dark);">đźŽ¤  MĂ“W TERAZ</button>
+        <button class="btn-mow" id="btnMow"><i class="fas fa-microphone"></i> MÓW</button>
         <div class="form-row" style="margin-bottom:14px;align-items:flex-end;">
-          <input type="text" id="inputAdd" class="form-control" placeholder="Wpisz notatkÄ™ i naciĹ›nij Enterâ€¦" onkeypress="if(event.key==='Enter') document.getElementById('btnAdd').click()" />
+          <input type="text" id="inputAdd" class="form-control" placeholder="Wpisz notatkę i naciśnij Enter…" onkeypress="if(event.key==='Enter') document.getElementById('btnAdd').click()" />
           <button class="btn btn-primary btn-sm" id="btnAdd">Dodaj</button>
         </div>
         <div class="panel-grid" style="margin-top:8px;">
           <div class="card">
-            <div class="panel-head" style="margin-bottom:0;"><h3 style="margin:0;font-size:0.95rem;"><i class="fas fa-history"></i> Historia zapisĂłw</h3></div>
+            <div class="panel-head" style="margin-bottom:0;"><h3 style="margin:0;font-size:0.95rem;"><i class="fas fa-history"></i> Historia zapisów</h3></div>
             <div class="search-box" style="margin-top:10px;">
-              <input type="text" id="histSearch" placeholder="Szukaj w historiiâ€¦" />
-              <span class="ico">đź”Ť</span>
+              <input type="text" id="histSearch" placeholder="Szukaj w historii…" />
+              <span class="ico"><i class="fas fa-search"></i></span>
             </div>
             <div id="histList" style="margin-top:10px;"></div>
           </div>
           <div class="card">
             <div class="panel-head" style="margin-bottom:0;"><h3 style="margin:0;font-size:0.95rem;"><i class="fas fa-sun"></i> Dzisiejsze zapisy</h3></div>
             <div style="display:flex;gap:8px;margin-top:10px;">
-              <button class="btn btn-ghost btn-sm" id="btnDzis">DziĹ›</button>
-              <button class="btn btn-primary btn-sm" id="btnFiltr">Filtr â…</button>
+              <button class="btn btn-ghost btn-sm" id="btnDzis">Dziś</button>
+              <button class="btn btn-primary btn-sm" id="btnFiltr">Filtr ⚠</button>
             </div>
             <div id="todayList" style="margin-top:10px;"></div>
           </div>
           <div class="card">
             <div class="panel-head" style="margin-bottom:0;"><h3 style="margin:0;font-size:0.95rem;"><i class="fas fa-robot"></i> Asystent AI</h3></div>
-            <div class="ai-status off" id="aiStatus"><span>â—Ź</span> AI: niepodĹ‚Ä…czone</div>
+            <div class="ai-status off" id="aiStatus"><span><span class="status-dot status-offline"></span></span> AI: niepołączone</div>
             <div class="ai-config">
               <input type="url" id="aiEndpoint" placeholder="Endpoint API (np. OpenAI)" />
               <input type="password" id="aiKey" placeholder="Klucz API (lokalnie)" />
               <input type="text" id="aiModel" placeholder="Model (np. gpt-4o-mini)" />
-              <button class="btn-connect" id="aiConnect">đź”Ś PodĹ‚Ä…cz</button>
+              <button class="btn-connect" id="aiConnect"><i class="fas fa-plug"></i> Połącz</button>
             </div>
             <div class="search-box" style="margin-top:14px;">
-              <input type="text" id="aiQuestion" placeholder="Co mam wyszukaÄ‡?" />
-              <span class="ico" style="left:auto;right:16px;">âś¨</span>
+              <input type="text" id="aiQuestion" placeholder="Co mam wyszukać?" />
+              <span class="ico" style="left:auto;right:16px;"><i class="fas fa-search"></i></span>
             </div>
-            <button class="btn-ask" id="aiAsk">đź”Ž Zapytaj AI</button>
+            <button class="btn-ask" id="aiAsk"><i class="fas fa-microphone"></i> Zapytaj AI</button>
             <div id="aiAnswer" style="margin-top:10px;"></div>
           </div>
         </div>
@@ -601,22 +631,22 @@
 
   <button class="btn-fab" id="btnFab" onclick="openBudgetModal()">+</button>
 
-  <!-- ===== BUDĹ»ET DOMOWY ===== -->
+  <!-- ===== BUDŻET DOMOWY ===== -->
   <section class="section" id="section-budget">
     <div class="section-header">
       <div>
-        <div class="section-title"><i class="fas fa-wallet"></i> BudĹĽet domowy</div>
-        <div class="section-sub">Wydatki i przychody â€“ peĹ‚na kontrola finansĂłw</div>
+        <div class="section-title"><i class="fas fa-wallet"></i> Budżet domowy</div>
+        <div class="section-sub">Wydatki i przychody – pełna kontrola finansów</div>
       </div>
-      <button class="btn btn-sm btn-ghost" onclick="showSection('dashboard')" title="PowrÃ³t do pulpitu"><i class="fas fa-arrow-left"></i> Pulpit</button>
+      <button class="btn btn-sm btn-ghost" onclick="showSection('dashboard')" title="Powrót do pulpitu"><i class="fas fa-arrow-left"></i> Pulpit</button>
       <button class="btn btn-primary" onclick="openBudgetModal()">+ Nowy wpis</button>
     </div>
     <div class="form-row" style="margin-bottom:16px;">
-      <select class="form-select" id="budgetFilterMonth" onchange="renderBudget()"><option value="">Wszystkie miesiÄ…ce</option></select>
-      <input type="text" class="form-control" id="budgetSearch" placeholder="Szukaj wpisĂłwâ€¦" oninput="renderBudget()"/>
+      <select class="form-select" id="budgetFilterMonth" onchange="renderBudget()"><option value="">Wszystkie miesiące</option></select>
+      <input type="text" class="form-control" id="budgetSearch" placeholder="Szukaj wpisów…" oninput="renderBudget()"/>
     </div>
     <div class="table-wrap"><table><thead><tr><th>Data</th><th>Typ</th><th>Kategoria</th><th>Kwota</th><th>Opis</th><th>Akcje</th></tr></thead><tbody id="budgetTableBody"></tbody></table></div>
-    <div class="empty-state" id="budgetEmpty" style="display:none;"><i class="fas fa-wallet"></i><h3>Brak wpisĂłw budĹĽetowych</h3><p>Dodaj pierwszy wydatek lub przychĂłd.</p></div>
+    <div class="empty-state" id="budgetEmpty" style="display:none;"><i class="fas fa-wallet"></i><h3>Brak wpisów budżetowych</h3><p>Dodaj pierwszy wydatek lub przychód.</p></div>
   </section>
 
   <!-- ===== PARAGONY ===== -->
@@ -626,15 +656,15 @@
         <div class="section-title"><i class="fas fa-receipt"></i> Paragony i faktury</div>
         <div class="section-sub">Skanuj paragony, rozpoznawaj dane OCR</div>
       </div>
-      <button class="btn btn-sm btn-ghost" onclick="showSection('dashboard')" title="PowrÃ³t do pulpitu"><i class="fas fa-arrow-left"></i> Pulpit</button>
-      <button class="btn btn-primary" onclick="scanReceiptFile()"><i class="fas fa-camera"></i> Skanuj paragon / fakturÄ™</button>
+      <button class="btn btn-sm btn-ghost" onclick="showSection('dashboard')" title="Powrót do pulpitu"><i class="fas fa-arrow-left"></i> Pulpit</button>
+      <button class="btn btn-primary" onclick="document.getElementById('receiptFile').click()"><i class="fas fa-camera"></i> Skanuj paragon / fakturę</button>
       <button class="btn btn-primary" style="margin-left:8px;" onclick="openReceiptModal()">+ Dodaj paragon</button>
     </div>
     <div class="form-row" style="margin-bottom:16px;">
-      <input type="text" class="form-control" id="receiptSearch" placeholder="Szukaj paragonĂłwâ€¦" oninput="renderReceipts()"/>
+      <input type="text" class="form-control" id="receiptSearch" placeholder="Szukaj paragonów…" oninput="renderReceipts()"/>
     </div>
     <div class="cards-grid" id="receiptsGrid"></div>
-    <div class="empty-state" id="receiptsEmpty" style="display:none;"><i class="fas fa-receipt"></i><h3>Brak paragonĂłw</h3><p>Dodaj pierwszy paragon lub fakturÄ™.</p></div>
+    <div class="empty-state" id="receiptsEmpty" style="display:none;"><i class="fas fa-receipt"></i><h3>Brak paragonów</h3><p>Dodaj pierwszy paragon lub fakturę.</p></div>
   </section>
 
   <!-- ===== DOKUMENTY ===== -->
@@ -642,17 +672,17 @@
     <div class="section-header">
       <div>
         <div class="section-title"><i class="fas fa-file-alt"></i> Dokumenty</div>
-        <div class="section-sub">Archiwum dokumentĂłw rodzinnych i gwarancji</div>
+        <div class="section-sub">Archiwum dokumentów rodzinnych i gwarancji</div>
       </div>
-      <button class="btn btn-sm btn-ghost" onclick="showSection('dashboard')" title="PowrÃ³t do pulpitu"><i class="fas fa-arrow-left"></i> Pulpit</button>
+      <button class="btn btn-sm btn-ghost" onclick="showSection('dashboard')" title="Powrót do pulpitu"><i class="fas fa-arrow-left"></i> Pulpit</button>
       <button class="btn btn-primary" onclick="openDocumentModal()">+ Dodaj dokument</button>
     </div>
     <div class="form-row" style="margin-bottom:16px;">
-      <input type="text" class="form-control" id="documentSearch" placeholder="Szukaj dokumentĂłwâ€¦" oninput="renderDocuments()"/>
-      <select class="form-select" id="documentFilter" onchange="renderDocuments()"><option value="">Wszystkie kategorie</option><option value="Zakup i gwarancja">Zakup i gwarancja</option><option value="SprzÄ™t AGD">SprzÄ™t AGD</option><option value="SprzÄ™t RTV">SprzÄ™t RTV</option><option value="Dokumenty domowe">Dokumenty domowe</option><option value="Dokumenty samochodowe">Dokumenty samochodowe</option><option value="Dokumenty rodzinne">Dokumenty rodzinne</option><option value="Dokumenty medyczne">Dokumenty medyczne</option><option value="Umowy">Umowy</option><option value="Inne">Inne</option></select>
+      <input type="text" class="form-control" id="documentSearch" placeholder="Szukaj dokumentów…" oninput="renderDocuments()"/>
+      <select class="form-select" id="documentFilter" onchange="renderDocuments()"><option value="">Wszystkie kategorie</option><option value="Zakup i gwarancja">Zakup i gwarancja</option><option value="Sprzęt AGD">Sprzęt AGD</option><option value="Sprzęt RTV">Sprzęt RTV</option><option value="Dokumenty domowe">Dokumenty domowe</option><option value="Dokumenty samochodowe">Dokumenty samochodowe</option><option value="Dokumenty rodzinne">Dokumenty rodzinne</option><option value="Dokumenty medyczne">Dokumenty medyczne</option><option value="Umowy">Umowy</option><option value="Inne">Inne</option></select>
     </div>
     <div class="cards-grid" id="documentsGrid"></div>
-    <div class="empty-state" id="documentsEmpty" style="display:none;"><i class="fas fa-file-alt"></i><h3>Brak dokumentĂłw</h3><p>Dodaj pierwszy dokument rodzinny.</p></div>
+    <div class="empty-state" id="documentsEmpty" style="display:none;"><i class="fas fa-file-alt"></i><h3>Brak dokumentów</h3><p>Dodaj pierwszy dokument rodzinny.</p></div>
   </section>
 
   <!-- ===== MEDIA I RACHUNKI ===== -->
@@ -660,16 +690,16 @@
     <div class="section-header">
       <div>
         <div class="section-title"><i class="fas fa-bolt"></i> Media i rachunki</div>
-        <div class="section-sub">PrÄ…d, gaz, woda, czynsz, internet i wiÄ™cej</div>
+        <div class="section-sub">Prąd, gaz, woda, czynsz, internet i więcej</div>
       </div>
-      <button class="btn btn-sm btn-ghost" onclick="showSection('dashboard')" title="PowrÃ³t do pulpitu"><i class="fas fa-arrow-left"></i> Pulpit</button>
+      <button class="btn btn-sm btn-ghost" onclick="showSection('dashboard')" title="Powrót do pulpitu"><i class="fas fa-arrow-left"></i> Pulpit</button>
       <button class="btn btn-primary" onclick="openMediaModal()">+ Dodaj rachunek</button>
     </div>
     <div class="form-row" style="margin-bottom:16px;">
-      <input type="text" class="form-control" id="mediaSearch" placeholder="Szukaj rachunkĂłwâ€¦" oninput="renderMedia()"/>
+      <input type="text" class="form-control" id="mediaSearch" placeholder="Szukaj rachunków…" oninput="renderMedia()"/>
     </div>
     <div class="table-wrap"><table><thead><tr><th>Typ</th><th>Data</th><th>Okres</th><th>Kwota</th><th>Opis</th><th>Akcje</th></tr></thead><tbody id="mediaTableBody"></tbody></table></div>
-    <div class="empty-state" id="mediaEmpty" style="display:none;"><i class="fas fa-bolt"></i><h3>Brak rachunkĂłw</h3><p>Dodaj pierwszy rachunek mediĂłw.</p></div>
+    <div class="empty-state" id="mediaEmpty" style="display:none;"><i class="fas fa-bolt"></i><h3>Brak rachunków</h3><p>Dodaj pierwszy rachunek mediów.</p></div>
   </section>
 
   <!-- ===== PRZYCHODY ===== -->
@@ -677,16 +707,16 @@
     <div class="section-header">
       <div>
         <div class="section-title"><i class="fas fa-piggy-bank"></i> Przychody</div>
-        <div class="section-sub">Wynagrodzenia, Ĺ›wiadczenia, dodatkowe dochody</div>
+        <div class="section-sub">Wynagrodzenia, Świadczenia, dodatkowe dochody</div>
       </div>
-      <button class="btn btn-sm btn-ghost" onclick="showSection('dashboard')" title="PowrÃ³t do pulpitu"><i class="fas fa-arrow-left"></i> Pulpit</button>
-      <button class="btn btn-primary" onclick="openIncomeModal()">+ Dodaj przychĂłd</button>
+      <button class="btn btn-sm btn-ghost" onclick="showSection('dashboard')" title="Powrót do pulpitu"><i class="fas fa-arrow-left"></i> Pulpit</button>
+      <button class="btn btn-primary" onclick="openIncomeModal()">+ Dodaj przychód</button>
     </div>
     <div class="form-row" style="margin-bottom:16px;">
-      <input type="text" class="form-control" id="incomeSearch" placeholder="Szukaj przychodĂłwâ€¦" oninput="renderIncome()"/>
+      <input type="text" class="form-control" id="incomeSearch" placeholder="Szukaj przychodów…" oninput="renderIncome()"/>
     </div>
-    <div class="table-wrap"><table><thead><tr><th>Data</th><th>ĹąrĂłdĹ‚o</th><th>Kwota</th><th>Opis</th><th>Akcje</th></tr></thead><tbody id="incomeTableBody"></tbody></table></div>
-    <div class="empty-state" id="incomeEmpty" style="display:none;"><i class="fas fa-piggy-bank"></i><h3>Brak przychodĂłw</h3><p>Dodaj pierwszy przychĂłd.</p></div>
+    <div class="table-wrap"><table><thead><tr><th>Data</th><th>Źródło</th><th>Kwota</th><th>Opis</th><th>Akcje</th></tr></thead><tbody id="incomeTableBody"></tbody></table></div>
+    <div class="empty-state" id="incomeEmpty" style="display:none;"><i class="fas fa-piggy-bank"></i><h3>Brak przychodów</h3><p>Dodaj pierwszy przychód.</p></div>
   </section>
 
   <!-- ===== PODSUMOWANIE FINANSOWE ===== -->
@@ -694,19 +724,19 @@
     <div class="section-header">
       <div>
         <div class="section-title"><i class="fas fa-chart-pie"></i> Podsumowanie finansowe</div>
-        <div class="section-sub">Analiza wydatkĂłw, przychodĂłw i prognoza budĹĽetu</div>
+        <div class="section-sub">Analiza wydatków, przychodów i prognoza budżetu</div>
       </div>
-      <button class="btn btn-sm btn-ghost" onclick="showSection('dashboard')" title="PowrÃ³t do pulpitu"><i class="fas fa-arrow-left"></i> Pulpit</button>
+      <button class="btn btn-sm btn-ghost" onclick="showSection('dashboard')" title="Powrót do pulpitu"><i class="fas fa-arrow-left"></i> Pulpit</button>
       <div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;">
         <label style="font-weight:800;font-size:0.9rem;color:var(--text-main);">Okres:</label>
-        <select class="form-select" id="summaryPeriod" onchange="renderSummary()" style="width:auto;padding:8px 12px;"><option value="3">3 miesiÄ…ce</option><option value="6" selected>6 miesiÄ™cy</option><option value="12">12 miesiÄ™cy</option></select>
+        <select class="form-select" id="summaryPeriod" onchange="renderSummary()" style="width:auto;padding:8px 12px;"><option value="3">3 miesiące</option><option value="6" selected>6 miesięcy</option><option value="12">12 miesięcy</option></select>
       </div>
     </div>
     <div class="stats-grid" id="summaryStats"></div>
-    <div class="chart-container"><div class="chart-title"><i class="fas fa-chart-pie"></i> Wydatki wedĹ‚ug kategorii</div><canvas id="chartCategories"></canvas></div>
-    <div class="chart-container"><div class="chart-title"><i class="fas fa-chart-bar"></i> Wydatki i przychody wedĹ‚ug miesiÄ™cy</div><canvas id="chartMonthly"></canvas></div>
-    <div class="chart-container"><div class="chart-title"><i class="fas fa-chart-line"></i> Trend wydatkĂłw miesiÄ™cznych</div><canvas id="chartTrend"></canvas></div>
-    <div class="card" style="margin-top:24px;"><div class="card-header"><div class="card-title"><i class="fas fa-crystal-ball"></i> Prognoza budĹĽetu</div></div><div class="card-body" id="summaryForecast"></div></div>
+    <div class="chart-container"><div class="chart-title"><i class="fas fa-chart-pie"></i> Wydatki według kategorii</div><canvas id="chartCategories"></canvas></div>
+    <div class="chart-container"><div class="chart-title"><i class="fas fa-chart-bar"></i> Wydatki i przychody według miesięcy</div><canvas id="chartMonthly"></canvas></div>
+    <div class="chart-container"><div class="chart-title"><i class="fas fa-chart-line"></i> Trend wydatków miesięcznych</div><canvas id="chartTrend"></canvas></div>
+    <div class="card" style="margin-top:24px;"><div class="card-header"><div class="card-title"><i class="fas fa-crystal-ball"></i> Prognoza budżetu</div></div><div class="card-body" id="summaryForecast"></div></div>
   </section>
 
   <!-- ===== ASYSTENT AI ===== -->
@@ -716,17 +746,17 @@
         <div class="section-title"><i class="fas fa-robot"></i> Asystent AI</div>
         <div class="section-sub">Zapytaj o notatki, finanse, paragony, dokumenty i media</div>
       </div>
-      <button class="btn btn-sm btn-ghost" onclick="showSection('dashboard')" title="PowrÃ³t do pulpitu"><i class="fas fa-arrow-left"></i> Pulpit</button>
+      <button class="btn btn-sm btn-ghost" onclick="showSection('dashboard')" title="Powrót do pulpitu"><i class="fas fa-arrow-left"></i> Pulpit</button>
     </div>
     <div class="card">
       <div class="card-header"><div class="card-title"><i class="fas fa-microphone"></i> Konfiguracja AI</div></div>
       <div class="card-body">
-        <div class="ai-status off" id="aiStatusFull"><span>â—Ź</span> AI: niepodĹ‚Ä…czone</div>
+        <div class="ai-status off" id="aiStatusFull"><span><span class="status-dot status-offline"></span></span> AI: niepołączone</div>
         <div class="ai-config" style="margin-top:16px;">
           <input type="url" id="aiEndpointFull" placeholder="Endpoint API (np. OpenAI)" />
           <input type="password" id="aiKeyFull" placeholder="Klucz API (lokalnie)" />
           <input type="text" id="aiModelFull" placeholder="Model (np. gpt-4o-mini)" />
-          <button class="btn btn-primary" id="aiConnectFull">đź”Ś PodĹ‚Ä…cz</button>
+          <button class="btn btn-primary" id="aiConnectFull"><i class="fas fa-plug"></i> Połącz</button>
         </div>
       </div>
     </div>
@@ -734,44 +764,44 @@
       <div class="card-header"><div class="card-title"><i class="fas fa-question-circle"></i> Zadaj pytanie</div></div>
       <div class="card-body">
         <div class="search-box" style="margin-bottom:12px;">
-          <input type="text" id="aiQuestionFull" placeholder="np. Ile wydaliĹ›my na jedzenie w listopadzie?" />
-          <span class="ico" style="left:auto; right:16px;">âś¨</span>
+          <input type="text" id="aiQuestionFull" placeholder="np. Ile wydaliśmy na jedzenie w listopadzie?" />
+          <span class="ico" style="left:auto; right:16px;"><i class="fas fa-search"></i></span>
         </div>
-        <button class="btn btn-primary" id="aiAskFull">đź”Ž Zapytaj AI</button>
+        <button class="btn btn-primary" id="aiAskFull"><i class="fas fa-microphone"></i> Zapytaj AI</button>
         <div id="aiAnswerFull" style="margin-top:16px;"></div>
       </div>
     </div>
     <div class="card" style="margin-top:16px;">
-      <div class="card-header"><div class="card-title"><i class="fas fa-lightbulb"></i> PrzykĹ‚adowe pytania</div></div>
+      <div class="card-header"><div class="card-title"><i class="fas fa-lightbulb"></i> Przykładowe pytania</div></div>
       <div class="card-body" style="font-size:0.9rem;">
         <div style="display:flex;flex-wrap:wrap;gap:8px;">
-          <span class="category-chip" style="cursor:pointer;" onclick="fillAIQuestion('Ile wydaliĹ›my na jedzenie w listopadzie?')"><i class="fas fa-utensils"></i> Jedzenie listopad</span>
-          <span class="category-chip" style="cursor:pointer;" onclick="fillAIQuestion('W ktĂłrym sklepie najwiÄ™cej wydajemy?')"><i class="fas fa-store"></i> Sklepy</span>
-          <span class="category-chip" style="cursor:pointer;" onclick="fillAIQuestion('Ile kosztowaĹ‚ nas prÄ…d w tym roku?')"><i class="fas fa-bolt"></i> PrÄ…d</span>
-          <span class="category-chip" style="cursor:pointer;" onclick="fillAIQuestion('Kiedy kupiliĹ›my pralkÄ™?')"><i class="fas fa-shopping-cart"></i> Pralka</span>
-          <span class="category-chip" style="cursor:pointer;" onclick="fillAIQuestion('Do kiedy obowiÄ…zuje gwarancja?')"><i class="fas fa-calendar"></i> Gwarancja</span>
-          <span class="category-chip" style="cursor:pointer;" onclick="fillAIQuestion('Ile moĹĽemy wydaÄ‡ do koĹ„ca miesiÄ…ca?')"><i class="fas fa-wallet"></i> Prognoza</span>
+          <span class="category-chip" style="cursor:pointer;" onclick="fillAIQuestion('Ile wydaliśmy na jedzenie w listopadzie?')"><i class="fas fa-utensils"></i> Jedzenie listopad</span>
+          <span class="category-chip" style="cursor:pointer;" onclick="fillAIQuestion('W którym sklepie najwięcej wydajemy?')"><i class="fas fa-store"></i> Sklepy</span>
+          <span class="category-chip" style="cursor:pointer;" onclick="fillAIQuestion('Ile kosztował nas prąd w tym roku?')"><i class="fas fa-bolt"></i> Prąd</span>
+          <span class="category-chip" style="cursor:pointer;" onclick="fillAIQuestion('Kiedy kupiliśmy pralkę?')"><i class="fas fa-shopping-cart"></i> Pralka</span>
+          <span class="category-chip" style="cursor:pointer;" onclick="fillAIQuestion('Do kiedy obowiązuje gwarancja?')"><i class="fas fa-calendar"></i> Gwarancja</span>
+          <span class="category-chip" style="cursor:pointer;" onclick="fillAIQuestion('Ile możemy wydać do końca miesiąca?')"><i class="fas fa-wallet"></i> Prognoza</span>
         </div>
       </div>
     </div>
   </section>
 
-  <!-- MODAL BUDĹ»ET -->
+  <!-- MODAL BUDŻET -->
   <div class="modal" id="modalBudget">
     <div class="modal-content">
       <div class="modal-header">
-        <h3><i class="fas fa-wallet"></i> Nowy wpis budĹĽetowy</h3>
-        <button class="btn-close" onclick="closeModal('modalBudget')">Ă—</button>
+        <h3><i class="fas fa-wallet"></i> Nowy wpis budżetowy</h3>
+        <button class="btn-close" onclick="closeModal('modalBudget')">×</button>
       </div>
       <div class="form-group">
         <label class="form-label">Typ</label>
-        <select class="form-control" id="budgetType"><option value="expense">Wydatek</option><option value="income">PrzychĂłd</option></select>
+        <select class="form-control" id="budgetType"><option value="expense">Wydatek</option><option value="income">Przychód</option></select>
       </div>
       <div class="form-row">
         <div class="form-group"><label class="form-label">Kwota (PLN)</label><input type="number" class="form-control" id="budgetAmount" step="0.01" min="0" placeholder="0,00"/></div>
         <div class="form-group"><label class="form-label">Data</label><input type="date" class="form-control" id="budgetDate"/></div>
       </div>
-      <div class="form-group"><label class="form-label">Kategoria</label><select class="form-control" id="budgetCategory"><option value="Ĺ»ywnoĹ›Ä‡">Ĺ»ywnoĹ›Ä‡</option><option value="Chemia i kosmetyki">Chemia i kosmetyki</option><option value="Dom i wyposaĹĽenie">Dom i wyposaĹĽenie</option><option value="Rachunki i media">Rachunki i media</option><option value="Transport">Transport</option><option value="Zdrowie">Zdrowie</option><option value="Dzieci i rodzina">Dzieci i rodzina</option><option value="Ubrania">Ubrania</option><option value="Rozrywka">Rozrywka</option><option value="Inne">Inne</option><option value="Wynagrodzenie">Wynagrodzenie</option><option value="Dodatkowe dochody">Dodatkowe dochody</option><option value="Ĺšwiadczenia">Ĺšwiadczenia</option><option value="Inne przychody">Inne przychody</option></select></div>
+      <div class="form-group"><label class="form-label">Kategoria</label><select class="form-control" id="budgetCategory"><option value="Żywność">Żywność</option><option value="Chemia i kosmetyki">Chemia i kosmetyki</option><option value="Dom i wyposażenie">Dom i wyposażenie</option><option value="Rachunki i media">Rachunki i media</option><option value="Transport">Transport</option><option value="Zdrowie">Zdrowie</option><option value="Dzieci i rodzina">Dzieci i rodzina</option><option value="Ubrania">Ubrania</option><option value="Rozrywka">Rozrywka</option><option value="Inne">Inne</option><option value="Wynagrodzenie">Wynagrodzenie</option><option value="Dodatkowe dochody">Dodatkowe dochody</option><option value="Świadczenia">Świadczenia</option><option value="Inne przychody">Inne przychody</option></select></div>
       <div class="form-group"><label class="form-label">Opis</label><input type="text" class="form-control" id="budgetDescription" placeholder="Opcjonalny opis"/></div>
       <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal('modalBudget')">Anuluj</button><button class="btn btn-primary" onclick="saveBudgetEntry()">Zapisz</button></div>
     </div>
@@ -782,13 +812,13 @@
     <div class="modal-content">
       <div class="modal-header">
         <h3><i class="fas fa-receipt"></i> Nowy paragon</h3>
-        <button class="btn-close" onclick="closeModal('modalReceipt')">Ă—</button>
+        <button class="btn-close" onclick="closeModal('modalReceipt')">×</button>
       </div>
-      <div class="form-group"><label class="form-label">ZdjÄ™cie / plik paragonu</label><div class="file-drop-zone" onclick="document.getElementById('receiptFile').click()"><i class="fas fa-cloud-upload-alt"></i><span id="receiptFileLabel">Wybierz plik (JPG, PNG, PDF)</span></div><input type="file" id="receiptFile" accept=".jpg,.jpeg,.png,.pdf" style="display:none"/></div>
+      <div class="form-group"><label class="form-label">Zdjęcie / plik paragonu</label><div class="file-drop-zone" onclick="document.getElementById('receiptFile').click()"><i class="fas fa-cloud-upload-alt"></i><span id="receiptFileLabel">Wybierz plik (JPG, PNG, PDF)</span></div><input type="file" id="receiptFile" accept="image/*,application/pdf" capture="environment" style="display:none" onchange="scanReceiptFile()"/></div>
       <div class="form-row"><div class="form-group"><label class="form-label">Sklep</label><input type="text" class="form-control" id="receiptStore" placeholder="Nazwa sklepu"/></div><div class="form-group"><label class="form-label">Data</label><input type="date" class="form-control" id="receiptDate"/></div></div>
-      <div class="form-row"><div class="form-group"><label class="form-label">Suma (PLN)</label><input type="number" class="form-control" id="receiptTotal" step="0.01" min="0"/></div><div class="form-group"><label class="form-label">Kategoria</label><select class="form-control" id="receiptCategory"><option value="Ĺ»ywnoĹ›Ä‡">Ĺ»ywnoĹ›Ä‡</option><option value="Chemia i kosmetyki">Chemia i kosmetyki</option><option value="Dom i wyposaĹĽenie">Dom i wyposaĹĽenie</option><option value="Rachunki i media">Rachunki i media</option><option value="Transport">Transport</option><option value="Zdrowie">Zdrowie</option><option value="Dzieci i rodzina">Dzieci i rodzina</option><option value="Ubrania">Ubrania</option><option value="Rozrywka">Rozrywka</option><option value="Inne">Inne</option></select></div></div>
+      <div class="form-row"><div class="form-group"><label class="form-label">Suma (PLN)</label><input type="number" class="form-control" id="receiptTotal" step="0.01" min="0"/></div><div class="form-group"><label class="form-label">Kategoria</label><select class="form-control" id="receiptCategory"><option value="Żywność">Żywność</option><option value="Chemia i kosmetyki">Chemia i kosmetyki</option><option value="Dom i wyposażenie">Dom i wyposażenie</option><option value="Rachunki i media">Rachunki i media</option><option value="Transport">Transport</option><option value="Zdrowie">Zdrowie</option><option value="Dzieci i rodzina">Dzieci i rodzina</option><option value="Ubrania">Ubrania</option><option value="Rozrywka">Rozrywka</option><option value="Inne">Inne</option></select></div></div>
       <div class="form-group"><label class="form-label">Produkty (JSON lub tekst)</label><textarea class="form-control" id="receiptItems" rows="4" placeholder="np. [{\"nazwa\":\"Chleb\",\"cena\":3.99,\"ilosc\":1}]"></textarea></div>
-      <div class="form-group" style="margin-top:12px;"><button class="btn btn-outline" type="button" onclick="scanReceiptFile()">đź”Ť Skanuj OCR</button></div>
+      <div class="form-group" style="margin-top:12px;"><button class="btn btn-outline" type="button" onclick="scanReceiptFile()"><i class="fas fa-search"></i> Skanuj OCR</button></div>
       <div id="ocrRaw" style="margin-top:12px;font-size:0.85rem;color:var(--text-muted);max-height:200px;overflow:auto;background:var(--c-surface);padding:12px;border-radius:8px;display:none;"></div>
       <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal('modalReceipt')">Anuluj</button><button class="btn btn-primary" onclick="saveReceiptEntry()">Zapisz paragon</button></div>
     </div>
@@ -799,11 +829,11 @@
     <div class="modal-content">
       <div class="modal-header">
         <h3><i class="fas fa-file-alt"></i> Nowy dokument</h3>
-        <button class="btn-close" onclick="closeModal('modalDocument')">Ă—</button>
+        <button class="btn-close" onclick="closeModal('modalDocument')">×</button>
       </div>
-      <div class="form-group"><label class="form-label">Nazwa dokumentu</label><input type="text" class="form-control" id="docName" placeholder="np. Umowa o pracÄ™"/></div>
-      <div class="form-row"><div class="form-group"><label class="form-label">Typ dokumentu</label><select class="form-control" id="docType"><option value="Zakup i gwarancja">Zakup i gwarancja</option><option value="SprzÄ™t AGD">SprzÄ™t AGD</option><option value="SprzÄ™t RTV">SprzÄ™t RTV</option><option value="Dokumenty domowe">Dokumenty domowe</option><option value="Dokumenty samochodowe">Dokumenty samochodowe</option><option value="Dokumenty rodzinne">Dokumenty rodzinne</option><option value="Dokumenty medyczne">Dokumenty medyczne</option><option value="Umowy">Umowy</option><option value="Inne">Inne</option></select></div><div class="form-group"><label class="form-label">Data wystawienia</label><input type="date" class="form-control" id="docDate"/></div></div>
-      <div class="form-row"><div class="form-group"><label class="form-label">Data koĹ„ca gwarancji</label><input type="date" class="form-control" id="docWarranty"/></div><div class="form-group"><label class="form-label">Plik</label><div class="file-drop-zone" onclick="document.getElementById('docFile').click()"><i class="fas fa-cloud-upload-alt"></i><span id="docFileLabel">Wybierz plik</span></div><input type="file" id="docFile" accept=".pdf,.jpg,.jpeg,.png" style="display:none"/></div></div>
+      <div class="form-group"><label class="form-label">Nazwa dokumentu</label><input type="text" class="form-control" id="docName" placeholder="np. Umowa o pracę"/></div>
+      <div class="form-row"><div class="form-group"><label class="form-label">Typ dokumentu</label><select class="form-control" id="docType"><option value="Zakup i gwarancja">Zakup i gwarancja</option><option value="Sprzęt AGD">Sprzęt AGD</option><option value="Sprzęt RTV">Sprzęt RTV</option><option value="Dokumenty domowe">Dokumenty domowe</option><option value="Dokumenty samochodowe">Dokumenty samochodowe</option><option value="Dokumenty rodzinne">Dokumenty rodzinne</option><option value="Dokumenty medyczne">Dokumenty medyczne</option><option value="Umowy">Umowy</option><option value="Inne">Inne</option></select></div><div class="form-group"><label class="form-label">Data wystawienia</label><input type="date" class="form-control" id="docDate"/></div></div>
+      <div class="form-row"><div class="form-group"><label class="form-label">Data końca gwarancji</label><input type="date" class="form-control" id="docWarranty"/></div><div class="form-group"><label class="form-label">Plik</label><div class="file-drop-zone" onclick="document.getElementById('docFile').click()"><i class="fas fa-cloud-upload-alt"></i><span id="docFileLabel">Wybierz plik</span></div><input type="file" id="docFile" accept=".pdf,.jpg,.jpeg,.png" style="display:none"/></div></div>
       <div class="form-group"><label class="form-label">Opis</label><textarea class="form-control" id="docDescription" rows="3" placeholder="Opis dokumentu"></textarea></div>
       <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal('modalDocument')">Anuluj</button><button class="btn btn-primary" onclick="saveDocumentEntry()">Zapisz dokument</button></div>
     </div>
@@ -813,28 +843,28 @@
   <div class="modal" id="modalMedia">
     <div class="modal-content">
       <div class="modal-header">
-        <h3><i class="fas fa-bolt"></i> Nowy rachunek mediĂłw</h3>
-        <button class="btn-close" onclick="closeModal('modalMedia')">Ă—</button>
+        <h3><i class="fas fa-bolt"></i> Nowy rachunek mediów</h3>
+        <button class="btn-close" onclick="closeModal('modalMedia')">×</button>
       </div>
-      <div class="form-row"><div class="form-group"><label class="form-label">Typ rachunku</label><select class="form-control" id="mediaType"><option value="PrÄ…d">PrÄ…d</option><option value="Gaz">Gaz</option><option value="Woda">Woda</option><option value="Czynsz">Czynsz</option><option value="Internet">Internet</option><option value="Telefon">Telefon</option><option value="Inne">Inne</option></select></div><div class="form-group"><label class="form-label">Kwota (PLN)</label><input type="number" class="form-control" id="mediaAmount" step="0.01" min="0"/></div></div>
+      <div class="form-row"><div class="form-group"><label class="form-label">Typ rachunku</label><select class="form-control" id="mediaType"><option value="Prąd">Prąd</option><option value="Gaz">Gaz</option><option value="Woda">Woda</option><option value="Czynsz">Czynsz</option><option value="Internet">Internet</option><option value="Telefon">Telefon</option><option value="Inne">Inne</option></select></div><div class="form-group"><label class="form-label">Kwota (PLN)</label><input type="number" class="form-control" id="mediaAmount" step="0.01" min="0"/></div></div>
       <div class="form-row"><div class="form-group"><label class="form-label">Data</label><input type="date" class="form-control" id="mediaDate"/></div><div class="form-group"><label class="form-label">Okres od</label><input type="date" class="form-control" id="mediaPeriodFrom"/></div><div class="form-group"><label class="form-label">Okres do</label><input type="date" class="form-control" id="mediaPeriodTo"/></div></div>
-      <div class="form-group"><label class="form-label">Opis</label><input type="text" class="form-control" id="mediaDescription" placeholder="np. PrÄ…d za paĹşdziernik"/></div>
-      <div class="form-group"><label class="form-label">ZaĹ‚Ä…cznik</label><div class="file-drop-zone" onclick="document.getElementById('mediaFile').click()"><i class="fas fa-cloud-upload-alt"></i><span id="mediaFileLabel">Wybierz plik (opcjonalnie)</span></div><input type="file" id="mediaFile" accept=".pdf,.jpg,.jpeg,.png" style="display:none"/></div>
+      <div class="form-group"><label class="form-label">Opis</label><input type="text" class="form-control" id="mediaDescription" placeholder="np. Prąd za październik"/></div>
+      <div class="form-group"><label class="form-label">Załącznik</label><div class="file-drop-zone" onclick="document.getElementById('mediaFile').click()"><i class="fas fa-cloud-upload-alt"></i><span id="mediaFileLabel">Wybierz plik (opcjonalnie)</span></div><input type="file" id="mediaFile" accept=".pdf,.jpg,.jpeg,.png" style="display:none"/></div>
       <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal('modalMedia')">Anuluj</button><button class="btn btn-primary" onclick="saveMediaEntry()">Zapisz rachunek</button></div>
     </div>
   </div>
 
-  <!-- MODAL PRZYCHĂ“D -->
+  <!-- MODAL PRZYCHÓD -->
   <div class="modal" id="modalIncome">
     <div class="modal-content">
       <div class="modal-header">
-        <h3><i class="fas fa-piggy-bank"></i> Nowy przychĂłd</h3>
-        <button class="btn-close" onclick="closeModal('modalIncome')">Ă—</button>
+        <h3><i class="fas fa-piggy-bank"></i> Nowy przychód</h3>
+        <button class="btn-close" onclick="closeModal('modalIncome')">×</button>
       </div>
-      <div class="form-row"><div class="form-group"><label class="form-label">ĹąrĂłdĹ‚o</label><select class="form-control" id="incomeSource"><option value="Wynagrodzenie">Wynagrodzenie</option><option value="Dodatkowe dochody">Dodatkowe dochody</option><option value="Ĺšwiadczenia">Ĺšwiadczenia</option><option value="Inne przychody">Inne przychody</option></select></div><div class="form-group"><label class="form-label">Kwota (PLN)</label><input type="number" class="form-control" id="incomeAmount" step="0.01" min="0"/></div></div>
+      <div class="form-row"><div class="form-group"><label class="form-label">Źródło</label><select class="form-control" id="incomeSource"><option value="Wynagrodzenie">Wynagrodzenie</option><option value="Dodatkowe dochody">Dodatkowe dochody</option><option value="Świadczenia">Świadczenia</option><option value="Inne przychody">Inne przychody</option></select></div><div class="form-group"><label class="form-label">Kwota (PLN)</label><input type="number" class="form-control" id="incomeAmount" step="0.01" min="0"/></div></div>
       <div class="form-group"><label class="form-label">Data</label><input type="date" class="form-control" id="incomeDate"/></div>
       <div class="form-group"><label class="form-label">Opis</label><input type="text" class="form-control" id="incomeDescription" placeholder="Opis przychodu"/></div>
-      <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal('modalIncome')">Anuluj</button><button class="btn btn-primary" onclick="saveIncomeEntry()">Zapisz przychĂłd</button></div>
+      <div class="modal-actions"><button class="btn btn-ghost" onclick="closeModal('modalIncome')">Anuluj</button><button class="btn btn-primary" onclick="saveIncomeEntry()">Zapisz przychód</button></div>
     </div>
   </div>
 
@@ -895,7 +925,7 @@ function ensureFirebase() {
     function render() {
       const today = dzisiejszaData();
 
-      // ĹšRODEK
+      // ŁRODEK
       let todayNotes = sprawy.filter(s => s.data === today);
       if (tylkoWazne) todayNotes = todayNotes.filter(s => s.wazne);
       todayNotes.sort((a,b) => b.id.localeCompare(a.id));
@@ -914,28 +944,30 @@ function ensureFirebase() {
       const histList = $("#histList");
       histList.innerHTML = hist.length
         ? hist.map(s => cardHTML(s, true)).join('')
-        : `<div class="empty-state">${q ? 'Brak wynikĂłw' : 'Historia pusta'}</div>`;
+        : `<div class="empty-state">${q ? 'Brak wyników' : 'Historia pusta'}</div>`;
     }
 
     function cardHTML(s, hist) {
       return `<div class="card note-card${s.wazne?' note-important':''}${hist?' note-history':''}" data-id="${s.id}">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
           <div style="flex:1;">
-            <div class="card-sub" style="font-size:0.78rem;opacity:0.8;">${s.data}${s.wazne?' <span style="color:var(--c-warning-dark);font-weight:800;"> â…</span>':''}</div>
+            <div class="card-sub" style="font-size:0.78rem;opacity:0.8;">${s.data}${s.wazne?' <span style="color:var(--c-warning-dark);font-weight:800;">⚠</span>':''}</div>
             <div style="font-weight:800;color:var(--text-main);font-size:0.98rem;word-break:break-word;">${esc(s.tekst)}</div>
           </div>
           <div class="note-actions" style="display:flex;gap:6px;">
             <button class="btn-icon" onclick="edytuj('${s.id}', event)" title="Edytuj"><i class="fas fa-pen"></i></button>
-            <button class="btn-icon" onclick="usun('${s.id}', event)" title="UsuĹ„"><i class="fas fa-trash"></i></button>
+            <button class="btn-icon" onclick="usun('${s.id}', event)" title="Usuń"><i class="fas fa-trash"></i></button>
           </div>
         </div>
       </div>`;
     }
 
     // ========== AKCJE ==========
-    function dodajWpis(tekst) {
+    function dodajWpis(tekst, kategoria) {
       if (!tekst.trim()) return;
-      sprawy.push({ id: generujId(), data: dzisiejszaData(), tekst: tekst.trim(), wazne: false });
+      const entry = { id: generujId(), data: dzisiejszaData(), tekst: tekst.trim(), wazne: false };
+      if (kategoria) entry.kategoria = kategoria;
+      sprawy.push(entry);
       zapisz();
     }
 
@@ -950,17 +982,17 @@ function ensureFirebase() {
     
     window.usun = function(id, e) {
       if (e) e.stopPropagation();
-      if (!confirm("Na pewno usunÄ…Ä‡ ten wpis?")) return;
+      if (!confirm("Na pewno usunąć ten wpis?")) return;
       sprawy = sprawy.filter(x => x.id !== id);
       zapisz();
     };
 
-    // ========== KLIKNIÄCIE W KARTÄ (OZNACZANIE â…) ==========
+    // ========== KLIKNIĘCIE W KARTĘ? (OZNACZANIE ⚠) ==========
     document.addEventListener("click", e => {
-      // JeĹ›li klikniÄ™to w przycisk akcji, ignoruj (obsĹ‚uĹĽone wyĹĽej)
+      // Jeśli kliknięto w przycisk akcji, ignoruj (obsłuszone wyżej)
       if (e.target.closest(".note-actions")) return;
       
-      // ZnajdĹş najbliĹĽszÄ… kartÄ™
+      // ZnajdŹ najbliższą kartę
       const item = e.target.closest(".card.note-card");
       if (!item) return;
       
@@ -968,14 +1000,14 @@ function ensureFirebase() {
       const s = sprawy.find(x => x.id === id);
       if (s) {
         s.wazne = !s.wazne;
-        zapisz(); // Zapisze i przerysuje listÄ™
+        zapisz(); // Zapisze i przerysuje listę
       }
     });
 
-    // ========== MĂ“W ==========
+    // ========== MÓW ==========
     $("#btnMow").onclick = () => {
       if (!("webkitSpeechRecognition" in window) && !("SpeechRecognition" in window)) {
-        alert("Twoja przeglÄ…darka nie obsĹ‚uguje rozpoznawania mowy.\nUĹĽyj Chrome lub Edge.");
+        alert("Twoja przeglądarka nie obsługuje rozpoznawania mowy.\nUżyj Chrome lub Edge.");
         return;
       }
       const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -984,13 +1016,13 @@ function ensureFirebase() {
       const b = $("#btnMow");
       
       b.classList.add('listening');
-      b.innerHTML = "đź”´ SĹ‚ucham...";
+      b.innerHTML = "<i class=\"fas fa-microphone\"></i> Słucham...";
       
-      rec.onresult = e => dodajWpis(e.results[0][0].transcript);
-      rec.onerror = () => alert("BĹ‚Ä…d rozpoznawania mowy");
+      rec.onresult = e => dodajWpis(e.results[0][0].transcript, 'Do uporządkowania');
+      rec.onerror = () => alert("Błąd rozpoznawania mowy");
       rec.onend = () => { 
         b.classList.remove('listening');
-        b.innerHTML = "đźŽ¤  MĂ“W TERAZ"; 
+        b.innerHTML = "<i class="fas fa-microphone"></i> MÓW"; 
       };
       rec.start();
     };
@@ -1004,18 +1036,18 @@ function ensureFirebase() {
       }
     };
 
-    // ========== DZIĹš ==========
+    // ========== DZIŁ ==========
     $("#btnDzis").onclick = () => {
       const dzis = sprawy.filter(s => s.data === dzisiejszaData());
       if (!dzis.length) return alert("Brak spraw z dzisiaj.");
-      alert("Sprawy z dziĹ›:\n\n" + dzis.map(s => (s.wazne?"â… ":"") + s.tekst).join("\n"));
+      alert("Sprawy z dziŁ:\n\n" + dzis.map(s => (s.wazne?"⚠ ":"") + s.tekst).join("\n"));
     };
 
     // ========== FILTR ==========
     $("#btnFiltr").onclick = () => {
       tylkoWazne = !tylkoWazne;
       $("#btnFiltr").classList.toggle("active", tylkoWazne);
-      $("#btnFiltr").textContent = tylkoWazne ? "Wszystkie" : "Filtr â…";
+      $("#btnFiltr").textContent = tylkoWazne ? "Wszystkie" : "Filtr ⚠";
       render();
     };
 
@@ -1026,13 +1058,13 @@ function ensureFirebase() {
     function setAiStatus(on, msg) {
       const el = $("#aiStatus");
       el.className = "ai-status " + (on?"on":"off");
-      el.innerHTML = `<span>â—Ź</span> AI: ${msg}`;
+      el.innerHTML = `<span><span class="status-dot status-offline"></span></span> AI: ${msg}`;
     }
     function initAi() {
       $("#aiEndpoint").value = aiCfg.endpoint || "";
       $("#aiKey").value = aiCfg.key || "";
       $("#aiModel").value = aiCfg.model || "";
-      setAiStatus(!!aiCfg.key && !!aiCfg.endpoint, aiCfg.key && aiCfg.endpoint ? "podĹ‚Ä…czone" : "niepodĹ‚Ä…czone");
+      setAiStatus(!!aiCfg.key && !!aiCfg.endpoint, aiCfg.key && aiCfg.endpoint ? "podŁączone" : "niepołączone");
     }
     initAi();
     
@@ -1041,20 +1073,20 @@ function ensureFirebase() {
       aiCfg.key = $("#aiKey").value.trim();
       aiCfg.model = $("#aiModel").value.trim() || "gpt-4o-mini";
       localStorage.setItem(LS_AI, JSON.stringify(aiCfg));
-      setAiStatus(!!aiCfg.key && !!aiCfg.endpoint, aiCfg.key && aiCfg.endpoint ? "podĹ‚Ä…czone" : "uzupeĹ‚nij dane");
+      setAiStatus(!!aiCfg.key && !!aiCfg.endpoint, aiCfg.key && aiCfg.endpoint ? "podŁączone" : "uzupeŁnij dane");
     };
 
     $("#aiAsk").onclick = async () => {
       const q = $("#aiQuestion").value.trim();
       if (!q) return;
       if (!aiCfg.key || !aiCfg.endpoint) {
-        $("#aiAnswer").textContent = "PodĹ‚Ä…cz AI powyĹĽej.";
+        $("#aiAnswer").textContent = "Połącz AI powyżej.";
         return;
       }
       const box = $("#aiAnswer");
-      box.innerHTML = 'MyĹ›lÄ™...';
+      box.innerHTML = 'MyŁlę...';
       
-      const ctx = sprawy.slice(-40).map(s=>`[${s.data}${s.wazne?" â…":""}] ${s.tekst}`).join("\n") || "(brak notatek)";
+      const ctx = sprawy.slice(-40).map(s=>`[${s.data}${s.wazne?" ⚠":""}] ${s.tekst}`).join("\n") || "(brak notatek)";
       
       try {
         const res = await fetch(aiCfg.endpoint, {
@@ -1064,7 +1096,7 @@ function ensureFirebase() {
             model: aiCfg.model,
             temperature: 0.3,
             messages: [
-              { role: "system", content: "JesteĹ› asystentem notatnika. Odpowiadaj po polsku, zwiÄ™Ĺşle." },
+              { role: "system", content: "JesteŁ asystentem notatnika. Odpowiadaj po polsku, zwięLsle." },
               { role: "user", content: `HISTORIA:\n${ctx}\n\nPYTANIE: ${q}` }
             ]
           })
@@ -1073,7 +1105,7 @@ function ensureFirebase() {
         const data = await res.json();
         box.textContent = data.choices?.[0]?.message?.content || JSON.stringify(data);
       } catch (err) {
-        box.textContent = "BĹ‚Ä…d: " + err.message;
+        box.textContent = "Błąd: " + err.message;
       }
     };
 
@@ -1094,7 +1126,7 @@ function ensureFirebase() {
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").catch(()=>{});
     }
-    // ========== NOWE MODUĹY - FUNKCJE POMOCNICZE ==========
+    // ========== NOWE MODUŁY - FUNKCJE POMOCNICZE ==========
     function formatPLN(n) {
       return new Intl.NumberFormat('pl-PL', { style: 'currency', currency: 'PLN' }).format(n || 0);
     }
@@ -1165,17 +1197,17 @@ function ensureFirebase() {
       const badge = document.getElementById('connBadgeText');
       if (online) {
         bar.classList.remove('show'); dot.className = 'status-dot status-online';
-        text.textContent = 'PoĹ‚Ä…czono z Firebase'; badge.textContent = 'Online';
+        text.textContent = 'PoŁączono z Firebase'; badge.textContent = 'Online';
       } else {
         bar.classList.add('show'); dot.className = 'status-dot status-offline';
-        text.textContent = 'Tryb offline - niektĂłre funkcje mogÄ… byÄ‡ niedostÄ™pne'; badge.textContent = 'Offline';
+        text.textContent = 'Tryb offline - niektAlre funkcje mogą być niedostępne'; badge.textContent = 'Offline';
       }
     }
     window.addEventListener('online', () => updateConnectionStatus(true));
     window.addEventListener('offline', () => updateConnectionStatus(false));
     updateConnectionStatus(navigator.onLine);
 
-    // ========== BUDĹ»ET DOMOWY ==========
+    // ========== BUDŻET DOMOWY ==========
     let budgetEntries = [];
     function initBudget() {
       const sel = document.getElementById('budgetFilterMonth');
@@ -1202,7 +1234,7 @@ function ensureFirebase() {
         const tr = document.createElement('tr');
         const typeClass = e.typ === 'expense' ? 'badge-expense' : 'badge-income';
         const sign = e.typ === 'expense' ? '-' : '+';
-        tr.innerHTML = `<td>${e.data}</td><td><span class="badge ${typeClass}">${e.typ === 'expense' ? 'Wydatek' : 'PrzychĂłd'}</span></td><td>${esc(e.kategoria)}</td><td class="pln">${sign} ${formatPLN(e.kwota)}</td><td>${esc(e.opis || '')}</td><td><button class="btn btn-icon btn-ghost" onclick="editBudgetEntry('${e.id}')" title="Edytuj">âśŹď¸Ź</button><button class="btn btn-icon btn-ghost" onclick="deleteBudgetEntry('${e.id}')" title="UsuĹ„">đź—‘ď¸Ź</button></td>`;
+        tr.innerHTML = `<td>${e.data}</td><td><span class="badge ${typeClass}">${e.typ === 'expense' ? 'Wydatek' : 'Przychód'}</span></td><td>${esc(e.kategoria)}</td><td class="pln">${sign} ${formatPLN(e.kwota)}</td><td>${esc(e.opis || '')}</td><td><button class="btn btn-icon btn-ghost" onclick="editBudgetEntry('${e.id}')" title="Edytuj"><i class="fas fa-pen"></i></button><button class="btn btn-icon btn-ghost" onclick="deleteBudgetEntry('${e.id}')" title="Usuń"><i class="fas fa-trash"></i>/button></td>`;
         tbody.appendChild(tr);
       });
     }
@@ -1212,7 +1244,7 @@ function ensureFirebase() {
       const data = document.getElementById('budgetDate').value;
       const kategoria = document.getElementById('budgetCategory').value;
       const opis = document.getElementById('budgetDescription').value.trim();
-      if (!kwota || !data) return alert('WypeĹ‚nij kwotÄ™ i datÄ™');
+      if (!kwota || !data) return alert('WypeŁnij kwotę i datę');
       const entry = { id: generujId(), typ, kwota, data, kategoria, opis, createdAt: new Date().toISOString() };
       const ref = fbRef(FB_PATHS.budget + '/' + entry.id);
       ref.set(entry).then(() => {
@@ -1221,7 +1253,7 @@ function ensureFirebase() {
         closeModal('modalBudget');
         document.getElementById('budgetAmount').value = '';
         document.getElementById('budgetDescription').value = '';
-      }).catch(err => alert('BĹ‚Ä…d zapisu: ' + err.message));
+      }).catch(err => alert('Błąd zapisu: ' + err.message));
     }
     function editBudgetEntry(id) {
       const e = budgetEntries.find(x => x.id === id);
@@ -1244,15 +1276,15 @@ function ensureFirebase() {
           closeModal('modalBudget');
           saveBtn.onclick = oldSave;
           delete document.getElementById('modalBudget').dataset.editId;
-        }).catch(err => alert('BĹ‚Ä…d aktualizacji: ' + err.message));
+        }).catch(err => alert('Błąd aktualizacji: ' + err.message));
       };
     }
     function deleteBudgetEntry(id) {
-      if (!confirm('Na pewno usunÄ…Ä‡ ten wpis?')) return;
+      if (!confirm('Na pewno usunąć ten wpis?')) return;
       fbRef(FB_PATHS.budget + '/' + id).remove().then(() => {
         budgetEntries = budgetEntries.filter(x => x.id !== id);
         renderBudget();
-      }).catch(err => alert('BĹ‚Ä…d usuwania: ' + err.message));
+      }).catch(err => alert('Błąd usuwania: ' + err.message));
     }
     window.initBudget = initBudget;
     window.renderBudget = renderBudget;
@@ -1275,28 +1307,28 @@ function ensureFirebase() {
       list.forEach(r => {
         const card = document.createElement('div');
         card.className = 'card';
-        card.innerHTML = `<div class="card-header"><div class="card-title">${esc(r.sklep)}</div><span class="badge badge-expense">${esc(r.kategoria)}</span></div><div class="card-body"><div style="font-size:0.9rem;color:var(--text-muted);margin-bottom:8px;">${r.data} Â· ${formatPLN(r.suma)}</div><div style="font-size:0.85rem;color:var(--text-muted);">${esc(r.opis || 'Brak opisu')}</div></div><div style="display:flex;gap:8px;padding-top:12px;border-top:1px solid rgba(0,0,0,0.04);"><button class="btn btn-icon btn-ghost" onclick="viewReceipt('${r.id}')" title="PokaĹĽ">đź‘ď¸Ź</button><button class="btn btn-icon btn-ghost" onclick="deleteReceipt('${r.id}')" title="UsuĹ„">đź—‘ď¸Ź</button></div>`;
+        card.innerHTML = `<div class="card-header"><div class="card-title">${esc(r.sklep)}</div><span class="badge badge-expense">${esc(r.kategoria)}</span></div><div class="card-body"><div style="font-size:0.9rem;color:var(--text-muted);margin-bottom:8px;">${r.data} · ${formatPLN(r.suma)}</div><div style="font-size:0.85rem;color:var(--text-muted);">${esc(r.opis || 'Brak opisu')}</div></div><div style="display:flex;gap:8px;padding-top:12px;border-top:1px solid rgba(0,0,0,0.04);"><button class="btn btn-icon btn-ghost" onclick="viewReceipt('${r.id}')" title="PokaLL"><i class="fas fa-trash"></i>/button><button class="btn btn-icon btn-ghost" onclick="deleteReceipt('${r.id}')" title="Usuń"><i class="fas fa-trash"></i>/button></div>`;
         grid.appendChild(card);
       });
     }
     function scanReceiptFile() {
       const input = document.getElementById('receiptFile');
-      if (!input.files || !input.files.length) return alert('Wybierz plik najpierw');
+      if (!input.files || !input.files.length) return;
       const file = input.files[0];
       const raw = document.getElementById('ocrRaw');
       raw.style.display = 'block';
-      raw.textContent = 'Przetwarzanie OCRâ€¦';
+      raw.textContent = 'Przetwarzanie OCR…';
       if (!tesseractWorker) tesseractWorker = Tesseract.createWorker('pol');
       tesseractWorker.recognize(file).then(res => {
         raw.textContent = res.data.text || '(brak tekstu)';
         askAIToParseReceipt(res.data.text || '', file);
       }).catch(err => {
-        raw.textContent = 'BĹ‚Ä…d OCR: ' + err.message;
+        raw.textContent = 'Błąd OCR: ' + err.message;
       });
     }
     function askAIToParseReceipt(ocrText, file) {
       if (!aiCfg.key || !aiCfg.endpoint) {
-        document.getElementById('ocrRaw').textContent += '\n\nAI niedostÄ™pne - uzupeĹ‚nij dane rÄ™cznie.';
+        document.getElementById('ocrRaw').textContent += '\n\nAI niedostępne - uzupeŁnij dane ręcznie.';
         return;
       }
       fetch(aiCfg.endpoint, {
@@ -1305,7 +1337,7 @@ function ensureFirebase() {
         body: JSON.stringify({
           model: aiCfg.model, temperature: 0.2,
           messages: [
-            { role: 'system', content: 'JesteĹ› asystentem do rozpoznawania paragonĂłw. ZwrĂłÄ‡ TYLKO JSON z polami: sklep, data, suma, kategoria, pozycje (tablica z nazwa, cena, ilosc). Odpowiadaj po polsku.' },
+            { role: 'system', content: 'JesteŁ asystentem do rozpoznawania paragonów. ZwrAlć TYLKO JSON z polami: sklep, data, suma, kategoria, pozycje (tablica z nazwa, cena, ilosc). Odpowiadaj po polsku.' },
             { role: 'user', content: 'OCR TEXT:\n' + ocrText }
           ]
         })
@@ -1331,13 +1363,13 @@ function ensureFirebase() {
         pozycje: document.getElementById('receiptItems').value, opis: '', createdAt: new Date().toISOString(),
         plikUrl: '', storagePath: ''
       };
-      if (!entry.sklep || !entry.data) return alert('WypeĹ‚nij sklep i datÄ™');
+      if (!entry.sklep || !entry.data) return alert('WypeŁnij sklep i datę');
       const ref = fbRef(FB_PATHS.receipts + '/' + entry.id);
       ref.set(entry).then(() => {
         receipts.push(entry);
         renderReceipts();
         closeModal('modalReceipt');
-      }).catch(err => alert('BĹ‚Ä…d zapisu: ' + err.message));
+      }).catch(err => alert('Błąd zapisu: ' + err.message));
     }
     function viewReceipt(id) {
       const r = receipts.find(x => x.id === id);
@@ -1345,11 +1377,11 @@ function ensureFirebase() {
       alert(`Paragon\nSklep: ${r.sklep}\nData: ${r.data}\nSuma: ${formatPLN(r.suma)}\nKategoria: ${r.kategoria}\n\nProdukty:\n${r.pozycje}`);
     }
     function deleteReceipt(id) {
-      if (!confirm('Na pewno usunÄ…Ä‡ paragon?')) return;
+      if (!confirm('Na pewno usunąć paragon?')) return;
       fbRef(FB_PATHS.receipts + '/' + id).remove().then(() => {
         receipts = receipts.filter(x => x.id !== id);
         renderReceipts();
-      }).catch(err => alert('BĹ‚Ä…d usuwania: ' + err.message));
+      }).catch(err => alert('Błąd usuwania: ' + err.message));
     }
     window.renderReceipts = renderReceipts;
     window.scanReceiptFile = scanReceiptFile;
@@ -1375,15 +1407,15 @@ function ensureFirebase() {
         const expired = d.gwarancjaDo && new Date(d.gwarancjaDo) < today;
         const card = document.createElement('div');
         card.className = 'card ' + (expired ? 'item-wazne' : '');
-        card.innerHTML = `<div class="card-header"><div class="card-title">${esc(d.nazwa)}</div><span class="badge badge-document">${esc(d.typ)}</span></div><div class="card-body"><div style="font-size:0.9rem;color:var(--text-muted);margin-bottom:8px;">${d.data} Â· ${esc(d.opis || '')}</div>${d.gwarancjaDo ? `<div style="color:${expired ? 'var(--c-danger)' : 'var(--c-warning)'};font-size:0.85rem;font-weight:700;">Gwarancja do: ${d.gwarancjaDo}${expired ? ' (WYGASAĹA!)' : ''}</div>` : ''}</div><div style="display:flex;gap:8px;padding-top:12px;border-top:1px solid rgba(0,0,0,0.04);"><button class="btn btn-icon btn-ghost" onclick="viewDocument('${d.id}')" title="PokaĹĽ">đź‘ď¸Ź</button><button class="btn btn-icon btn-ghost" onclick="editDocument('${d.id}')" title="Edytuj">âśŹď¸Ź</button><button class="btn btn-icon btn-ghost" onclick="deleteDocument('${d.id}')" title="UsuĹ„">đź—‘ď¸Ź</button></div>`;
+        card.innerHTML = `<div class="card-header"><div class="card-title">${esc(d.nazwa)}</div><span class="badge badge-document">${esc(d.typ)}</span></div><div class="card-body"><div style="font-size:0.9rem;color:var(--text-muted);margin-bottom:8px;">${d.data} · ${esc(d.opis || '')}</div>${d.gwarancjaDo ? `<div style="color:${expired ? 'var(--c-danger)' : 'var(--c-warning)'};font-size:0.85rem;font-weight:700;">Gwarancja do: ${d.gwarancjaDo}${expired ? ' (WYGASAŁA!)' : ''}</div>` : ''}</div><div style="display:flex;gap:8px;padding-top:12px;border-top:1px solid rgba(0,0,0,0.04);"><button class="btn btn-icon btn-ghost" onclick="viewDocument('${d.id}')" title="PokaLL"><i class="fas fa-trash"></i>/button><button class="btn btn-icon btn-ghost" onclick="editDocument('${d.id}')" title="Edytuj"><i class="fas fa-pen"></i></button><button class="btn btn-icon btn-ghost" onclick="deleteDocument('${d.id}')" title="Usuń"><i class="fas fa-trash"></i>/button></div>`;
         grid.appendChild(card);
       });
     }
     function saveDocumentEntry() {
       const entry = { id: generujId(), typ: 'document', nazwa: document.getElementById('docName').value.trim(), typ: document.getElementById('docType').value, data: document.getElementById('docDate').value, opis: document.getElementById('docDescription').value.trim(), gwarancjaDo: document.getElementById('docWarranty').value || null, plikUrl: '', storagePath: '', createdAt: new Date().toISOString() };
-      if (!entry.nazwa || !entry.data) return alert('WypeĹ‚nij nazwÄ™ i datÄ™');
+      if (!entry.nazwa || !entry.data) return alert('WypeŁnij nazwę i datę');
       const ref = fbRef(FB_PATHS.documents + '/' + entry.id);
-      ref.set(entry).then(() => { documents.push(entry); renderDocuments(); closeModal('modalDocument'); }).catch(err => alert('BĹ‚Ä…d zapisu: ' + err.message));
+      ref.set(entry).then(() => { documents.push(entry); renderDocuments(); closeModal('modalDocument'); }).catch(err => alert('Błąd zapisu: ' + err.message));
     }
     function viewDocument(id) {
       const d = documents.find(x => x.id === id);
@@ -1407,12 +1439,12 @@ function ensureFirebase() {
           const idx = documents.findIndex(x => x.id === id);
           if (idx >= 0) documents[idx] = updated;
           renderDocuments(); closeModal('modalDocument'); saveBtn.onclick = oldSave;
-        }).catch(err => alert('BĹ‚Ä…d aktualizacji: ' + err.message));
+        }).catch(err => alert('Błąd aktualizacji: ' + err.message));
       };
     }
     function deleteDocument(id) {
-      if (!confirm('Na pewno usunÄ…Ä‡ dokument?')) return;
-      fbRef(FB_PATHS.documents + '/' + id).remove().then(() => { documents = documents.filter(x => x.id !== id); renderDocuments(); }).catch(err => alert('BĹ‚Ä…d usuwania: ' + err.message));
+      if (!confirm('Na pewno usunąć dokument?')) return;
+      fbRef(FB_PATHS.documents + '/' + id).remove().then(() => { documents = documents.filter(x => x.id !== id); renderDocuments(); }).catch(err => alert('Błąd usuwania: ' + err.message));
     }
     window.renderDocuments = renderDocuments;
     window.saveDocumentEntry = saveDocumentEntry;
@@ -1433,15 +1465,15 @@ function ensureFirebase() {
       empty.style.display = 'none'; tbody.parentNode.style.display = '';
       list.forEach(m => {
         const tr = document.createElement('tr');
-        tr.innerHTML = `<td>${esc(m.typ)}</td><td>${m.data}</td><td>${m.okresOd || ''} â€“ ${m.okresDo || ''}</td><td class="pln">${formatPLN(m.kwota)}</td><td>${esc(m.opis || '')}</td><td><button class="btn btn-icon btn-ghost" onclick="editMediaEntry('${m.id}')" title="Edytuj">âśŹď¸Ź</button><button class="btn btn-icon btn-ghost" onclick="deleteMediaEntry('${m.id}')" title="UsuĹ„">đź—‘ď¸Ź</button></td>`;
+        tr.innerHTML = `<td>${esc(m.typ)}</td><td>${m.data}</td><td>${m.okresOd || ''} – ${m.okresDo || ''}</td><td class="pln">${formatPLN(m.kwota)}</td><td>${esc(m.opis || '')}</td><td><button class="btn btn-icon btn-ghost" onclick="editMediaEntry('${m.id}')" title="Edytuj"><i class="fas fa-pen"></i></button><button class="btn btn-icon btn-ghost" onclick="deleteMediaEntry('${m.id}')" title="Usuń"><i class="fas fa-trash"></i>/button></td>`;
         tbody.appendChild(tr);
       });
     }
     function saveMediaEntry() {
       const entry = { id: generujId(), typ: 'media', mediaTyp: document.getElementById('mediaType').value, data: document.getElementById('mediaDate').value, okresOd: document.getElementById('mediaPeriodFrom').value || null, okresDo: document.getElementById('mediaPeriodTo').value || null, kwota: parseFloat(document.getElementById('mediaAmount').value) || 0, opis: document.getElementById('mediaDescription').value.trim(), plikUrl: '', storagePath: '', createdAt: new Date().toISOString() };
-      if (!entry.data) return alert('WypeĹ‚nij datÄ™');
+      if (!entry.data) return alert('WypeŁnij datę');
       const ref = fbRef(FB_PATHS.media + '/' + entry.id);
-      ref.set(entry).then(() => { mediaEntries.push(entry); renderMedia(); closeModal('modalMedia'); }).catch(err => alert('BĹ‚Ä…d zapisu: ' + err.message));
+      ref.set(entry).then(() => { mediaEntries.push(entry); renderMedia(); closeModal('modalMedia'); }).catch(err => alert('Błąd zapisu: ' + err.message));
     }
     function editMediaEntry(id) {
       const m = mediaEntries.find(x => x.id === id);
@@ -1461,12 +1493,12 @@ function ensureFirebase() {
           const idx = mediaEntries.findIndex(x => x.id === id);
           if (idx >= 0) mediaEntries[idx] = updated;
           renderMedia(); closeModal('modalMedia'); saveBtn.onclick = oldSave;
-        }).catch(err => alert('BĹ‚Ä…d aktualizacji: ' + err.message));
+        }).catch(err => alert('Błąd aktualizacji: ' + err.message));
       };
     }
     function deleteMediaEntry(id) {
-      if (!confirm('Na pewno usunÄ…Ä‡ rachunek?')) return;
-      fbRef(FB_PATHS.media + '/' + id).remove().then(() => { mediaEntries = mediaEntries.filter(x => x.id !== id); renderMedia(); }).catch(err => alert('BĹ‚Ä…d usuwania: ' + err.message));
+      if (!confirm('Na pewno usunąć rachunek?')) return;
+      fbRef(FB_PATHS.media + '/' + id).remove().then(() => { mediaEntries = mediaEntries.filter(x => x.id !== id); renderMedia(); }).catch(err => alert('Błąd usuwania: ' + err.message));
     }
     window.renderMedia = renderMedia;
     window.saveMediaEntry = saveMediaEntry;
@@ -1486,15 +1518,15 @@ function ensureFirebase() {
       empty.style.display = 'none'; tbody.parentNode.style.display = '';
       list.forEach(i => {
         const tr = document.createElement('tr');
-        tr.innerHTML = `<td>${i.data}</td><td>${esc(i.zrodlo)}</td><td class="pln">+ ${formatPLN(i.kwota)}</td><td>${esc(i.opis || '')}</td><td><button class="btn btn-icon btn-ghost" onclick="editIncomeEntry('${i.id}')" title="Edytuj">âśŹď¸Ź</button><button class="btn btn-icon btn-ghost" onclick="deleteIncomeEntry('${i.id}')" title="UsuĹ„">đź—‘ď¸Ź</button></td>`;
+        tr.innerHTML = `<td>${i.data}</td><td>${esc(i.zrodlo)}</td><td class="pln">+ ${formatPLN(i.kwota)}</td><td>${esc(i.opis || '')}</td><td><button class="btn btn-icon btn-ghost" onclick="editIncomeEntry('${i.id}')" title="Edytuj"><i class="fas fa-pen"></i></button><button class="btn btn-icon btn-ghost" onclick="deleteIncomeEntry('${i.id}')" title="Usuń"><i class="fas fa-trash"></i>/button></td>`;
         tbody.appendChild(tr);
       });
     }
     function saveIncomeEntry() {
       const entry = { id: generujId(), typ: 'income', zrodlo: document.getElementById('incomeSource').value, data: document.getElementById('incomeDate').value, kwota: parseFloat(document.getElementById('incomeAmount').value) || 0, opis: document.getElementById('incomeDescription').value.trim(), createdAt: new Date().toISOString() };
-      if (!entry.data) return alert('WypeĹ‚nij datÄ™');
+      if (!entry.data) return alert('WypeŁnij datę');
       const ref = fbRef(FB_PATHS.income + '/' + entry.id);
-      ref.set(entry).then(() => { incomeEntries.push(entry); renderIncome(); closeModal('modalIncome'); }).catch(err => alert('BĹ‚Ä…d zapisu: ' + err.message));
+      ref.set(entry).then(() => { incomeEntries.push(entry); renderIncome(); closeModal('modalIncome'); }).catch(err => alert('Błąd zapisu: ' + err.message));
     }
     function editIncomeEntry(id) {
       const i = incomeEntries.find(x => x.id === id);
@@ -1512,12 +1544,12 @@ function ensureFirebase() {
           const idx = incomeEntries.findIndex(x => x.id === id);
           if (idx >= 0) incomeEntries[idx] = updated;
           renderIncome(); closeModal('modalIncome'); saveBtn.onclick = oldSave;
-        }).catch(err => alert('BĹ‚Ä…d aktualizacji: ' + err.message));
+        }).catch(err => alert('Błąd aktualizacji: ' + err.message));
       };
     }
     function deleteIncomeEntry(id) {
-      if (!confirm('Na pewno usunÄ…Ä‡ przychĂłd?')) return;
-      fbRef(FB_PATHS.income + '/' + id).remove().then(() => { incomeEntries = incomeEntries.filter(x => x.id !== id); renderIncome(); }).catch(err => alert('BĹ‚Ä…d usuwania: ' + err.message));
+      if (!confirm('Na pewno usunąć przychód?')) return;
+      fbRef(FB_PATHS.income + '/' + id).remove().then(() => { incomeEntries = incomeEntries.filter(x => x.id !== id); renderIncome(); }).catch(err => alert('Błąd usuwania: ' + err.message));
     }
     window.renderIncome = renderIncome;
     window.saveIncomeEntry = saveIncomeEntry;
@@ -1543,7 +1575,7 @@ function ensureFirebase() {
         <div class="stat-card"><div class="stat-icon icon-success"><i class="fas fa-plus-circle"></i></div><div class="stat-label">Przychody (${period} mies.)</div><div class="stat-value pln">${formatPLN(totalInc)}</div></div>
         <div class="stat-card"><div class="stat-icon icon-teal"><i class="fas fa-wallet"></i></div><div class="stat-label">Bilans</div><div class="stat-value pln ${balance >= 0 ? 'trend-up' : 'trend-down'}">${formatPLN(balance)}</div></div>
       `;
-      // Wykres koĹ‚owy kategorii
+      // Wykres koŁowy kategorii
       const catData = {};
       expsFiltered.forEach(e => { catData[e.kategoria] = (catData[e.kategoria] || 0) + e.kwota; });
       const catLabels = Object.keys(catData);
@@ -1552,7 +1584,7 @@ function ensureFirebase() {
         type: 'pie', data: { labels: catLabels, datasets: [{ data: catValues, backgroundColor: ['#8A2BE2','#EC407A','#00BCD4','#FFC107','#4CAF50','#9C27B0','#FF5722','#795548','#607D8B','#E91E63'] }] },
         options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } } }
       });
-      // Wykres sĹ‚upkowy miesiÄ™czny
+      // Wykres sŁupkowy miesięczny
       const monthData = {};
       const months = [];
       for (let i = 0; i < period; i++) {
@@ -1592,11 +1624,11 @@ function ensureFirebase() {
       const forecastBalance = currentMonthInc - currentMonthExp - forecastExp;
       document.getElementById('summaryForecast').innerHTML = `
         <div style="font-size:0.9rem;line-height:1.6;color:var(--text-main);">
-          <div style="margin-bottom:8px;"><strong>Ĺšrednie dzienne wydatki:</strong> ${formatPLN(avgDaily)}</div>
-          <div style="margin-bottom:8px;"><strong>PozostaĹ‚o dni w miesiÄ…cu:</strong> ${remainingDays}</div>
-          <div style="margin-bottom:8px;"><strong>Przewidywane wydatki do koĹ„ca miesiÄ…ca:</strong> ${formatPLN(forecastExp)}</div>
+          <div style="margin-bottom:8px;"><strong>Łrednie dzienne wydatki:</strong> ${formatPLN(avgDaily)}</div>
+          <div style="margin-bottom:8px;"><strong>PozostaŁo dni w miesiącu:</strong> ${remainingDays}</div>
+          <div style="margin-bottom:8px;"><strong>Przewidywane wydatki do końca miesiąca:</strong> ${formatPLN(forecastExp)}</div>
           <div style="margin-bottom:8px;"><strong>Przewidywany bilans:</strong> ${formatPLN(forecastBalance)}</div>
-          <div style="font-size:0.8rem;color:var(--text-muted);font-style:italic;">Prognoza oparta na dotychczasowym tempie wydatkĂłw â€“ nie jest gwarantowanÄ… kwotÄ….</div>
+          <div style="font-size:0.8rem;color:var(--text-muted);font-style:italic;">Prognoza oparta na dotychczasowym tempie wydatków – nie jest gwarantowaną kwotą.</div>
         </div>`;
     }
     window.renderSummary = renderSummary;
@@ -1610,18 +1642,18 @@ function ensureFirebase() {
       const monthInc = budgetEntries.filter(e => e.typ === 'income' && e.data.startsWith(cur)).reduce((s, e) => s + e.kwota, 0);
       const bal = monthInc - monthExp;
       document.getElementById('dashboardStats').innerHTML = `
-        <div class="stat-card"><div class="stat-icon icon-purple"><i class="fas fa-wallet"></i></div><div class="stat-body"><div class="stat-label">Wydatki ten miesiÄ…c</div><div class="stat-value pln">${formatPLN(monthExp)}</div></div></div>
-        <div class="stat-card"><div class="stat-icon icon-success"><i class="fas fa-piggy-bank"></i></div><div class="stat-body"><div class="stat-label">Przychody ten miesiÄ…c</div><div class="stat-value pln">${formatPLN(monthInc)}</div></div></div>
+        <div class="stat-card"><div class="stat-icon icon-purple"><i class="fas fa-wallet"></i></div><div class="stat-body"><div class="stat-label">Wydatki ten miesiąc</div><div class="stat-value pln">${formatPLN(monthExp)}</div></div></div>
+        <div class="stat-card"><div class="stat-icon icon-success"><i class="fas fa-piggy-bank"></i></div><div class="stat-body"><div class="stat-label">Przychody ten miesiąc</div><div class="stat-value pln">${formatPLN(monthInc)}</div></div></div>
         <div class="stat-card"><div class="stat-icon icon-teal"><i class="fas fa-chart-line"></i></div><div class="stat-body"><div class="stat-label">Bilans</div><div class="stat-value pln ${bal>=0?'trend-up':'trend-down'}">${formatPLN(bal)}</div></div></div>
         <div class="stat-card"><div class="stat-icon icon-warn"><i class="fas fa-file-invoice"></i></div><div class="stat-body"><div class="stat-label">Paragony (wszystkie)</div><div class="stat-value pln">${formatPLN(receipts.reduce((s,r)=>s+(r.suma||0),0))}</div></div></div>`;
       const today = dzisiejszaData();
       const todayNotes = sprawy.filter(s => s.data === today);
-      document.getElementById('dashboardNotes').innerHTML = todayNotes.length ? todayNotes.slice(0,5).map(s => `<div style="padding:6px 0;border-bottom:1px solid rgba(0,0,0,0.04);">${esc(s.tekst)}${s.wazne?' <span style="color:var(--c-yellow-dark)">â…</span>':''}</div>`).join('') : '<div style="color:var(--text-muted);font-size:0.9rem;">Brak dzisiejszych notatek.</div>';
-      document.getElementById('dashboardReceipts').innerHTML = receipts.length ? receipts.slice(0,5).map(r => `<div style="padding:6px 0;border-bottom:1px solid rgba(0,0,0,0.04);">${esc(r.sklep)} â€“ ${formatPLN(r.suma)}</div>`).join('') : '<div style="color:var(--text-muted);font-size:0.9rem;">Brak paragonĂłw.</div>';
+      document.getElementById('dashboardNotes').innerHTML = todayNotes.length ? todayNotes.slice(0,5).map(s => `<div style="padding:6px 0;border-bottom:1px solid rgba(0,0,0,0.04);">${esc(s.tekst)}${s.wazne?' <span style="color:var(--c-yellow-dark)">⚠</span>':''}</div>`).join('') : '<div style="color:var(--text-muted);font-size:0.9rem;">Brak dzisiejszych notatek.</div>';
+      document.getElementById('dashboardReceipts').innerHTML = receipts.length ? receipts.slice(0,5).map(r => `<div style="padding:6px 0;border-bottom:1px solid rgba(0,0,0,0.04);">${esc(r.sklep)} – ${formatPLN(r.suma)}</div>`).join('') : '<div style="color:var(--text-muted);font-size:0.9rem;">Brak paragonów.</div>';
       const expiringDocs = documents.filter(d => d.gwarancjaDo).sort((a,b) => a.gwarancjaDo.localeCompare(b.gwarancjaDo));
-      document.getElementById('dashboardDocuments').innerHTML = expiringDocs.length ? expiringDocs.slice(0,5).map(d => `<div style="padding:6px 0;border-bottom:1px solid rgba(0,0,0,0.04);">${esc(d.nazwa)} â€“ gwarancja do ${d.gwarancjaDo}</div>`).join('') : '<div style="color:var(--text-muted);font-size:0.9rem;">Brak dokumentĂłw z gwarancjÄ….</div>';
+      document.getElementById('dashboardDocuments').innerHTML = expiringDocs.length ? expiringDocs.slice(0,5).map(d => `<div style="padding:6px 0;border-bottom:1px solid rgba(0,0,0,0.04);">${esc(d.nazwa)} – gwarancja do ${d.gwarancjaDo}</div>`).join('') : '<div style="color:var(--text-muted);font-size:0.9rem;">Brak dokumentów z gwarancją.</div>';
       const recentMedia = mediaEntries.slice(0,5);
-      document.getElementById('dashboardMedia').innerHTML = recentMedia.length ? recentMedia.map(m => `<div style="padding:6px 0;border-bottom:1px solid rgba(0,0,0,0.04);">${esc(m.mediaTyp)} â€“ ${formatPLN(m.kwota)}</div>`).join('') : '<div style="color:var(--text-muted);font-size:0.9rem;">Brak rachunkĂłw.</div>';
+      document.getElementById('dashboardMedia').innerHTML = recentMedia.length ? recentMedia.map(m => `<div style="padding:6px 0;border-bottom:1px solid rgba(0,0,0,0.04);">${esc(m.mediaTyp)} – ${formatPLN(m.kwota)}</div>`).join('') : '<div style="color:var(--text-muted);font-size:0.9rem;">Brak rachunków.</div>';
     }
     window.renderDashboard = renderDashboard;
 
@@ -1635,16 +1667,16 @@ function ensureFirebase() {
       localStorage.setItem(LS_AI, JSON.stringify(aiCfg));
       const st = document.getElementById('aiStatusFull');
       st.className = 'ai-status ' + (!!aiCfg.key && !!aiCfg.endpoint ? 'on' : 'off');
-      st.innerHTML = `<span>â—Ź</span> AI: ${!!aiCfg.key && !!aiCfg.endpoint ? 'podĹ‚Ä…czone' : 'niepodĹ‚Ä…czone'}`;
+      st.innerHTML = `<span><span class="status-dot status-offline"></span></span> AI: ${!!aiCfg.key && !!aiCfg.endpoint ? 'podŁączone' : 'niepołączone'}`;
       document.getElementById('aiStatus').className = st.className;
       document.getElementById('aiStatus').innerHTML = st.innerHTML;
     };
     document.getElementById('aiAskFull').onclick = async () => {
       const q = document.getElementById('aiQuestionFull').value.trim();
       if (!q) return;
-      if (!aiCfg.key || !aiCfg.endpoint) { document.getElementById('aiAnswerFull').textContent = 'PodĹ‚Ä…cz AI powyĹĽej.'; return; }
+      if (!aiCfg.key || !aiCfg.endpoint) { document.getElementById('aiAnswerFull').textContent = 'Połącz AI powyżej.'; return; }
       const box = document.getElementById('aiAnswerFull');
-      box.innerHTML = 'MyĹ›lÄ™â€¦';
+      box.innerHTML = 'MyŁlę…';
       const ctxParts = [];
       const recentNotes = sprawy.slice(-10).map(s => `[${s.data}] ${s.tekst}`).join('\n');
       if (recentNotes) ctxParts.push('NOTATKI:\n' + recentNotes);
@@ -1663,14 +1695,14 @@ function ensureFirebase() {
         const res = await fetch(aiCfg.endpoint, {
           method: 'POST', headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + aiCfg.key },
           body: JSON.stringify({ model: aiCfg.model, temperature: 0.3, messages: [
-            { role: 'system', content: 'JesteĹ› asystentem rodziny. Odpowiadasz po polsku, zwiÄ™Ĺşle i pomocnie. JeĹ›li nie masz wystarczajÄ…cych danych, napisz o tym jasno.' },
+            { role: 'system', content: 'JesteŁ asystentem rodziny. Odpowiadasz po polsku, zwięLsle i pomocnie. Jeśli nie masz wystarczających danych, napisz o tym jasno.' },
             { role: 'user', content: 'DANE:\n' + ctx + '\n\nPYTANIE: ' + q }
           ]})
         });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
         box.textContent = data.choices?.[0]?.message?.content || JSON.stringify(data);
-      } catch (err) { box.textContent = 'BĹ‚Ä…d: ' + err.message; }
+      } catch (err) { box.textContent = 'Błąd: ' + err.message; }
     };
 
     // ========== NAWIGACJA SIDEBAR ==========
