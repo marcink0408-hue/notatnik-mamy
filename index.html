@@ -569,7 +569,7 @@
         <button class="btn btn-outline" onclick="showSection('income')"><i class="fas fa-piggy-bank"></i> Przychody</button>
         <button class="btn btn-outline" onclick="showSection('summary')"><i class="fas fa-chart-pie"></i> Podsumowanie</button>
         <button class="btn btn-outline" onclick="showSection('ai')"><i class="fas fa-robot"></i> Asystent AI</button>
-        <button class="btn btn-primary btn-sm" onclick="document.getElementById('btnMow')?.click()"><i class="fas fa-microphone"></i> Dyktuj notatkę</button>
+        
         <button class="btn btn-primary btn-sm" onclick="document.getElementById('receiptFile').click()"><i class="fas fa-camera"></i> Skanuj paragon</button>
       </div>
     </section>
@@ -1005,26 +1005,78 @@ function ensureFirebase() {
     });
 
     // ========== MÓW ==========
+    let recognitionActive = false;
+    let recognitionInstance = null;
+
     $("#btnMow").onclick = () => {
+      if (recognitionActive && recognitionInstance) {
+        recognitionInstance.stop();
+        return;
+      }
+
       if (!("webkitSpeechRecognition" in window) && !("SpeechRecognition" in window)) {
         alert("Twoja przeglądarka nie obsługuje rozpoznawania mowy.\nUżyj Chrome lub Edge.");
         return;
       }
+
       const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-      const rec = new Recognition();
-      rec.lang = "pl-PL"; rec.interimResults = false; rec.maxAlternatives = 1;
+      recognitionInstance = new Recognition();
+      recognitionInstance.lang = "pl-PL";
+      recognitionInstance.interimResults = true;
+      recognitionInstance.maxAlternatives = 1;
+
       const b = $("#btnMow");
-      
       b.classList.add('listening');
-      b.innerHTML = "<i class=\"fas fa-microphone\"></i> Słucham...";
-      
-      rec.onresult = e => dodajWpis(e.results[0][0].transcript, 'Do uporządkowania');
-      rec.onerror = () => alert("Błąd rozpoznawania mowy");
-      rec.onend = () => { 
-        b.classList.remove('listening');
-        b.innerHTML = "<i class="fas fa-microphone"></i> MÓW"; 
+      b.innerHTML = '<i class="fas fa-microphone"></i> Słucham...';
+
+      let finalTranscript = '';
+
+      recognitionInstance.onresult = e => {
+        let interim = '';
+        let hasFinal = false;
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const transcript = e.results[i][0].transcript;
+          if (e.results[i].isFinal) {
+            finalTranscript += transcript;
+            hasFinal = true;
+          } else {
+            interim += transcript;
+          }
+        }
+        const displayText = finalTranscript || interim || 'Słucham...';
+        b.innerHTML = '<i class="fas fa-microphone"></i> ' + displayText;
+
+        if (hasFinal && finalTranscript.trim()) {
+          dodajWpis(finalTranscript, 'Do uporządkowania');
+          finalTranscript = '';
+        }
       };
-      rec.start();
+
+      recognitionInstance.onerror = e => {
+        let msg = "Błąd rozpoznawania mowy";
+        if (e.error === 'not-allowed') msg = "Dostęp do mikrofonu został zablokowany. Włącz uprawnienia w przeglądarce.";
+        else if (e.error === 'service-not-allowed') msg = "Usługa rozpoznawania mowy jest niedostępna.";
+        else if (e.error === 'network') msg = "Błąd sieci podczas rozpoznawania mowy.";
+        else if (e.error === 'no-speech') msg = "Nie wykryto mowy. Spróbuj ponownie.";
+        else if (e.error === 'audio-capture') msg = "Brak mikrofonu lub problem z urządzeniem audio.";
+        alert(msg);
+        b.classList.remove('listening');
+        b.innerHTML = '<i class="fas fa-microphone"></i> MÓW';
+        recognitionActive = false;
+        recognitionInstance = null;
+      };
+
+      recognitionInstance.onend = () => {
+        b.classList.remove('listening');
+        if (!finalTranscript.trim()) {
+          b.innerHTML = '<i class="fas fa-microphone"></i> MÓW';
+        }
+        recognitionActive = false;
+        recognitionInstance = null;
+      };
+
+      recognitionInstance.start();
+      recognitionActive = true;
     };
 
     // ========== DODAWANIE Z KLAWIATURY ==========
