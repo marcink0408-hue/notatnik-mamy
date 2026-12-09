@@ -1,34 +1,60 @@
 {
   "rules": {
+    "notatnik_mamy": {
+      ".read": true,
+      ".write": true
+    },
     "users": {
-      "$uid": {
-        ".read": "$uid === auth.uid",
-        ".write": "$uid === auth.uid",
-        "notes": {
-          ".read": "$uid === auth.uid",
-          ".write": "$uid === auth.uid"
-        },
-        "receipts": {
-          ".read": "$uid === auth.uid",
-          ".write": "$uid === auth.uid"
-        },
-        "documents": {
-          ".read": "$uid === auth.uid",
-          ".write": "$uid === auth.uid"
-        },
-        "media": {
-          ".read": "$uid === auth.uid",
-          ".write": "$uid === auth.uid"
-        },
-        "income": {
-          ".read": "$uid === auth.uid",
-          ".write": "$uid === auth.uid"
-        },
-        "settings": {
-          ".read": "$uid === auth.uid",
-          ".write": "$uid === auth.uid"
-        }
-      }
+      ".read": false,
+      ".write": false
+    },
+    "settings": {
+      ".read": false,
+      ".write": false
+    },
+    "categories": {
+      ".read": false,
+      ".write": false
+    },
+    "expenses": {
+      ".read": false,
+      ".write": false
+    },
+    "incomes": {
+      ".read": false,
+      ".write": false
+    },
+    "receipts": {
+      ".read": false,
+      ".write": false
+    },
+    "notes": {
+      ".read": false,
+      ".write": false
+    },
+    "documents": {
+      ".read": false,
+      ".write": false
+    },
+    "bills": {
+      ".read": false,
+      ".write": false
+    },
+    "goals": {
+      ".read": false,
+      ".write": false
+    },
+    "debts": {
+      ".read": false,
+      ".write": false
+    },
+    "chat": {
+      ".read": false,
+      ".write": false
+    },
+    "files": {
+      ".read": false,
+      ".write": false
     }
   }
 }

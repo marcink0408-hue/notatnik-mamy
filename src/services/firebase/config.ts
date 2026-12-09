@@ -1,7 +1,5 @@
-import {
-  initializeApp,
-  type FirebaseOptions,
-} from "firebase/app";
+import { initializeApp, type FirebaseOptions } from "firebase/app";
+import { getDatabase } from "firebase/database";
 
 const firebaseConfig: FirebaseOptions = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyPLACEHOLDER",
@@ -18,17 +16,11 @@ const firebaseConfig: FirebaseOptions = {
     "notatnik-mamy.appspot.com",
   messagingSenderId:
     import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "123456789",
-  appId:
-    import.meta.env.VITE_FIREBASE_APP_ID || "1:123456789:web:abcdef",
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:123456789:web:abcdef",
 };
 
-let app: any = null;
+const app = initializeApp(firebaseConfig);
+export const db = getDatabase(app);
+export const DB_ROOT = "notatnik_mamy";
 
-export function getFirebaseApp(): any {
-  if (!app) {
-    app = initializeApp(firebaseConfig);
-  }
-  return app;
-}
-
-export { firebaseConfig };
+export { firebaseConfig, app };

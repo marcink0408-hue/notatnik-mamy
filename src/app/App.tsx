@@ -1,7 +1,5 @@
 import { useEffect, useState } from "react";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-import { useAuth } from "../hooks/useAuth";
-import LoginPage from "./LoginPage";
+import { HashRouter, Routes, Route } from "react-router-dom";
 import Dashboard from "../pages/Dashboard/Dashboard";
 import NotesPage from "../pages/Notes/Notes";
 import ReceiptsPage from "../pages/Receipts/Receipts";
@@ -9,56 +7,76 @@ import DocumentsPage from "../pages/Documents/Documents";
 import MediaPage from "../pages/Media/Media";
 import IncomePage from "../pages/Income/Income";
 import SummaryPage from "../pages/Summary/Summary";
+import BudgetPage from "../pages/Budget/Budget";
+import AnalysisPage from "../pages/Analysis/Analysis";
+import SavingsPage from "../pages/Savings/Savings";
+import CalendarPage from "../pages/Calendar/Calendar";
+import SettingsPage from "../pages/Settings/Settings";
+import { DataProvider } from "../data/DataContext";
+import { runMigration, hasLegacyData } from "../utils/migration";
 import SyncIndicator from "../components/layout/SyncIndicator";
-import { migrateLegacyData, hasLegacyData } from "../utils/migration";
+import { ensureDefaultCategories } from "../utils/defaultCategories";
 
 export default function App() {
-  const { user, loading, login, logout, isAuthenticated } = useAuth();
   const [migrated, setMigrated] = useState(false);
+  const [init, setInit] = useState(false);
 
   useEffect(() => {
-    if (user && !migrated && hasLegacyData()) {
-      migrateLegacyData(user.uid)
-        .then((result) => {
+    const initializeApp = async () => {
+      if (!migrated && hasLegacyData()) {
+        try {
+          const result = await runMigration();
           console.log("Migracja zakończona:", result);
-          setMigrated(true);
-        })
-        .catch((err) => {
+        } catch (err) {
           console.warn("Migracja nie powiodła się:", err);
-          setMigrated(true);
-        });
-    }
-  }, [user, migrated]);
+        }
+        setMigrated(true);
+      } else if (!migrated) {
+        setMigrated(true);
+      }
 
-  if (loading) {
+      await ensureDefaultCategories();
+      setInit(true);
+    };
+    initializeApp();
+  }, [migrated]);
+
+  if (!init) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-[#FFF5E4] to-[#FFE3B3]">
-        <div className="text-[#5B2C8E] font-head font-bold text-xl animate-pulse">
-          Ładowanie Notatnika Mamy…
+      <div className="min-h-screen flex items-center justify-center bg-[#F8F9FA]">
+        <div className="text-[#673AB7] font-bold text-xl animate-pulse">
+          Inicjalizacja Notatnika Mamy…
         </div>
       </div>
     );
   }
 
-  if (!isAuthenticated) {
-    return <LoginPage onLogin={login} />;
-  }
-
   return (
-    <BrowserRouter basename="/notatnik-mamy/">
-      <div className="min-h-screen bg-gradient-to-br from-[#FFF5E4] to-[#FFE3B3] text-[#5B2C8E] font-body">
-        <SyncIndicator />
-        <Routes>
-          <Route path="/" element={<Dashboard user={user} onLogout={logout} />} />
-          <Route path="/notatnik" element={<NotesPage user={user} />} />
-          <Route path="/paragony" element={<ReceiptsPage user={user} />} />
-          <Route path="/dokumenty" element={<DocumentsPage user={user} />} />
-          <Route path="/media" element={<MediaPage user={user} />} />
-          <Route path="/przychody" element={<IncomePage user={user} />} />
-          <Route path="/podsumowanie" element={<SummaryPage user={user} />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </div>
-    </BrowserRouter>
+    <DataProvider>
+      <HashRouter>
+        <div className="min-h-screen bg-[#F8F9FA] text-[#374151]">
+          <SyncIndicator />
+          <Routes>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/notatnik" element={<NotesPage />} />
+            <Route path="/paragony" element={<ReceiptsPage />} />
+            <Route path="/dokumenty" element={<DocumentsPage />} />
+            <Route path="/media" element={<MediaPage />} />
+            <Route path="/przychody" element={<IncomePage />} />
+            <Route path="/podsumowanie" element={<SummaryPage />} />
+            <Route path="/budzet" element={<BudgetPage />} />
+            <Route path="/analiza" element={<AnalysisPage />} />
+            <Route path="/oszczednosci" element={<SavingsPage />} />
+            <Route path="/kalendarz" element={<CalendarPage />} />
+            <Route path="/ustawienia" element={<SettingsPage />} />
+            <Route path="*" element={<NavigateToHome />} />
+          </Routes>
+        </div>
+      </HashRouter>
+    </DataProvider>
   );
+}
+
+function NavigateToHome() {
+  return null;
 }

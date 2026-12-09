@@ -1,28 +1,17 @@
-import { useEffect, useState } from "react";
+import { useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 
 export type SyncStatus = "idle" | "saving" | "saved" | "offline" | "error";
 
 export function useSyncStatus() {
   const [status, setStatus] = useState<SyncStatus>("idle");
   const [online, setOnline] = useState(typeof navigator !== "undefined" && navigator.onLine);
-
   useEffect(() => {
-    const handleOnline = () => {
-      setOnline(true);
-      setStatus("saved");
-    };
-    const handleOffline = () => {
-      setOnline(false);
-      setStatus("offline");
-    };
-
-    window.addEventListener("online", handleOnline);
-    window.addEventListener("offline", handleOffline);
-    return () => {
-      window.removeEventListener("online", handleOnline);
-      window.removeEventListener("offline", handleOffline);
-    };
+    const onO = () => { setOnline(true); setStatus("saved"); };
+    const onF = () => { setOnline(false); setStatus("offline"); };
+    window.addEventListener("online", onO);
+    window.addEventListener("offline", onF);
+    return () => { window.removeEventListener("online", onO); window.removeEventListener("offline", onF); };
   }, []);
-
   return { status, setStatus, online };
 }

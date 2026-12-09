@@ -1,67 +1,4 @@
 import { dbService } from "../services/database";
-import { COLLECTIONS } from "../services/database";
-
-export interface LegacyNotes {
-  id: string;
-  data: string;
-  tekst: string;
-  wazne?: boolean;
-  kategoria?: string;
-}
-
-export interface LegacyReceipt {
-  id: string;
-  typ: string;
-  data: string;
-  sklep: string;
-  suma: number;
-  kategoria: string;
-  pozycje: string;
-  opis?: string;
-  plikUrl?: string;
-  storagePath?: string;
-  createdAt: string;
-}
-
-export interface LegacyDocument {
-  id: string;
-  nazwa: string;
-  typ: string;
-  data: string;
-  gwarancjaDo?: string;
-  opis?: string;
-  fileUrl?: string;
-  storagePath?: string;
-  createdAt: string;
-}
-
-export interface LegacyMedia {
-  id: string;
-  mediaTyp: string;
-  data: string;
-  okresOd?: string;
-  okresDo?: string;
-  kwota: number;
-  opis?: string;
-  fileUrl?: string;
-  storagePath?: string;
-  createdAt: string;
-}
-
-export interface LegacyIncome {
-  id: string;
-  zrodlo: string;
-  data: string;
-  kwota: number;
-  opis?: string;
-  createdAt: string;
-}
-
-export interface LegacyAiConfig {
-  endpoint?: string;
-  key?: string;
-  model?: string;
-}
 
 const LS_KEYS = {
   notes: "sprawy",
@@ -70,7 +7,14 @@ const LS_KEYS = {
   media: "mediaEntries",
   income: "incomeEntries",
   ai: "notatnikMamy.ai",
+  categories: "notatnikMamy.categories",
+  settings: "notatnikMamy.settings",
 } as const;
+
+interface LegacyItem {
+  id?: string;
+  [key: string]: any;
+}
 
 function getJson<T>(key: string): T | null {
   try {
@@ -82,30 +26,41 @@ function getJson<T>(key: string): T | null {
   }
 }
 
+function isMigratedRecord(item: any): boolean {
+  return item && typeof item === "object" && item.id && !item._migrated;
+}
+
 export function hasLegacyData(): boolean {
   return Object.values(LS_KEYS).some((key) => !!localStorage.getItem(key));
 }
 
-export async function migrateLegacyData(userId: string): Promise<{
+export async function runMigration(): Promise<{
   migrated: string[];
   skipped: string[];
 }> {
   const migrated: string[] = [];
   const skipped: string[] = [];
 
-  const existingNotes = getJson<LegacyNotes[]>(LS_KEYS.notes);
-  const existingReceipts = getJson<LegacyReceipt[]>(LS_KEYS.receipts);
-  const existingDocuments = getJson<LegacyDocument[]>(LS_KEYS.documents);
-  const existingMedia = getJson<LegacyMedia[]>(LS_KEYS.media);
-  const existingIncome = getJson<LegacyIncome[]>(LS_KEYS.income);
-  const existingAi = getJson<LegacyAiConfig>(LS_KEYS.ai);
+  // Check if already migrated
+  const settings = await dbService.getOnce("settings", "app");
+  if (settings && settings.migrated) {
+    skipped.push("already migrated");
+    return { migrated, skipped };
+  }
 
+  // Migrate notes from localStorage
+  const existingNotes = getJson<LegacyItem[]>(LS_KEYS.notes);
   if (existingNotes?.length) {
+    const seen = new Set<string>();
     for (const n of existingNotes) {
+      if (!isMigratedRecord(n)) continue;
+      const id = n.id || Date.now().toString(36);
+      if (seen.has(id)) continue;
+      seen.add(id);
       await dbService.add("notes", {
-        text: n.tekst,
-        category: n.kategoria || "Do uporządkowania",
-        important: !!n.wazne,
+        text: n.text || n.tekst || "",
+        category: n.category || n.kategoria || "Do uporządkowania",
+        important: !!n.important || !!n.wazne,
       });
     }
     migrated.push(`notatki (${existingNotes.length})`);
@@ -113,17 +68,23 @@ export async function migrateLegacyData(userId: string): Promise<{
     skipped.push("notatki (brak danych)");
   }
 
+  // Migrate receipts from localStorage
+  const existingReceipts = getJson<LegacyItem[]>(LS_KEYS.receipts);
   if (existingReceipts?.length) {
+    const seen = new Set<string>();
     for (const r of existingReceipts) {
+      if (!isMigratedRecord(r)) continue;
+      const id = r.id || Date.now().toString(36);
+      if (seen.has(id)) continue;
+      seen.add(id);
       await dbService.add("receipts", {
-        store: r.sklep,
-        date: r.data,
-        total: r.suma,
-        category: r.kategoria,
-        items: r.pozycje,
-        description: r.opis,
-        imageUrl: r.plikUrl,
-        storagePath: r.storagePath,
+        store: r.store || r.sklep || "",
+        date: r.date || "",
+        total: Number(r.total || r.suma || 0),
+        category: r.category || r.kategoria || "Inne",
+        items: r.items || r.pozycje || "",
+        description: r.description || r.opis || "",
+        imageUrl: r.imageUrl || r.plikUrl || undefined,
       });
     }
     migrated.push(`paragony (${existingReceipts.length})`);
@@ -131,16 +92,21 @@ export async function migrateLegacyData(userId: string): Promise<{
     skipped.push("paragony (brak danych)");
   }
 
+  // Migrate documents from localStorage
+  const existingDocuments = getJson<LegacyItem[]>(LS_KEYS.documents);
   if (existingDocuments?.length) {
+    const seen = new Set<string>();
     for (const d of existingDocuments) {
+      if (!isMigratedRecord(d)) continue;
+      const id = d.id || Date.now().toString(36);
+      if (seen.has(id)) continue;
+      seen.add(id);
       await dbService.add("documents", {
-        name: d.nazwa,
-        type: d.typ,
-        date: d.data,
-        warrantyEnd: d.gwarancjaDo,
-        description: d.opis,
-        fileUrl: d.fileUrl,
-        storagePath: d.storagePath,
+        name: d.name || d.nazwa || "",
+        type: d.type || d.typ || "Inne",
+        date: d.date || "",
+        warrantyEnd: d.warrantyEnd || d.gwarancjaDo || undefined,
+        description: d.description || d.opis || "",
       });
     }
     migrated.push(`dokumenty (${existingDocuments.length})`);
@@ -148,33 +114,45 @@ export async function migrateLegacyData(userId: string): Promise<{
     skipped.push("dokumenty (brak danych)");
   }
 
+  // Migrate media/bills from localStorage
+  const existingMedia = getJson<LegacyItem[]>(LS_KEYS.media);
   if (existingMedia?.length) {
+    const seen = new Set<string>();
     for (const m of existingMedia) {
-      await dbService.add("media", {
-        type: m.mediaTyp,
-        date: m.data,
-        periodFrom: m.okresOd,
-        periodTo: m.okresDo,
-        amount: m.kwota,
-        category: "Rachunki i media",
-        description: m.opis,
-        fileUrl: m.fileUrl,
-        storagePath: m.storagePath,
+      if (!isMigratedRecord(m)) continue;
+      const id = m.id || Date.now().toString(36);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      await dbService.add("bills", {
+        type: m.type || m.mediaTyp || "Inne",
+        date: m.date || "",
+        amount: Number(m.amount || m.kwota || 0),
+        category: m.category || "Rachunki i media",
+        description: m.description || m.opis || "",
+        periodFrom: m.periodFrom || m.okresOd || undefined,
+        periodTo: m.periodTo || m.okresDo || undefined,
       });
     }
-    migrated.push(`media (${existingMedia.length})`);
+    migrated.push(`media/rachunki (${existingMedia.length})`);
   } else {
     skipped.push("media (brak danych)");
   }
 
+  // Migrate income from localStorage
+  const existingIncome = getJson<LegacyItem[]>(LS_KEYS.income);
   if (existingIncome?.length) {
+    const seen = new Set<string>();
     for (const inc of existingIncome) {
-      await dbService.add("income", {
-        source: inc.zrodlo,
-        date: inc.data,
-        amount: inc.kwota,
-        category: inc.opis ? "Dodatkowe dochody" : "Wynagrodzenie",
-        description: inc.opis,
+      if (!isMigratedRecord(inc)) continue;
+      const id = inc.id || Date.now().toString(36);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      await dbService.add("incomes", {
+        source: inc.source || inc.zrodlo || "",
+        date: inc.date || "",
+        amount: Number(inc.amount || inc.kwota || 0),
+        category: inc.category || (inc.opis ? "Dodatkowe dochody" : "Wynagrodzenie"),
+        description: inc.description || inc.opis || "",
       });
     }
     migrated.push(`przychody (${existingIncome.length})`);
@@ -182,6 +160,8 @@ export async function migrateLegacyData(userId: string): Promise<{
     skipped.push("przychody (brak danych)");
   }
 
+  // Migrate AI config from localStorage
+  const existingAi = getJson<LegacyItem>(LS_KEYS.ai);
   if (existingAi) {
     await dbService.set("settings", "ai", {
       aiProvider: existingAi.endpoint ? "openrouter" : "",
@@ -193,6 +173,13 @@ export async function migrateLegacyData(userId: string): Promise<{
   } else {
     skipped.push("ustawienia AI (brak danych)");
   }
+
+  // Mark migration as complete
+  await dbService.set("settings", "app", {
+    migrated: true,
+    migratedAt: new Date().toISOString(),
+  });
+  migrated.push("flaga migracji");
 
   return { migrated, skipped };
 }

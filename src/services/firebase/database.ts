@@ -9,15 +9,10 @@ import {
   off,
   type DataSnapshot,
 } from "firebase/database";
-import { getFirebaseApp } from "./config";
-
-let dbInstance: any = null;
+import { db } from "./config";
 
 export function getDbInstance(): any {
-  if (!dbInstance) {
-    dbInstance = getDatabase(getFirebaseApp());
-  }
-  return dbInstance;
+  return db;
 }
 
 export type DbListener = (snapshot: DataSnapshot) => void;

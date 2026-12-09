@@ -1,7 +1,5 @@
 ﻿import { useState, useEffect } from "react";
-import { useRealtime } from "../../hooks/useRealtime";
-import { useSyncStatus } from "../../hooks/useSyncStatus";
-import { type AppNote, type AppReceipt, type AppDocument, type AppMedia, type AppIncome } from "../../services/database";
+import { useData } from "../../data/DataContext";
 import { formatPLN, formatDatePL } from "../../utils/format";
 import Assistant from "../../features/assistant/Assistant";
 
@@ -28,35 +26,19 @@ function Icon({ name }: { name: string }) {
   );
 }
 
-export default function Dashboard({ user, onLogout }: { user: any; onLogout: () => void }) {
-  const { status, online } = useSyncStatus();
+export default function Dashboard() {
+  const { notes, receipts, documents, media, incomes, syncStatus, isOnline } = useData();
 
-  const notes = useRealtime<AppNote>("notes");
-  const receipts = useRealtime<AppReceipt>("receipts");
-  const documents = useRealtime<AppDocument>("documents");
-  const media = useRealtime<AppMedia>("media");
-  const income = useRealtime<AppIncome>("income");
-
-  const [syncMessage, setSyncMessage] = useState<string>("Łączenie z Firebase…");
-
-  useEffect(() => {
-    if (!online) setSyncMessage("Brak połączenia");
-    else if (status === "saving") setSyncMessage("Zapisywanie…");
-    else if (status === "saved") setSyncMessage("Zapisano");
-    else if (status === "error") setSyncMessage("Błąd synchronizacji");
-    else setSyncMessage("Łączenie z Firebase…");
-  }, [status, online]);
-
-  const recentNotes = notes.data.slice(0, 5);
-  const recentReceipts = receipts.data.slice(0, 5);
-  const expiringDocs = documents.data.filter((d) => d.warrantyEnd && new Date(d.warrantyEnd) < new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)).slice(0, 5);
-  const recentMedia = media.data.slice(0, 5);
+  const recentNotes = notes.slice(0, 5);
+  const recentReceipts = receipts.slice(0, 5);
+  const expiringDocs = documents.filter((d) => d.warrantyEnd && new Date(d.warrantyEnd) < new Date(Date.now() + 30 * 24 * 60 * 60 * 1000)).slice(0, 5);
+  const recentMedia = media.slice(0, 5);
   const statItems = [
-    { label: "Notatki", count: notes.data.length },
-    { label: "Paragony", count: receipts.data.length },
-    { label: "Dokumenty", count: documents.data.length },
-    { label: "Rachunki", count: media.data.length },
-    { label: "Przychody", count: income.data.length },
+    { label: "Notatki", count: notes.length },
+    { label: "Paragony", count: receipts.length },
+    { label: "Dokumenty", count: documents.length },
+    { label: "Rachunki", count: media.length },
+    { label: "Przychody", count: incomes.length },
   ];
 
   return (
@@ -67,8 +49,8 @@ export default function Dashboard({ user, onLogout }: { user: any; onLogout: () 
           <p className="text-[#8E6BC2] text-sm">Najważniejsze informacje na jeden rzut oka</p>
         </div>
         <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-[#FFD599] shadow-[0_4px_0_#FFD599] text-xs font-head">
-          <span className={`w-2 h-2 rounded-full ${online ? "bg-[#22C55E]" : "bg-[#EF4444]"}`}></span>
-          <span>{online ? "Połączono z Firebase" : "Brak połączenia"}</span>
+          <span className={`w-2 h-2 rounded-full ${isOnline ? "bg-[#22C55E]" : "bg-[#EF4444]"}`}></span>
+          <span>{isOnline ? "Połączono z Firebase" : "Brak połączenia"}</span>
         </div>
       </div>
 
@@ -192,7 +174,7 @@ export default function Dashboard({ user, onLogout }: { user: any; onLogout: () 
         </div>
       </div>
 
-      <Assistant user={user} />
+      <Assistant />
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {statItems.slice(0, 3).map((s) => (
