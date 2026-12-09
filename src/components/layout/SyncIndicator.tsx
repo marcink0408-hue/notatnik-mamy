@@ -41,9 +41,13 @@ export default function SyncIndicator() {
     return "bg-[#F59E0B]";
   })();
 
+  const retry = () => {
+    window.location.reload();
+  };
+
   return (
     <div
-      className={`fixed top-4 left-4 z-50 flex items-center gap-2 px-3 py-2 rounded-full text-xs font-head font-bold border shadow-lg transition-colors
+      className={`fixed top-4 left-4 z-50 flex items-center gap-2 px-3 py-2 rounded-full text-xs font-head font-bold border shadow-lg transition-colors cursor-pointer
         ${!online
           ? "bg-[#FEE2E2] border-[#F87171] text-[#991B1B]"
           : status === "saving"
@@ -53,9 +57,13 @@ export default function SyncIndicator() {
           : status === "error"
           ? "bg-[#FEE2E2] border-[#F87171] text-[#991B1B]"
           : "bg-[#FFF5E4] border-[#FFD599] text-[#8E6BC2]"}`}
+      onClick={status === "error" || !online ? retry : undefined}
+      role="button"
+      tabIndex={0}
+      aria-label={status === "error" ? "Błąd synchronizacji – odśwież stronę" : label}
     >
       <span className={`w-2 h-2 rounded-full ${dotClass}`}></span>
-      <span>{label}</span>
+      <span>{label}{status === "error" ? " (kliknij, aby odświeżyć)" : ""}</span>
     </div>
   );
 }

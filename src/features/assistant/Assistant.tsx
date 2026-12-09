@@ -1,4 +1,4 @@
-﻿import { useState, useCallback } from "react";
+﻿import { useState, useCallback, useEffect, useMemo } from "react";
 import { dbService } from "../../services/database";
 import { askAi, type AiConfig } from "../../services/ai";
 import { formatPLN } from "../../utils/format";
@@ -13,6 +13,21 @@ export default function Assistant({ user }: { user: any }) {
   const [answer, setAnswer] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Rzeczywisty stan połączenia (nie sztucznie ustawiane online = true).
+  const [online, setOnline] = useState(
+    typeof navigator !== "undefined" && navigator.onLine
+  );
+
+  useEffect(() => {
+    const onOnline = () => setOnline(true);
+    const onOffline = () => setOnline(false);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      window.removeEventListener("offline", onOffline);
+    };
+  }, []);
 
   const notes = useRealtime<AppNote>("notes");
   const receipts = useRealtime<AppReceipt>("receipts");
@@ -20,7 +35,17 @@ export default function Assistant({ user }: { user: any }) {
   const media = useRealtime<AppMedia>("media");
   const income = useRealtime<AppIncome>("income");
 
-  const context = useMemoBuildContext(notes.data, receipts.data, documents.data, media.data, income.data);
+  const context = useMemo(
+    () =>
+      useMemoBuildContext(
+        notes.data,
+        receipts.data,
+        documents.data,
+        media.data,
+        income.data
+      ),
+    [notes.data, receipts.data, documents.data, media.data, income.data]
+  );
 
   const handleConfigChange = useCallback((key: keyof AiConfig, value: string) => {
     setConfig({ ...config, [key]: value });
@@ -39,6 +64,10 @@ export default function Assistant({ user }: { user: any }) {
     if (!question.trim()) return;
     if (!config.apiKey || !config.endpoint) {
       setError("Skonfiguruj AI w ustawieniach (endpoint i klucz API).");
+      return;
+    }
+    if (!online) {
+      setError("Brak połączenia z internetem.");
       return;
     }
     setLoading(true);

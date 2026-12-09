@@ -1,60 +1,8 @@
 {
   "rules": {
     "notatnik_mamy": {
-      ".read": true,
-      ".write": true
-    },
-    "users": {
-      ".read": false,
-      ".write": false
-    },
-    "settings": {
-      ".read": false,
-      ".write": false
-    },
-    "categories": {
-      ".read": false,
-      ".write": false
-    },
-    "expenses": {
-      ".read": false,
-      ".write": false
-    },
-    "incomes": {
-      ".read": false,
-      ".write": false
-    },
-    "receipts": {
-      ".read": false,
-      ".write": false
-    },
-    "notes": {
-      ".read": false,
-      ".write": false
-    },
-    "documents": {
-      ".read": false,
-      ".write": false
-    },
-    "bills": {
-      ".read": false,
-      ".write": false
-    },
-    "goals": {
-      ".read": false,
-      ".write": false
-    },
-    "debts": {
-      ".read": false,
-      ".write": false
-    },
-    "chat": {
-      ".read": false,
-      ".write": false
-    },
-    "files": {
-      ".read": false,
-      ".write": false
+      ".read": "auth != null && auth.token.email === 'TWOJ_ADRES_GOOGLE'",
+      ".write": "auth != null && auth.token.email === 'TWOJ_ADRES_GOOGLE'"
     }
   }
 }

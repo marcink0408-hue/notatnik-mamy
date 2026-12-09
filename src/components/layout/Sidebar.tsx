@@ -58,7 +58,7 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
               alt="Logo"
               className="w-8 h-8 rounded-lg"
             />
-            <span className="font-head font-bold text-[#5B2C8E] text-sm">Notatnik Mamy</span>
+            <span className="font-head font-bold text-[#5B2C8E] text-sm">MARIN DOM</span>
           </div>
           <button
             onClick={onClose}

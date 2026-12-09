@@ -1,13 +1,15 @@
 import { useState, useCallback } from "react";
 import { useData } from "../../data/DataContext";
+import { useAuth } from "../../hooks/useAuth";
 import { formatPLN } from "../../utils/format";
 import Button from "../../components/ui/Button";
 import Input from "../../components/ui/Input";
 import Card from "../../components/ui/Card";
 import Badge from "../../components/ui/Badge";
 
-export default function SettingsPage() {
+export default function SettingsPage({ user, onLogout }: { user: any; onLogout: () => void }) {
   const { settings, categories, addRecord, setRecord, updateRecord } = useData();
+  const { logout } = useAuth();
   const [newCat, setNewCat] = useState("");
   const [newCatType, setNewCatType] = useState("expense");
   const [limit, setLimit] = useState("");
@@ -84,7 +86,7 @@ export default function SettingsPage() {
             <Input label="Model" value={aiModel} onChange={(e) => setAiModel(e.target.value)} placeholder="gpt-4o-mini" />
             <Input label="Klucz API" type="password" value={aiKey} onChange={(e) => setAiKey(e.target.value)} placeholder="sk-..." />
             <Button variant="primary" onClick={handleAiSave}>Zapisz konfigurację AI</Button>
-            <p className="text-xs text-[#666] mt-2">Konfiguracja jest zapisywana w Firebase. Brak logowania – dane są wspólne dla wszystkich urządzeń.</p>
+            <p className="text-xs text-[#666] mt-2">Konfiguracja jest zapisywana w Twoim prywatnym koncie Firebase (dostęp tylko po zalogowaniu kontem Google właściciela).</p>
           </div>
         </div>
       </Card>
@@ -92,10 +94,13 @@ export default function SettingsPage() {
       <Card header="Informacje o aplikacji">
         <div className="p-4">
           <div className="space-y-2">
-            <div className="flex justify-between"><span className="text-[#666] text-sm">Nazwa</span><span className="font-bold text-[#673AB7] text-sm">Notatnik Mamy</span></div>
+            <div className="flex justify-between"><span className="text-[#666] text-sm">Nazwa</span><span className="font-bold text-[#673AB7] text-sm">MARIN DOM</span></div>
             <div className="flex justify-between"><span className="text-[#666] text-sm">Wersja</span><span className="font-bold text-[#673AB7] text-sm">2.0.0</span></div>
-            <div className="flex justify-between"><span className="text-[#666] text-sm">Baza danych</span><span className="font-bold text-[#673AB7] text-sm">Firebase Realtime Database (wspólne dane)</span></div>
-            <div className="flex justify-between"><span className="text-[#666] text-sm">Uwierzytelnianie</span><span className="font-bold text-[#EF4444] text-sm">Brak (dane wspólne)</span></div>
+            <div className="flex justify-between"><span className="text-[#666] text-sm">Baza danych</span><span className="font-bold text-[#673AB7] text-sm">Firebase Realtime Database (tylko właściciel)</span></div>
+            <div className="flex justify-between"><span className="text-[#666] text-sm">Uwierzytelnianie</span><span className="font-bold text-[#22C55E] text-sm">Firebase Authentication (Google)</span></div>
+            <div className="mt-4">
+              <Button variant="primary" onClick={onLogout}>Wyloguj</Button>
+            </div>
           </div>
         </div>
       </Card>

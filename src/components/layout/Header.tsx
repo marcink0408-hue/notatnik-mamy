@@ -1,4 +1,4 @@
-import { User, LogOut, Bars3 } from "lucide-react";
+import { User, LogOut, Menu } from "lucide-react";
 import { useAuth } from "../../hooks/useAuth";
 import { NavLink } from "react-router-dom";
 import { cn } from "@/utils/cn";
@@ -45,16 +45,16 @@ export default function Header({ onLogout }: { onLogout: () => void }) {
     <header className="relative bg-gradient-to-br from-[#6A1B9A] to-[#5B2C8E] px-6 py-4 text-[#FFD700] shadow-[0_10px_0_#3A1862]">
       <div className="flex items-center gap-4 mb-3">
         <button className="p-2 rounded-lg hover:bg-white/20 transition-colors text-white" aria-label="Menu">
-          <Bars3 className="w-6 h-6" />
+          <Menu className="w-6 h-6" />
         </button>
         <img
           src="/notatnik-mamy/notes.png"
-          alt="Notatnik Mamy"
+          alt="MARIN DOM"
           className="w-10 h-10 rounded-xl border-2 border-[#FFD700] shadow-lg"
         />
         <div>
           <h1 className="font-head font-black text-xl text-shadow-[2px_2px_0_#000] leading-tight">
-            Notatnik Mamy
+            MARIN DOM
           </h1>
           <p className="text-xs opacity-80 mt-0.5">
             notatki · paragony · dokumenty · media · przychody
