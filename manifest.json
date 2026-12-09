@@ -3,8 +3,8 @@
   "short_name": "NotatnikMamy",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#e53935",
-  "theme_color": "#e53935",
+  "background_color": "#F7F3FB",
+  "theme_color": "#7B1FA2",
   "orientation": "portrait",
   "icons": [
     {

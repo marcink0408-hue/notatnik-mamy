@@ -1,5 +1,5 @@
-const CACHE = "notatnik-mamy-v1";
-const pliki = ["./index.html", "./manifest.json"];
+const CACHE = "notatnik-mamy-v2";
+const pliki = ["./", "./index.html", "./manifest.json", "./favicon.ico", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(pliki)));
