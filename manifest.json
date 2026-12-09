@@ -1,9 +1,9 @@
 {
   "name": "Notatnik Mamy",
   "short_name": "NotatnikMamy",
-  "start_url": "./index.html",
+  "start_url": "./",
   "display": "standalone",
-  "background_color": "#F7F3FB",
+  "background_color": "#FFF5E4",
   "theme_color": "#7B1FA2",
   "orientation": "portrait",
   "icons": [
