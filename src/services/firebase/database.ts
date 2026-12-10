@@ -88,4 +88,4 @@ export function getValueOnce(path: string): Promise<DataSnapshot | null> {
   });
 }
 
-export { ref, push, set, update, remove, onValue, off };
+export { db, ref, push, set, update, remove, onValue, off };
