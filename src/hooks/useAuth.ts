@@ -1,11 +1,13 @@
 import { useState, useEffect, useCallback } from "react";
 import {
   onAuthStateChanged,
+  signInWithCustomToken,
   signInWithPopup,
   signOut,
   type User,
 } from "firebase/auth";
 import { auth, googleProvider } from "../services/firebase/config";
+import { ssoClient } from "../services/sso";
 
 export interface AuthState {
   user: User | null;
@@ -44,6 +46,23 @@ export function useAuth(): AuthState {
         setError(err?.message || "Błąd inicjalizacji uwierzytelniania");
       }
     });
+    async function bootstrapSso() {
+      try {
+        const session = await ssoClient.verify();
+        if (session?.user) {
+          const ct = await ssoClient.customToken();
+          if (ct?.customToken) {
+            // Ustanawia lokalną sesję Firebase Auth na tym originie na podstawie
+            // centralnej sesji SSO – bez ponownego wyświetlania okna logowania Google.
+            await signInWithCustomToken(auth, ct.customToken);
+          }
+        }
+      } catch (err) {
+        console.warn("[useAuth] Inicjalizacja sesji SSO pominięta:", err?.message || err);
+      }
+    }
+    bootstrapSso();
+
     return () => unsub();
   }, []);
 
@@ -64,6 +83,8 @@ export function useAuth(): AuthState {
   const logout = useCallback(async () => {
     setError(null);
     try {
+      // Globalne wylogowanie z całego ekosystemu + wyczyszczenie ciasteczka sesji.
+      try { await ssoClient.logout(); } catch {}
       await signOut(auth);
     } catch (err: any) {
       const message = err?.message || "Błąd wylogowania";
