@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import App from "./app/App";
+import "./styles/global.css";
 
 async function cleanupServiceWorker() {
   if ("serviceWorker" in navigator) {

@@ -22,22 +22,27 @@ export function useAuth(): AuthState {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (u) => {
-      setUser(u);
-      setLoading(false);
+    const unsub = onAuthStateChanged(auth, (u) => {
+      try {
+        setUser(u);
+        setLoading(false);
 
-      if (u) {
-        // Opcjonalna kontrola po stronie klienta: tylko adres właściciela
-        // może korzystać z aplikacji. Prawdziwe zabezpieczenie to reguły
-        // Firebase Realtime Database (database.rules.json).
-        const ownerEmail = import.meta.env.VITE_OWNER_EMAIL;
-        if (ownerEmail && u.email !== ownerEmail) {
-          await signOut(auth);
-          setError("Nieuprawnione konto. Aplikacja jest prywatna – dostęp tylko dla właściciela.");
-          return;
+        if (u) {
+          // Opcjonalna kontrola po stronie klienta: tylko adres właściciela
+          // może korzystać z aplikacji. Prawdziwe zabezpieczenie to reguły
+          // Firebase Realtime Database (database.rules.json).
+          const ownerEmail = import.meta.env.VITE_OWNER_EMAIL;
+          if (ownerEmail && u.email !== ownerEmail) {
+            signOut(auth).catch(() => {});
+            setError("Nieuprawnione konto. Aplikacja jest prywatna – dostęp tylko dla właściciela.");
+            return;
+          }
         }
+        setError(null);
+      } catch (err) {
+        setLoading(false);
+        setError(err?.message || "Błąd inicjalizacji uwierzytelniania");
       }
-      setError(null);
     });
     return () => unsub();
   }, []);

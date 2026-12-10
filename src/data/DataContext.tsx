@@ -37,14 +37,19 @@ export function DataProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const unsubs: (() => void)[] = [];
     let first = true;
+    let loadingEnded = false;
     collections.forEach((c) => {
       const unsub = dbService.subscribe(c, (recs: any[]) => {
         setData((p: any) => ({ ...p, [c]: recs }));
-        if (first) { setLoading(false); setError(null); first = false; }
+        if (first && !loadingEnded) { setLoading(false); setError(null); first = false; loadingEnded = true; }
       });
       unsubs.push(unsub);
     });
-    return () => { unsubs.forEach(u => u()); dbService.unsubscribeAll(); };
+    // Safety fallback: ensure loading never stays true forever
+    const timer = setTimeout(() => {
+      if (!loadingEnded) { setLoading(false); setError(null); loadingEnded = true; }
+    }, 10000);
+    return () => { clearTimeout(timer); unsubs.forEach(u => u()); dbService.unsubscribeAll(); };
   }, []);
 
   useEffect(() => {

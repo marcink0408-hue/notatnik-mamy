@@ -3,7 +3,9 @@ import { useEffect, useState } from "react";
 export type SyncStatus = "idle" | "saving" | "saved" | "offline" | "error";
 
 export default function SyncIndicator() {
-  const [status, setStatus] = useState<SyncStatus>("idle");
+  const [status, setStatus] = useState<SyncStatus>(
+    typeof navigator !== "undefined" && navigator.onLine ? "saved" : "idle"
+  );
   const [online, setOnline] = useState(
     typeof navigator !== "undefined" && navigator.onLine
   );
@@ -69,7 +71,9 @@ export default function SyncIndicator() {
 }
 
 export function useSyncStatus() {
-  const [status, setStatus] = useState<SyncStatus>("idle");
+  const [status, setStatus] = useState<SyncStatus>(
+    typeof navigator !== "undefined" && navigator.onLine ? "saved" : "idle"
+  );
   const [online, setOnline] = useState(
     typeof navigator !== "undefined" && navigator.onLine
   );
