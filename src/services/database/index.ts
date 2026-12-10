@@ -7,6 +7,7 @@ import {
   remove,
   onValue,
   off,
+  get,
   type DataSnapshot,
 } from "../firebase/database";
 import { DB_ROOT } from "../firebase/config";
@@ -271,18 +272,7 @@ export class DatabaseService {
     id: string
   ): Promise<T | null> {
     const path = recordPath(collection, id);
-    const snapshot = await new Promise<DataSnapshot>((resolve, reject) => {
-      const r = ref(db as any, path);
-      const unsub = onValue(
-        r,
-        (snap) => {
-          off(r, "value", unsub as any);
-          resolve(snap);
-        },
-        (err) => reject(err),
-        { onlyOnce: true }
-      );
-    });
+    const snapshot = await get(ref(db as any, path));
     if (!snapshot.exists()) return null;
     return { id, ...snapshot.val() } as T;
   }
@@ -307,18 +297,7 @@ export class DatabaseService {
 
   async getFile(fileId: string): Promise<AppFile | null> {
     const path = `${DB_ROOT}/files/${fileId}`;
-    const snapshot = await new Promise<DataSnapshot>((resolve, reject) => {
-      const r = ref(db as any, path);
-      const unsub = onValue(
-        r,
-        (snap) => {
-          off(r, "value", unsub as any);
-          resolve(snap);
-        },
-        (err) => reject(err),
-        { onlyOnce: true }
-      );
-    });
+    const snapshot = await get(ref(db as any, path));
     if (!snapshot.exists()) return null;
     return { id: fileId, ...snapshot.val() } as AppFile;
   }

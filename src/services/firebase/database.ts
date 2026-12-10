@@ -7,6 +7,7 @@ import {
   remove,
   onValue,
   off,
+  get,
   type DataSnapshot,
 } from "firebase/database";
 import { db } from "./config";
@@ -71,21 +72,15 @@ export function removeValue(path: string): Promise<void> {
 
 /**
  * Odczytuje pojedynczą wartość raz (razowe pobranie).
+ * Używa get() zamiast onValue()+off(), aby uniknąć TDZ
+ * i nieprawidłowego odwoływania się do unsubscribe przedinicjalizowanemu.
  */
 export function getValueOnce(path: string): Promise<DataSnapshot | null> {
   const db = getDbInstance();
-  const r = ref(db, path);
-  return new Promise((resolve, reject) => {
-    onValue(
-      r,
-      (snapshot) => {
-        off(r, "value", (snapshot as any)?.forEach ? undefined : undefined);
-        resolve(snapshot);
-      },
-      { onlyOnce: true },
-      reject
-    );
+  return get(ref(db, path)).then((snapshot) => {
+    if (!snapshot.exists()) return null;
+    return snapshot;
   });
 }
 
-export { db, ref, push, set, update, remove, onValue, off };
+export { db, ref, push, set, update, remove, onValue, off, get };
