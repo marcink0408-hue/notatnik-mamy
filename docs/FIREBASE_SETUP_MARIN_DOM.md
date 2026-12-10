@@ -1,20 +1,20 @@
-# Konfiguracja Firebase – MARIN DOM
+# Konfiguracja Firebase – MARCIN DOM
 
 Ten plik zawiera instrukcję uruchomienia logowania przez Google oraz bezpiecznej bazy
-Firebase Realtime Database dla aplikacji **MARIN DOM** (wdrożenie na GitHub Pages pod
+Firebase Realtime Database dla aplikacji **MARCIN DOM** (wdrożenie na GitHub Pages pod
 `marcink0408-hue.github.io/notatnik-mamy/`).
 
 > **Uwaga:** Cline nie ma dostępu do Twojej konsoli Firebase. Wszystkie kroki oznaczone
 > jako **[ręczne]** musisz wykonać samodzielnie w Firebase Console.
-> Nie zmieniaj konfiguracji innych projektów Firebase – MARIN DOM wymaga **własnego,
+> Nie zmieniaj konfiguracji innych projektów Firebase – MARCIN DOM wymaga **własnego,
 > osobnego projektu**.
 
 ---
 
-## 1. Utwórz nowy projekt Firebase MARIN DOM [ręczne]
+## 1. Utwórz nowy projekt Firebase MARCIN DOM [ręczne]
 
 1. Zaloguj się w [Firebase Console](https://console.firebase.google.com/).
-2. Dodaj projekt → nazwa: `MARIN DOM` (np. id projektu `marin-dom`).
+2. Dodaj projekt → nazwa: `MARCIN DOM` (np. id projektu `marin-dom`).
 3. Wyłącz Google Analytics (opcjonalnie) i utwórz projekt.
 
 ## 2. Dodaj aplikację internetową [ręczne]
@@ -120,7 +120,7 @@ Nie stosuj publicznych reguł (`.read: true`, `.write: true`).
 
 ## Czego Cline nie może wykonać (brak dostępu do Firebase Console)
 
-- Utworzenia projektu Firebase MARIN DOM.
+- Utworzenia projektu Firebase MARCIN DOM.
 - Dodania aplikacji internetowej i skopiowania `firebaseConfig`.
 - Włączenia Authentication → Google oraz dodania domeny `marcink0408-hue.github.io`
   do Authorized domains.

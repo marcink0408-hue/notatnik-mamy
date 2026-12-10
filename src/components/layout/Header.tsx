@@ -49,12 +49,12 @@ export default function Header({ onLogout }: { onLogout: () => void }) {
         </button>
         <img
           src="/notatnik-mamy/notes.png"
-          alt="MARIN DOM"
+          alt="MARCIN DOM"
           className="w-10 h-10 rounded-xl border-2 border-[#FFD700] shadow-lg"
         />
         <div>
           <h1 className="font-head font-black text-xl text-shadow-[2px_2px_0_#000] leading-tight">
-            MARIN DOM
+            MARCIN DOM
           </h1>
           <p className="text-xs opacity-80 mt-0.5">
             notatki · paragony · dokumenty · media · przychody

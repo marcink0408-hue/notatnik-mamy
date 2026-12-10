@@ -54,7 +54,7 @@ export default function App() {
         await ensureDefaultCategories();
         setInit(true);
       } catch (err) {
-        setAppError(err?.message || "Błąd inicjalizacji MARIN DOM");
+        setAppError(err?.message || "Błąd inicjalizacji MARCIN DOM");
         setInit(true);
       }
     };
@@ -68,13 +68,13 @@ export default function App() {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F8F9FA]">
         <div className="text-[#673AB7] font-bold text-xl animate-pulse">
-          Inicjalizacja MARIN DOM…
+          Inicjalizacja MARCIN DOM…
         </div>
       </div>
     );
   }
 
-  // Użytkownik niezalogowany → ekran logowania MARIN DOM.
+  // Użytkownik niezalogowany → ekran logowania MARCIN DOM.
   if (!user) {
     return <LoginScreen onLogin={login} error={authError} />;
   }

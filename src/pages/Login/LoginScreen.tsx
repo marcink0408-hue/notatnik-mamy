@@ -29,7 +29,7 @@ export default function LoginScreen({
             <span className="text-[#6A1B9A] font-black text-3xl">M</span>
           </div>
           <h1 className="font-head font-black text-3xl text-white text-shadow-[2px_2px_0_#000] mb-2">
-            MARIN DOM
+            MARCIN DOM
           </h1>
           <p className="text-[#FFD700]/90 text-sm">
             Prywatny notatnik rodziny – zaloguj się kontem Google

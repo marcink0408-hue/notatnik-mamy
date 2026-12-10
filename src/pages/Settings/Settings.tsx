@@ -94,7 +94,7 @@ export default function SettingsPage({ user, onLogout }: { user: any; onLogout: 
       <Card header="Informacje o aplikacji">
         <div className="p-4">
           <div className="space-y-2">
-            <div className="flex justify-between"><span className="text-[#666] text-sm">Nazwa</span><span className="font-bold text-[#673AB7] text-sm">MARIN DOM</span></div>
+            <div className="flex justify-between"><span className="text-[#666] text-sm">Nazwa</span><span className="font-bold text-[#673AB7] text-sm">MARCIN DOM</span></div>
             <div className="flex justify-between"><span className="text-[#666] text-sm">Wersja</span><span className="font-bold text-[#673AB7] text-sm">2.0.0</span></div>
             <div className="flex justify-between"><span className="text-[#666] text-sm">Baza danych</span><span className="font-bold text-[#673AB7] text-sm">Firebase Realtime Database (tylko właściciel)</span></div>
             <div className="flex justify-between"><span className="text-[#666] text-sm">Uwierzytelnianie</span><span className="font-bold text-[#22C55E] text-sm">Firebase Authentication (Google)</span></div>
