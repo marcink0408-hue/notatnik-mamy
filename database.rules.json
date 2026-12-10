@@ -1,8 +1,8 @@
 {
   "rules": {
     "notatnik_mamy": {
-      ".read": "auth != null && auth.token.email === 'TWOJ_ADRES_GOOGLE'",
-      ".write": "auth != null && auth.token.email === 'TWOJ_ADRES_GOOGLE'"
+      ".read": "auth != null && auth.token.email === 'TWÓJ_ADRES_EMAIL_WŁAŚCICIELA'",
+      ".write": "auth != null && auth.token.email === 'TWÓJ_ADRES_EMAIL_WŁAŚCICIELA'"
     }
   }
 }

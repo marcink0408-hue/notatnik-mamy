@@ -46,8 +46,15 @@ export default function App() {
           try {
             const result = await runMigration();
             console.log("Migracja zakończona:", result);
-          } catch (err) {
-            console.warn("Migracja nie powiodła się:", err);
+          } catch (err: any) {
+            const msg = err?.message || "Błąd migracji danych";
+            if (msg.includes("permission_denied")) {
+              setAppError(
+                "Brak uprawnień do bazy danych. Upewnij się, że reguły Firebase Realtime Database zostały wdrożone w Firebase Console (Database → Realtime Database → Rules) i że Twój adres e-mail jest zgodny z właścicielem aplikacji."
+              );
+            } else {
+              setAppError(`Migracja nie powiodła się: ${msg}`);
+            }
           }
         }
 
