@@ -1,3 +1,16 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@import "../../vendor/design-system/css/variables.css";
+@import "../../vendor/design-system/css/layout.css";
+@import "../../vendor/design-system/css/components.css";
+
+@layer base {
+  * { box-sizing: border-box; }
+  html { background: var(--ms-bg-body); color-scheme: dark; }
+  body { margin: 0; min-width: 320px; background: var(--ms-bg-body); color: var(--ms-text-primary); font-family: "Inter", var(--ms-font-family); }
+  button { font: inherit; }
+  button:focus-visible { outline: 2px solid var(--ms-color-accent); outline-offset: 2px; }
+  ::selection { background: var(--ms-color-primary); color: #fff; }
+}

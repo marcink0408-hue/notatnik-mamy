@@ -44,30 +44,30 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
   return (
     <>
       <div
-        className="fixed inset-0 z-40 bg-black/40 backdrop-blur-sm"
+        className="sidebar-overlay open"
         onClick={onClose}
       />
       <aside
-        className="fixed inset-y-0 left-0 z-50 w-72 bg-[#F3E8FF] border-r-3 border-[#D8B4FE] shadow-2xl transform transition-transform duration-300 translate-x-0"
+        className="app-sidebar flex flex-col z-10"
         aria-label="Nawigacja"
       >
-        <div className="p-6 border-b border-[#D8B4FE]">
-          <div className="flex items-center gap-3 mb-4">
+        <div className="sidebar-header px-sm py-sm border-b border-border">
+          <div className="flex items-center gap-sm">
             <img
               src="/notatnik-mamy/apple-touch-icon.png"
               alt="Logo"
-              className="w-8 h-8 rounded-lg"
+              className="w-8 h-8 rounded-md"
             />
-            <span className="font-head font-bold text-[#5B2C8E] text-sm">MARCIN DOM</span>
+            <span className="font-semibold text-sm">MARCIN DOM</span>
           </div>
           <button
             onClick={onClose}
-            className="text-[#8E6BC2] hover:text-[#5B2C8E] text-2xl font-bold"
+            className="btn btn-ghost btn-sm p-xs"
           >
-            <X size={24} />
+            <X size={20} />
           </button>
         </div>
-        <nav className="p-4 space-y-1">
+        <nav className="sidebar-nav">
           {NAV_ITEMS.map((item) => (
             <NavLink
               key={item.path}
@@ -76,15 +76,13 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
               onClick={onClose}
               className={({ isActive }) =>
                 cn(
-                  "flex items-center gap-3 px-4 py-3 rounded-xl font-head font-bold text-sm transition-all",
-                  isActive
-                    ? "bg-[#5B2C8E] text-[#FFD700] shadow-[0_4px_0_#4A2270]"
-                    : "text-[#5B2C8E] hover:bg-[#E1BEE7] hover:text-[#4A2270]"
+                  "sidebar-item",
+                  isActive ? "sidebar-item active" : ""
                 )
               }
             >
-              <Icon name={item.icon} className="w-5 h-5" />
-              <span>{item.label}</span>
+              <Icon name={item.icon} className="icon-sm" />
+              <span className="label">{item.label}</span>
             </NavLink>
           ))}
         </nav>

@@ -73,9 +73,9 @@ export default function App() {
   // pokazuje danych, zanim tożsamość użytkownika nie zostanie potwierdzona.
   if (authLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-[#F8F9FA]">
-        <div className="text-[#673AB7] font-bold text-xl animate-pulse">
-          Inicjalizacja MARCIN DOM…
+      <div className="app-shell min-h-screen flex items-center justify-center p-lg">
+        <div className="text-center">
+          <h2 className="text-lg font-bold text-accent animate-pulse">Inicjalizacja MARCIN DOM…</h2>
         </div>
       </div>
     );
@@ -89,11 +89,11 @@ export default function App() {
   return (
     <DataProvider>
       <HashRouter>
-        <div className="min-h-screen bg-[#F8F9FA] text-[#374151]">
+        <div className="app-shell min-h-screen">
           <SyncIndicator />
           <Header onLogout={logout} />
           {appError && (
-            <div className="mx-4 mb-2 p-3 rounded-lg bg-[#FEE2E2] border border-[#F87171] text-[#991B1B] text-sm">
+            <div className="notification notification-error mb-sm">
               {appError}
             </div>
           )}
