@@ -19,6 +19,7 @@ import SyncIndicator from "../components/layout/SyncIndicator";
 import Header from "../components/layout/Header";
 import { ensureDefaultCategories } from "../utils/defaultCategories";
 import { useAuth } from "../hooks/useAuth";
+import { initPortalBridge } from "../integration";
 
 export default function App() {
   const { user, loading: authLoading, error: authError, login, logout } =
@@ -59,6 +60,9 @@ export default function App() {
         }
 
         await ensureDefaultCategories();
+        // Inicjalizuj most integracyjny z MARCIN PLATFORM (postMessage).
+        // Aktywny dopiero po uwierzytelnieniu użytkownika.
+        try { initPortalBridge(); } catch { /* most opcjonalny – nie blokuje aplikacji */ }
         setInit(true);
       } catch (err) {
         setAppError(err?.message || "Błąd inicjalizacji MARCIN DOM");
