@@ -36,69 +36,69 @@ export default function SettingsPage({ user, onLogout }: { user: any; onLogout: 
   }, [aiProvider, aiKey, aiModel, aiEndpoint, setRecord]);
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div className="space-y-lg flex-col gap-lg">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-md">
         <div>
-          <h2 className="font-head font-black text-2xl text-[#673AB7]">Ustawienia – Dopasuj i zacznij</h2>
-          <p className="text-[#666] text-sm">Kategorie, limity, konfiguracja AI i preferencje</p>
+          <h2 className="font-head font-black text-2xl text-primary">Ustawienia – Dopasuj i zacznij</h2>
+          <p className="text-muted text-sm">Kategorie, limity, konfiguracja AI i preferencje</p>
         </div>
       </div>
 
       <Card header="Miesięczny limit wydatków">
-        <div className="p-4">
-          <div className="flex gap-3">
+        <div className="p-md">
+          <div className="flex gap-sm">
             <Input label="Limit (PLN)" type="number" value={limit} onChange={(e) => setLimit(e.target.value)} className="flex-1" />
             <Button variant="primary" onClick={handleLimitSave}>Zapisz limit</Button>
           </div>
-          {settingsRec.monthlyLimit !== undefined && <div className="mt-2 text-sm text-[#666]">Aktualny limit: {formatPLN(settingsRec.monthlyLimit)}</div>}
+          {settingsRec.monthlyLimit !== undefined && <div className="mt-sm text-sm text-muted">Aktualny limit: {formatPLN(settingsRec.monthlyLimit)}</div>}
         </div>
       </Card>
 
       <Card header="Kategorie">
-        <div className="p-4">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+        <div className="p-md">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-sm mb-lg">
             <Input label="Nowa kategoria" value={newCat} onChange={(e) => setNewCat(e.target.value)} />
-            <select value={newCatType} onChange={(e) => setNewCatType(e.target.value)} className="w-full px-4 py-2.5 rounded-xl border-2 border-[#e2e8f0] bg-[#f8fafc] text-[#673AB7] text-sm font-bold">
+            <select value={newCatType} onChange={(e) => setNewCatType(e.target.value)} className="w-full field-select">
               <option value="expense">Wydatki</option>
               <option value="income">Przychody</option>
             </select>
             <Button variant="primary" onClick={handleAddCat}>Dodaj</Button>
           </div>
-          <div className="space-y-2">
+          <div className="space-y-xs">
             {categories.map(c => (
-              <div key={c.id} className="flex items-center justify-between p-2 rounded-lg border border-[#e2e8f0] bg-[#f8fafc]">
-                <div className="flex items-center gap-2">
+              <div key={c.id} className="flex items-center justify-between p-sm rounded-lg border border-color bg-sidebar-hover">
+                <div className="flex items-center gap-xs">
                   <Badge variant={c.type === "expense" ? "default" : "income"}>{c.type === "expense" ? "Wydatek" : "Przychód"}</Badge>
-                  <span className="text-[#673AB7] font-bold text-sm">{c.name}</span>
+                  <span className="text-primary font-bold text-sm">{c.name}</span>
                 </div>
               </div>
             ))}
-            {categories.length === 0 && <div className="text-center py-4 text-[#666] text-sm">Brak kategorii</div>}
+            {categories.length === 0 && <div className="text-center py-md text-muted text-sm">Brak kategorii</div>}
           </div>
         </div>
       </Card>
 
       <Card header="Konfiguracja Asystenta AI">
-        <div className="p-4">
-          <div className="space-y-4">
+        <div className="p-md">
+          <div className="space-y-md">
             <Input label="Dostawca (openai/openrouter/gemini)" value={aiProvider} onChange={(e) => setAiProvider(e.target.value)} />
             <Input label="Endpoint API" value={aiEndpoint} onChange={(e) => setAiEndpoint(e.target.value)} placeholder="https://..." />
             <Input label="Model" value={aiModel} onChange={(e) => setAiModel(e.target.value)} placeholder="gpt-4o-mini" />
             <Input label="Klucz API" type="password" value={aiKey} onChange={(e) => setAiKey(e.target.value)} placeholder="sk-..." />
             <Button variant="primary" onClick={handleAiSave}>Zapisz konfigurację AI</Button>
-            <p className="text-xs text-[#666] mt-2">Konfiguracja jest zapisywana w Twoim prywatnym koncie Firebase (dostęp tylko po zalogowaniu kontem Google właściciela).</p>
+            <p className="text-xs text-muted mt-sm">Konfiguracja jest zapisywana w Twoim prywatnym koncie Firebase (dostęp tylko po zalogowaniu kontem Google właściciela).</p>
           </div>
         </div>
       </Card>
 
       <Card header="Informacje o aplikacji">
-        <div className="p-4">
-          <div className="space-y-2">
-            <div className="flex justify-between"><span className="text-[#666] text-sm">Nazwa</span><span className="font-bold text-[#673AB7] text-sm">MARCIN DOM</span></div>
-            <div className="flex justify-between"><span className="text-[#666] text-sm">Wersja</span><span className="font-bold text-[#673AB7] text-sm">2.0.0</span></div>
-            <div className="flex justify-between"><span className="text-[#666] text-sm">Baza danych</span><span className="font-bold text-[#673AB7] text-sm">Firebase Realtime Database (tylko właściciel)</span></div>
-            <div className="flex justify-between"><span className="text-[#666] text-sm">Uwierzytelnianie</span><span className="font-bold text-[#22C55E] text-sm">Firebase Authentication (Google)</span></div>
-            <div className="mt-4">
+        <div className="p-md">
+          <div className="space-y-sm">
+            <div className="flex justify-between"><span className="text-muted text-sm">Nazwa</span><span className="font-bold text-primary text-sm">MARCIN DOM</span></div>
+            <div className="flex justify-between"><span className="text-muted text-sm">Wersja</span><span className="font-bold text-primary text-sm">2.0.0</span></div>
+            <div className="flex justify-between"><span className="text-muted text-sm">Baza danych</span><span className="font-bold text-primary text-sm">Firebase Realtime Database (tylko właściciel)</span></div>
+            <div className="flex justify-between"><span className="text-muted text-sm">Uwierzytelnianie</span><span className="font-bold text-success text-sm">Firebase Authentication (Google)</span></div>
+            <div className="mt-md">
               <Button variant="primary" onClick={onLogout}>Wyloguj</Button>
             </div>
           </div>
