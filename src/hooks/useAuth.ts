@@ -30,11 +30,11 @@ export function useAuth(): AuthState {
         setLoading(false);
 
         if (u) {
-          // Tylko właściciel konta może korzystać z aplikacji.
+          // Tylko właściciel konta z zweryfikowanym e-mailem może korzystać z aplikacji.
           const ownerEmail = import.meta.env.VITE_OWNER_EMAIL || 'marcink0408@gmail.com';
-          if (u.email !== ownerEmail) {
+          if (u.email !== ownerEmail || u.email_verified !== true) {
             signOut(auth).catch(() => {});
-            setError("Nieuprawnione konto. Aplikacja jest prywatna – dostęp tylko dla właściciela.");
+            setError("Nieuprawnione konto. Aplikacja jest prywatna – dostęp tylko dla właściciela z zweryfikowanym e-mailem.");
             return;
           }
         }

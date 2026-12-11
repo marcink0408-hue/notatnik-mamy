@@ -84,7 +84,7 @@ export const ssoClient = {
   async customToken(idToken: string | null, projectId?: string): Promise<SsoCustomTokenResult | null> {
     if (!BACKEND_URL || !idToken) return null;
     try {
-      const res = await bearerRequest(BACKEND_URL, '/api/session/custom-token', token, {
+      const res = await bearerRequest(BACKEND_URL, '/api/session/custom-token', idToken, {
         method: 'POST',
         body: JSON.stringify({ projectId }),
       });

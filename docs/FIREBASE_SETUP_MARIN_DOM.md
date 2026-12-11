@@ -61,8 +61,8 @@ Plik `database.rules.json` ograniczający dostęp tylko do właściciela:
 {
   "rules": {
     "notatnik_mamy": {
-      ".read": "auth != null && auth.token.email === 'TWOJ_ADRES_GOOGLE'",
-      ".write": "auth != null && auth.token.email === 'TWOJ_ADRES_GOOGLE'"
+      ".read": "auth != null && auth.token.email === 'TWOJ_ADRES_GOOGLE' && auth.token.email_verified === true",
+      ".write": "auth != null && auth.token.email === 'TWOJ_ADRES_GOOGLE' && auth.token.email_verified === true"
     }
   }
 }
