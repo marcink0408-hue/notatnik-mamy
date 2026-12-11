@@ -30,11 +30,9 @@ export function useAuth(): AuthState {
         setLoading(false);
 
         if (u) {
-          // Opcjonalna kontrola po stronie klienta: tylko adres właściciela
-          // może korzystać z aplikacji. Prawdziwe zabezpieczenie to reguły
-          // Firebase Realtime Database (database.rules.json).
-          const ownerEmail = import.meta.env.VITE_OWNER_EMAIL;
-          if (ownerEmail && u.email !== ownerEmail) {
+          // Tylko właściciel konta może korzystać z aplikacji.
+          const ownerEmail = import.meta.env.VITE_OWNER_EMAIL || 'marcink0408@gmail.com';
+          if (u.email !== ownerEmail) {
             signOut(auth).catch(() => {});
             setError("Nieuprawnione konto. Aplikacja jest prywatna – dostęp tylko dla właściciela.");
             return;
@@ -48,6 +46,8 @@ export function useAuth(): AuthState {
     });
     async function bootstrapSso() {
       try {
+        // Pobierz token CSRF przed zapytaniami stan-zmieniającymi (verify/custom-token).
+        await ssoClient.csrfToken().catch(() => {});
         const session = await ssoClient.verify();
         if (session?.user) {
           const ct = await ssoClient.customToken();
@@ -71,6 +71,14 @@ export function useAuth(): AuthState {
     setError(null);
     try {
       await signInWithPopup(auth, googleProvider);
+      // Po zalogowaniu przez Google, ustanów sesję SSO w backendzie (idToken).
+      // Używane do globalnego wylogowania z całego ekosystemu.
+      try {
+        const token = await auth.currentUser?.getIdToken();
+        if (token) {
+          await ssoClient.loginWithIdToken(token);
+        }
+      } catch {}
     } catch (err: any) {
       const message = mapAuthError(err);
       setError(message);
@@ -93,11 +101,12 @@ export function useAuth(): AuthState {
     }
   }, []);
 
+  const ownerEmail = import.meta.env.VITE_OWNER_EMAIL || 'marcink0408@gmail.com';
   return {
     user,
     loading,
     error,
-    isAuthenticated: !!user,
+    isAuthenticated: !!user && user.email === ownerEmail,
     login,
     logout,
   };

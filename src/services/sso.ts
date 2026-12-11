@@ -27,9 +27,13 @@ export const ssoClient = {
     if (!BACKEND_URL) {
       throw new Error('Backend SSO nie jest skonfigurowany (VITE_SSO_BACKEND_URL).');
     }
+    const headers: Record<string, string> = { ...(opts.headers || {}) };
+    if (opts.method === 'POST' && !headers['Content-Type']) {
+      headers['Content-Type'] = 'application/json';
+    }
     const res = await fetch(BACKEND_URL + path, {
       credentials: 'include',
-      headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) },
+      headers,
       ...opts,
     } as RequestInit);
     return res;
@@ -55,6 +59,16 @@ export const ssoClient = {
     } catch {
       return null;
     }
+  },
+
+  /** Dostarcza token CSRF (double-submit) przed zapytaniami stan-zmieniającymi. */
+  async csrfToken(): Promise<void> {
+    try { await this.request('/api/session/csrf-token', { method: 'GET' }); } catch {}
+  },
+
+  /** Ustanawia sesję SSO w backendzie na podstawie Firebase ID tokena (po zalogowaniu przez Google). */
+  async loginWithIdToken(idToken: string): Promise<void> {
+    try { await this.request('/api/session/login', { method: 'POST', body: JSON.stringify({ idToken }) }); } catch {}
   },
 
   /** Wylogowuje z bieżącej aplikacji i globalnie (wszystkie originy). */
