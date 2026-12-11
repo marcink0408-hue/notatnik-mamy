@@ -632,6 +632,19 @@ table.data-table tbody tr.selected {
   border: none;
 }
 
+/* ── Typografia użytkowa ─── */
+.font-body { font-family: var(--ms-font-family); }
+.font-head { font-family: var(--ms-font-family); font-weight: var(--ms-font-weight-semibold); }
+
+/* ── Etykieta pola formularza ─── */
+.field-label {
+  display: block;
+  font-size: var(--ms-font-size-sm);
+  font-weight: var(--ms-font-weight-medium);
+  color: var(--ms-text-primary);
+  margin-bottom: var(--ms-spacing-xs);
+}
+
 /* ── Ikony (spójny mechanizm, inline SVG) ─── */
 .icon {
   display: inline-flex;

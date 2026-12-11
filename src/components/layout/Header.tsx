@@ -42,30 +42,27 @@ export default function Header({ onLogout }: { onLogout: () => void }) {
   const { user } = useAuth();
 
   return (
-    <header className="app-topbar px-md py-sm">
-      <div className="flex items-center gap-sm mb-sm">
-        <button className="btn btn-ghost btn-sm p-sm" aria-label="Menu">
+    <header className="app-topbar px-md">
+      <div className="flex items-center gap-sm flex-wrap">
+        <button className="btn btn-ghost btn-sm" aria-label="Menu" aria-expanded="false">
           <Menu className="w-5 h-5" />
         </button>
         <img
           src="/notatnik-mamy/notes.png"
           alt="MARCIN DOM"
-          className="w-10 h-10 rounded-lg border-2 border-accent shadow-card"
+          className="w-9 h-9 rounded-lg border border-border shadow-card"
         />
         <div>
-          <h1 className="font-bold text-xl tracking-tight leading-tight">
+          <h1 className="font-head font-semibold text-base tracking-tight leading-tight">
             MARCIN DOM
           </h1>
           <p className="text-xs text-muted mt-xs">
             notatki · paragony · dokumenty · media · przychody
           </p>
         </div>
-        <div className="absolute -top-xs -left-xs w-6 h-6 bg-error rounded-full flex items-center justify-center">
-          <span className="text-[10px] font-bold">!</span>
-        </div>
       </div>
 
-      <nav className="hidden md:flex gap-xs overflow-x-auto pb-xs">
+      <nav className="hidden md:flex gap-sm overflow-x-auto">
         {NAV_ITEMS.map((item) => (
           <NavLink
             key={item.path}
@@ -73,24 +70,25 @@ export default function Header({ onLogout }: { onLogout: () => void }) {
             end={item.path === "/"}
             className={({ isActive }) =>
               cn(
-                "sidebar-item font-semibold text-sm whitespace-nowrap",
+                "sidebar-item font-medium text-sm whitespace-nowrap",
                 isActive ? "sidebar-item active" : "sidebar-item"
               )
             }
           >
             <Icon name={item.icon} className="icon-sm" />
-            <span className="ml-xs hidden md:inline">{item.label}</span>
+            <span className="ml-xs hidden sm:inline">{item.label}</span>
           </NavLink>
         ))}
       </nav>
 
-      <div className="flex items-center gap-sm mt-sm pt-sm border-t border-border">
-        <div className="text-xs text-muted">
-          {user?.displayName || "Użytkownik"}
-        </div>
+      <div className="flex items-center gap-sm ml-auto">
+        <span className="text-xs text-muted hidden sm:inline">
+          {user?.displayName || user?.email || "Użytkownik"}
+        </span>
         <button
           onClick={onLogout}
-          className="btn btn-danger btn-sm px-sm py-xs"
+          className="btn btn-outline btn-sm"
+          aria-label="Wyloguj z ekosystemu"
         >
           <LogOut className="w-4 h-4 mr-xs" /> Wyloguj
         </button>

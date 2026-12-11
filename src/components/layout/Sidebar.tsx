@@ -76,7 +76,7 @@ export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose:
               onClick={onClose}
               className={({ isActive }) =>
                 cn(
-                  "sidebar-item",
+                  "sidebar-item font-medium text-sm whitespace-nowrap",
                   isActive ? "sidebar-item active" : ""
                 )
               }
