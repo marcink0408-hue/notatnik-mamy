@@ -44,25 +44,12 @@ export function useAuth(): AuthState {
         setError(err?.message || "Błąd inicjalizacji uwierzytelniania");
       }
     });
-    async function bootstrapSso() {
-      try {
-        // Pobierz token CSRF przed zapytaniami stan-zmieniającymi (verify/custom-token).
-        await ssoClient.csrfToken().catch(() => {});
-        const session = await ssoClient.verify();
-        if (session?.user) {
-          const ct = await ssoClient.customToken();
-          if (ct?.customToken) {
-            // Ustanawia lokalną sesję Firebase Auth na tym originie na podstawie
-            // centralnej sesji SSO – bez ponownego wyświetlania okna logowania Google.
-            await signInWithCustomToken(auth, ct.customToken);
-          }
-        }
-      } catch (err) {
-        console.warn("[useAuth] Inicjalizacja sesji SSO pominięta:", err?.message || err);
-      }
-    }
-    bootstrapSso();
 
+    // SSO działa automatycznie przez Firebase Auth IndexedDB (ten sam origin,
+    // ten sam projekt Firebase `marcin-dom`). Przy wejściu do każdej aplikacji
+    // onAuthStateChanged przywraca sesję – nie ma potrzeby wywoływania backendu
+    // ani ciasteczek cross-origin. Backend SSO jest używany wyłącznie do
+    // globalnego wylogowania (revokeRefreshTokens we wszystkich projektach).
     return () => unsub();
   }, []);
 
@@ -72,7 +59,7 @@ export function useAuth(): AuthState {
     try {
       await signInWithPopup(auth, googleProvider);
       // Po zalogowaniu przez Google, ustanów sesję SSO w backendzie (idToken).
-      // Używane do globalnego wylogowania z całego ekosystemu.
+      // Używane do globalnego wylogowania z całego ekosystemu (revokeRefreshTokens).
       try {
         const token = await auth.currentUser?.getIdToken();
         if (token) {
@@ -91,8 +78,9 @@ export function useAuth(): AuthState {
   const logout = useCallback(async () => {
     setError(null);
     try {
-      // Globalne wylogowanie z całego ekosystemu + wyczyszczenie ciasteczka sesji.
-      try { await ssoClient.logout(); } catch {}
+      // Globalne wylogowanie z całego ekosystemu: backend unieważnia refresh tokens
+      // we wszystkich projektach Firebase, a następnie czyszczona jest lokalna sesja.
+      try { await ssoClient.logout(() => auth.currentUser?.getIdToken()); } catch {}
       await signOut(auth);
     } catch (err: any) {
       const message = err?.message || "Błąd wylogowania";

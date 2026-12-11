@@ -42,133 +42,133 @@ export default function Dashboard() {
   ];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div className="space-y-lg flex-col gap-lg">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-md">
         <div>
-          <h2 className="font-head font-black text-2xl text-[#5B2C8E]">Pulpit</h2>
-          <p className="text-[#8E6BC2] text-sm">Najważniejsze informacje na jeden rzut oka</p>
+          <h2 className="font-head font-black text-2xl text-primary">Pulpit</h2>
+          <p className="text-muted text-sm">Najważniejsze informacje na jeden rzut oka</p>
         </div>
-        <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-[#FFD599] shadow-[0_4px_0_#FFD599] text-xs font-head">
-          <span className={`w-2 h-2 rounded-full ${isOnline ? "bg-[#22C55E]" : "bg-[#EF4444]"}`}></span>
+        <div className="flex items-center gap-xs px-sm py-xs rounded-full bg-card border border-color text-xs font-head shadow-card">
+          <span className={`w-2 h-2 rounded-full ${isOnline ? "bg-success" : "bg-error"}`}></span>
           <span>{isOnline ? "Połączono z Firebase" : "Brak połączenia"}</span>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-md">
         {statItems.map((s) => (
-          <div key={s.label} className="bg-[#FFF8E1] rounded-xl border border-[#FFD599] p-4 shadow-[0_4px_0_#FFD599] text-center">
-            <div className="w-10 h-10 rounded-lg bg-white flex items-center justify-center mx-auto mb-2 shadow-[0_4px_0_#FFD599]">
+          <div key={s.label} className="bg-warning/10 rounded-lg border border-color p-md text-center shadow-card">
+            <div className="w-10 h-10 rounded-lg bg-card flex items-center justify-center mx-auto mb-sm shadow-card">
               <Icon name={s.label === "Notatki" ? "home" : s.label === "Paragony" ? "receipt" : s.label === "Dokumenty" ? "file" : s.label === "Rachunki" ? "bolt" : "piggy"} />
             </div>
-            <div className="text-[#5B2C8E] font-head font-bold text-lg">{s.count}</div>
-            <div className="text-[#8E6BC2] font-head font-semibold text-xs uppercase">{s.label}</div>
+            <div className="text-primary font-head font-bold text-lg">{s.count}</div>
+            <div className="text-muted font-head font-semibold text-xs uppercase">{s.label}</div>
           </div>
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white rounded-2xl border-2 border-[#FFD599] shadow-[0_6px_0_#FFD599] overflow-hidden">
-          <div className="bg-gradient-to-r from-[#FFD93D] to-[#FFE3B3] px-4 py-3 border-b border-[#FFD599]">
-            <h3 className="font-head font-black text-[#4A2270] text-sm flex items-center gap-2">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-lg">
+        <div className="bg-card rounded-xl border border-color shadow-card overflow-hidden">
+          <div className="px-md py-sm border-b border-color">
+            <h3 className="font-head font-semibold text-sm text-primary flex items-center gap-2">
               <Icon name="home" /> Najnowsze notatki
             </h3>
           </div>
-          <div className="p-4">
+          <div className="p-md">
             {recentNotes.length ? (
               recentNotes.map((n) => (
-                <div key={n.id} className="flex items-center gap-3 py-2 border-b border-[#FFD599]/50 last:border-0">
-                  <div className="w-8 h-8 rounded-lg bg-[#E1BEE7] flex items-center justify-center text-[#4A2270] font-bold text-xs">
+                <div key={n.id} className="flex items-center gap-sm py-sm border-b border-color/50 last:border-0">
+                  <div className="w-8 h-8 rounded-lg bg-card flex items-center justify-center text-primary font-bold text-xs">
                     •
                   </div>
                   <div className="flex-1">
-                    <div className="text-xs text-[#8E6BC2] font-head">{formatDatePL(n.createdAt)}</div>
-                    <div className="text-[#5B2C8E] font-body text-sm truncate">{n.text}</div>
+                    <div className="text-xs text-muted font-head">{formatDatePL(n.createdAt)}</div>
+                    <div className="text-primary font-body text-sm truncate">{n.text}</div>
                   </div>
                 </div>
               ))
             ) : (
-              <div className="text-center py-6 text-[#8E6BC2] text-sm">Brak notatek</div>
+              <div className="text-center py-lg text-muted text-sm">Brak notatek</div>
             )}
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border-2 border-[#FFD599] shadow-[0_6px_0_#FFD599] overflow-hidden">
-          <div className="bg-gradient-to-r from-[#FFD93D] to-[#FFE3B3] px-4 py-3 border-b border-[#FFD599]">
-            <h3 className="font-head font-black text-[#4A2270] text-sm flex items-center gap-2">
+        <div className="bg-card rounded-xl border border-color shadow-card overflow-hidden">
+          <div className="px-md py-sm border-b border-color">
+            <h3 className="font-head font-semibold text-sm text-primary flex items-center gap-2">
               <Icon name="receipt" /> Najnowsze paragony
             </h3>
           </div>
-          <div className="p-4">
+          <div className="p-md">
             {recentReceipts.length ? (
               recentReceipts.map((r) => (
-                <div key={r.id} className="flex items-center gap-3 py-2 border-b border-[#FFD599]/50 last:border-0">
-                  <div className="w-8 h-8 rounded-lg bg-[#FFE3B3] flex items-center justify-center text-[#92400E] font-bold text-xs">
+                <div key={r.id} className="flex items-center gap-sm py-sm border-b border-color/50 last:border-0">
+                  <div className="w-8 h-8 rounded-lg bg-card flex items-center justify-center text-primary font-bold text-xs">
                     $
                   </div>
                   <div className="flex-1">
-                    <div className="text-xs text-[#8E6BC2] font-head">{r.store}</div>
-                    <div className="flex items-center gap-1 text-[#5B2C8E] font-body text-sm">
+                    <div className="text-xs text-muted font-head">{r.store}</div>
+                    <div className="flex items-center gap-xs text-primary font-body text-sm">
                       {formatPLN(r.total)} · {formatDatePL(r.date)}
                     </div>
                   </div>
                 </div>
               ))
             ) : (
-              <div className="text-center py-6 text-[#8E6BC2] text-sm">Brak paragonów</div>
+              <div className="text-center py-lg text-muted text-sm">Brak paragonów</div>
             )}
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="bg-white rounded-2xl border-2 border-[#FFD599] shadow-[0_6px_0_#FFD599] overflow-hidden">
-          <div className="bg-gradient-to-r from-[#FFD93D] to-[#FFE3B3] px-4 py-3 border-b border-[#FFD599]">
-            <h3 className="font-head font-black text-[#4A2270] text-sm flex items-center gap-2">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-lg">
+        <div className="bg-card rounded-xl border border-color shadow-card overflow-hidden">
+          <div className="px-md py-sm border-b border-color">
+            <h3 className="font-head font-semibold text-sm text-primary flex items-center gap-2">
               <Icon name="file" /> Gwarancje – kończą się wkrótce
             </h3>
           </div>
-          <div className="p-4">
+          <div className="p-md">
             {expiringDocs.length ? (
               expiringDocs.map((d) => (
-                <div key={d.id} className="flex items-center gap-3 py-2 border-b border-[#FFD599]/50 last:border-0">
-                  <div className="w-8 h-8 rounded-lg bg-[#E3F2FD] flex items-center justify-center text-[#1565C0] font-bold text-xs">
+                <div key={d.id} className="flex items-center gap-sm py-sm border-b border-color/50 last:border-0">
+                  <div className="w-8 h-8 rounded-lg bg-card flex items-center justify-center text-warning font-bold text-xs">
                     ⚠
                   </div>
                   <div className="flex-1">
-                    <div className="text-xs text-[#8E6BC2] font-head">{d.name}</div>
-                    <div className="text-[#5B2C8E] font-body text-xs">Gwarancja do: {formatDatePL(d.warrantyEnd!)}</div>
+                    <div className="text-xs text-muted font-head">{d.name}</div>
+                    <div className="text-primary font-body text-xs">Gwarancja do: {formatDatePL(d.warrantyEnd!)}</div>
                   </div>
                 </div>
               ))
             ) : (
-              <div className="text-center py-6 text-[#8E6BC2] text-sm">Brak kończących się gwarancji</div>
+              <div className="text-center py-lg text-muted text-sm">Brak kończących się gwarancji</div>
             )}
           </div>
         </div>
 
-        <div className="bg-white rounded-2xl border-2 border-[#FFD599] shadow-[0_6px_0_#FFD599] overflow-hidden">
-          <div className="bg-gradient-to-r from-[#FFD93D] to-[#FFE3B3] px-4 py-3 border-b border-[#FFD599]">
-            <h3 className="font-head font-black text-[#4A2270] text-sm flex items-center gap-2">
+        <div className="bg-card rounded-xl border border-color shadow-card overflow-hidden">
+          <div className="px-md py-sm border-b border-color">
+            <h3 className="font-head font-semibold text-sm text-primary flex items-center gap-2">
               <Icon name="bolt" /> Media i rachunki
             </h3>
           </div>
-          <div className="p-4">
+          <div className="p-md">
             {recentMedia.length ? (
               recentMedia.map((m) => (
-                <div key={m.id} className="flex items-center gap-3 py-2 border-b border-[#FFD599]/50 last:border-0">
-                  <div className="w-8 h-8 rounded-lg bg-[#4ECDC4]/20 flex items-center justify-center text-[#064E3B] font-bold text-xs">
+                <div key={m.id} className="flex items-center gap-sm py-sm border-b border-color/50 last:border-0">
+                  <div className="w-8 h-8 rounded-lg bg-card flex items-center justify-center text-primary font-bold text-xs">
                     ⚡
                   </div>
                   <div className="flex-1">
-                    <div className="text-xs text-[#8E6BC2] font-head">{m.type}</div>
-                    <div className="flex items-center gap-1 text-[#5B2C8E] font-body text-sm">
+                    <div className="text-xs text-muted font-head">{m.type}</div>
+                    <div className="flex items-center gap-xs text-primary font-body text-sm">
                       {formatPLN(m.amount)} · {formatDatePL(m.date)}
                     </div>
                   </div>
                 </div>
               ))
             ) : (
-              <div className="text-center py-6 text-[#8E6BC2] text-sm">Brak rachunków</div>
+              <div className="text-center py-lg text-muted text-sm">Brak rachunków</div>
             )}
           </div>
         </div>
@@ -176,19 +176,19 @@ export default function Dashboard() {
 
       <Assistant />
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-md">
         {statItems.slice(0, 3).map((s) => (
-          <div key={s.label} className="bg-white rounded-2xl border-2 border-[#FFD599] shadow-[0_6px_0_#FFD599] p-6">
-            <div className="flex items-center justify-between mb-4">
-              <div className="w-10 h-10 rounded-lg bg-[#FFF8E1] flex items-center justify-center text-[#5B2C8E] shadow-[0_4px_0_#FFD599]">
+          <div key={s.label} className="bg-card rounded-xl border border-color shadow-card p-lg">
+            <div className="flex items-center justify-between mb-md">
+              <div className="w-10 h-10 rounded-lg bg-sidebar-hover flex items-center justify-center text-primary shadow-card">
                 <Icon name={s.label === "Notatki" ? "home" : s.label === "Paragony" ? "receipt" : "file"} />
               </div>
               <div className="text-right">
-                <div className="text-[#5B2C8E] font-head font-bold text-xl">{s.count}</div>
-                <div className="text-[#8E6BC2] font-head text-xs uppercase">{s.label}</div>
+                <div className="text-primary font-head font-bold text-xl">{s.count}</div>
+                <div className="text-muted font-head text-xs uppercase">{s.label}</div>
               </div>
             </div>
-            <button className="w-full py-2 rounded-lg border border-[#FFD599] bg-[#FFF8E1] text-[#5B2C8E] font-head font-bold text-sm hover:bg-[#5B2C8E] hover:text-white transition-colors">
+            <button className="w-full py-sm rounded-lg border border-color bg-sidebar-hover text-primary font-head font-bold text-sm hover:bg-primary hover:text-white transition-colors">
               Otwórz
             </button>
           </div>

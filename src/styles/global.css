@@ -5,13 +5,99 @@
 @import "../../vendor/design-system/css/variables.css";
 @import "../../vendor/design-system/css/layout.css";
 @import "../../vendor/design-system/css/components.css";
+@import "../../vendor/design-system/css/ring3d.css";
 
-@layer base {
-  * { box-sizing: border-box; }
-  html { background: var(--ms-bg-body); color-scheme: light; }
-  body.ms-theme-light { margin: 0; min-width: 320px; background: var(--ms-bg-body); color: var(--ms-text-primary); font-family: "Inter", var(--ms-font-family); }
-  body { margin: 0; min-width: 320px; background: var(--ms-bg-body); color: var(--ms-text-primary); font-family: "Inter", var(--ms-font-family); }
-  button { font: inherit; }
-  button:focus-visible { outline: 2px solid var(--ms-color-accent); outline-offset: 2px; }
-  ::selection { background: var(--ms-color-primary); color: #fff; }
+/* MARCIN DOM – motyw jasny, spójny z design systemem */
+body {
+  margin: 0;
+  min-width: 320px;
+  background: var(--ms-bg-body);
+  color: var(--ms-text-primary);
+  font-family: var(--ms-font-family);
+  font-size: var(--ms-font-size-base);
+  font-weight: var(--ms-font-weight-normal);
+  line-height: var(--ms-line-height-base);
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; }
+
+button { font: inherit; cursor: pointer; }
+button:focus-visible { outline: 2px solid var(--ms-border-color-focus); outline-offset: 2px; }
+
+a { color: var(--ms-text-link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+img { max-width: 100%; display: block; }
+
+::selection { background: var(--ms-color-primary); color: #fff; }
+
+/* Klasy pomocnicze zgodne z design systemem (dla użycia w JSX/Tailwind) */
+.text-primary { color: var(--ms-text-primary); }
+.text-secondary { color: var(--ms-text-secondary); }
+.text-muted { color: var(--ms-text-muted); }
+.text-success { color: var(--ms-success); }
+.text-warning { color: var(--ms-warning); }
+.text-error { color: var(--ms-error); }
+.text-info { color: var(--ms-info); }
+
+.bg-primary { background-color: var(--ms-color-primary); }
+.bg-success { background-color: var(--ms-success); }
+.bg-warning { background-color: var(--ms-warning); }
+.bg-error { background-color: var(--ms-error); }
+.bg-info { background-color: var(--ms-info); }
+.bg-card { background-color: var(--ms-bg-card); }
+.bg-body { background-color: var(--ms-bg-body); }
+.bg-input { background-color: var(--ms-bg-input); }
+.bg-sidebar-hover { background-color: var(--ms-bg-sidebar-hover); }
+
+.border-color { border-color: var(--ms-border-color); }
+.border-color-focus { border-color: var(--ms-border-color-focus); }
+
+.font-head { font-family: var(--ms-font-family); font-weight: var(--ms-font-weight-semibold); }
+
+.shadow-card { box-shadow: var(--ms-shadow-card); }
+.shadow-sm { box-shadow: var(--ms-shadow-sm); }
+.shadow-md { box-shadow: var(--ms-shadow-md); }
+
+.rounded-sm { border-radius: var(--ms-border-radius-sm); }
+.rounded { border-radius: var(--ms-border-radius); }
+.rounded-lg { border-radius: var(--ms-border-radius-lg); }
+.rounded-xl { border-radius: 1rem; }
+
+.spacing-xs { padding: var(--ms-spacing-xs); }
+.spacing-sm { padding: var(--ms-spacing-sm); }
+.spacing-md { padding: var(--ms-spacing-md); }
+.spacing-lg { padding: var(--ms-spacing-lg); }
+.spacing-xl { padding: var(--ms-spacing-xl); }
+
+.gap-sm { gap: var(--ms-spacing-sm); }
+.gap-md { gap: var(--ms-spacing-md); }
+.gap-lg { gap: var(--ms-spacing-lg); }
+
+.mb-sm { margin-bottom: var(--ms-spacing-sm); }
+.mb-md { margin-bottom: var(--ms-spacing-md); }
+.mb-lg { margin-bottom: var(--ms-spacing-lg); }
+.mt-sm { margin-top: var(--ms-spacing-sm); }
+.mt-md { margin-top: var(--ms-spacing-md); }
+.mt-lg { margin-top: var(--ms-spacing-lg); }
+
+.flex-1 { flex: 1; }
+.flex-col { flex-direction: column; }
+.flex-wrap { flex-wrap: wrap; }
+.items-center { align-items: center; }
+.justify-between { justify-content: space-between; }
+.justify-center { justify-content: center; }
+
+/* Ukrycie elementów dostępnościowo */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }

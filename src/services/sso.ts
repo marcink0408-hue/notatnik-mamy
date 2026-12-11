@@ -1,9 +1,18 @@
 /**
  * Klient sesji SSO MARCIN PLATFORM.
- * Komunikuje się z centralnym backendem sesji (@marcin-platform/sso-backend)
- * za pośrednictwem ciasteczka HttpOnly (credentials: include).
  *
- * Zmienna środowiskowa: VITE_SSO_BACKEND_URL (np. https://sso.marcin-platform.example)
+ * Architektura bez third-party cookies:
+ *  - Wszystkie aplikacje ekosystemu korzystają z JEDNEGO centralnego projektu Firebase
+ *    (`marcin-dom`) do uwierzytelniania. Firebase Auth przechowuje sesję w IndexedDB
+ *    na tym samym originie (`marcink0408-hue.github.io`), więc sesja jest automatycznie
+ *    współdzielona między wszystkimi aplikacjami — bez ciasteczek cross-origin.
+ *  - Backend SSO (@marcin-platform/sso-backend) służy wyłącznie do globalnego wylogowania:
+ *    wywołuje `revokeRefreshTokens(uid)` we wszystkich skonfigurowanych projektach Firebase,
+ *    unieważniając sesje i odświeżanie tokenów we wszystkich aplikacjach.
+ *  - Komunikacja z backendem odbywa się przez nagłówek `Authorization: Bearer <idToken>`
+ *    (nie przez ciasteczka HttpOnly SameSite=None).
+ *
+ * Zmienna środowiskowa: VITE_SSO_BACKEND_URL (np. https://sso-backend.render.com)
  * Ustawiana w GitHub Secrets / .env. Nie przechowuje sekretów w kodzie.
  */
 const BACKEND_URL = (import.meta.env.VITE_SSO_BACKEND_URL || '').replace(/\/$/, '');
@@ -19,61 +28,70 @@ export interface SsoCustomTokenResult {
   user: SsoUser;
 }
 
+/** Pobiera aktualny Firebase ID token (wymaga zalogowanego użytkownika w lokalnym Auth). */
+async function currentIdToken(getIdToken: () => Promise<string | null>): Promise<string | null> {
+  try {
+    return await getIdToken();
+  } catch {
+    return null;
+  }
+}
+
+async function bearerRequest(backendUrl: string, path: string, idToken: string | null, opts: RequestInit = {}): Promise<Response> {
+  if (!backendUrl) {
+    throw new Error('Backend SSO nie jest skonfigurowany (VITE_SSO_BACKEND_URL).');
+  }
+  const headers: Record<string, string> = { ...(opts.headers || {}) };
+  if (idToken) headers['Authorization'] = 'Bearer ' + idToken;
+  if (opts.method === 'POST' && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json';
+  }
+  const res = await fetch(backendUrl + path, {
+    credentials: 'omit',
+    headers,
+    ...opts,
+  } as RequestInit);
+  return res;
+}
+
 export const ssoClient = {
   backendUrl: BACKEND_URL,
   configured: !!BACKEND_URL,
 
-  async request(path: string, opts: RequestInit = {}): Promise<Response> {
-    if (!BACKEND_URL) {
-      throw new Error('Backend SSO nie jest skonfigurowany (VITE_SSO_BACKEND_URL).');
-    }
-    const headers: Record<string, string> = { ...(opts.headers || {}) };
-    if (opts.method === 'POST' && !headers['Content-Type']) {
-      headers['Content-Type'] = 'application/json';
-    }
-    const res = await fetch(BACKEND_URL + path, {
-      credentials: 'include',
-      headers,
-      ...opts,
-    } as RequestInit);
-    return res;
+  /** Ustanawia sesję SSO w backendzie na podstawie Firebase ID tokena (po zalogowaniu przez Google). */
+  async loginWithIdToken(idToken: string): Promise<void> {
+    try {
+      await bearerRequest(BACKEND_URL, '/api/session/login', idToken, {
+        method: 'POST',
+        body: JSON.stringify({ idToken }),
+      });
+    } catch {}
   },
 
-  /** Zwraca dane użytkownika jeśli istnieje aktywna sesja SSO (ciasteczko). */
-  async verify(): Promise<{ user: SsoUser } | null> {
+  /** Wylogowuje globalnie (wszystkie aplikacje) – wywołuje backend global-logout z Bearer idToken. */
+  async logout(getIdToken: () => Promise<string | null>): Promise<void> {
+    const token = await currentIdToken(getIdToken);
     try {
-      const res = await this.request('/api/session/verify', { method: 'GET' });
-      if (!res.ok) return null;
-      return (await res.json()) as { user: SsoUser };
-    } catch {
-      return null;
-    }
+      if (token) await bearerRequest(BACKEND_URL, '/api/session/global-logout', token, { method: 'POST' });
+    } catch {}
+    try {
+      if (token) await bearerRequest(BACKEND_URL, '/api/session/logout', token, { method: 'POST' });
+    } catch {}
   },
 
-  /** Wystawia Firebase Custom Token dla użytkownika z aktywną sesją SSO. */
-  async customToken(): Promise<SsoCustomTokenResult | null> {
+  /** Wystawia Firebase Custom Token dla użytkownika z aktywną sesją SSO (opcjonalnie, dla aplikacji
+   *  używających innego projektu Firebase niż projekt portalu). */
+  async customToken(idToken: string | null, projectId?: string): Promise<SsoCustomTokenResult | null> {
+    if (!BACKEND_URL || !idToken) return null;
     try {
-      const res = await this.request('/api/session/custom-token', { method: 'POST' });
+      const res = await bearerRequest(BACKEND_URL, '/api/session/custom-token', token, {
+        method: 'POST',
+        body: JSON.stringify({ projectId }),
+      });
       if (!res.ok) return null;
       return (await res.json()) as SsoCustomTokenResult;
     } catch {
       return null;
     }
-  },
-
-  /** Dostarcza token CSRF (double-submit) przed zapytaniami stan-zmieniającymi. */
-  async csrfToken(): Promise<void> {
-    try { await this.request('/api/session/csrf-token', { method: 'GET' }); } catch {}
-  },
-
-  /** Ustanawia sesję SSO w backendzie na podstawie Firebase ID tokena (po zalogowaniu przez Google). */
-  async loginWithIdToken(idToken: string): Promise<void> {
-    try { await this.request('/api/session/login', { method: 'POST', body: JSON.stringify({ idToken }) }); } catch {}
-  },
-
-  /** Wylogowuje z bieżącej aplikacji i globalnie (wszystkie originy). */
-  async logout(): Promise<void> {
-    try { await this.request('/api/session/logout', { method: 'POST' }); } catch {}
-    try { await this.request('/api/session/global-logout', { method: 'POST' }); } catch {}
   },
 };
