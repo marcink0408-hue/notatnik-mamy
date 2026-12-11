@@ -23,6 +23,8 @@ const APP_NAME = "MARCIN DOM";
 const APP_URL = "https://marcink0408-hue.github.io/notatnik-mamy/";
 const MAX_NOTIFICATIONS = 20;
 
+let bridgeInitialized = false;
+
 function isTrustedSource(event: MessageEvent): boolean {
   if (event.origin !== PORTAL_ORIGIN) return false;
   if (!event.source) return false;
@@ -225,7 +227,8 @@ async function handleRequest(req: IntegrationRequest, source: MessageEvent["sour
 }
 
 export function initPortalBridge(): void {
-  if (typeof window === "undefined") return;
+  if (bridgeInitialized || typeof window === "undefined") return;
+  bridgeInitialized = true;
   window.addEventListener("message", async (event: MessageEvent) => {
     if (!isTrustedSource(event)) return;
     const data = event.data as IntegrationRequest;
