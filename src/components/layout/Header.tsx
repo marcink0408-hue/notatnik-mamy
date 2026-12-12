@@ -42,27 +42,30 @@ export default function Header({ onLogout }: { onLogout: () => void }) {
   const { user } = useAuth();
 
   return (
-    <header className="app-topbar px-md">
-      <div className="flex items-center gap-sm flex-wrap">
-        <button className="btn btn-ghost btn-sm" aria-label="Menu" aria-expanded="false">
-          <Menu className="w-5 h-5" />
+    <header className="relative bg-gradient-to-br from-[#6A1B9A] to-[#5B2C8E] px-6 py-4 text-[#FFD700] shadow-[0_10px_0_#3A1862]">
+      <div className="flex items-center gap-4 mb-3">
+        <button className="p-2 rounded-lg hover:bg-white/20 transition-colors text-white" aria-label="Menu">
+          <Menu className="w-6 h-6" />
         </button>
         <img
           src="/notatnik-mamy/notes.png"
           alt="MARCIN DOM"
-          className="w-9 h-9 rounded-lg border border-border shadow-card"
+          className="w-10 h-10 rounded-xl border-2 border-[#FFD700] shadow-lg"
         />
         <div>
-          <h1 className="font-head font-semibold text-base tracking-tight leading-tight">
+          <h1 className="font-head font-black text-xl text-shadow-[2px_2px_0_#000] leading-tight">
             MARCIN DOM
           </h1>
-          <p className="text-xs text-muted mt-xs">
+          <p className="text-xs opacity-80 mt-0.5">
             notatki · paragony · dokumenty · media · przychody
           </p>
         </div>
+        <div className="absolute -top-2 -left-2 w-6 h-6 bg-[#E91E63] rounded-full flex items-center justify-center">
+          <span className="text-[10px] font-black">!</span>
+        </div>
       </div>
 
-      <nav className="hidden md:flex gap-sm overflow-x-auto">
+      <nav className="hidden md:flex gap-2 overflow-x-auto pb-2 scrollbar-hide">
         {NAV_ITEMS.map((item) => (
           <NavLink
             key={item.path}
@@ -70,27 +73,28 @@ export default function Header({ onLogout }: { onLogout: () => void }) {
             end={item.path === "/"}
             className={({ isActive }) =>
               cn(
-                "sidebar-item font-medium text-sm whitespace-nowrap",
-                isActive ? "sidebar-item active" : "sidebar-item"
+                "px-4 py-2 rounded-xl font-head font-bold text-sm whitespace-nowrap transition-all",
+                isActive
+                  ? "bg-[#5B2C8E] text-[#FFD700] shadow-[0_4px_0_#4A2270]"
+                  : "text-[#FFD700]/80 hover:bg-white/10 hover:text-white"
               )
             }
           >
-            <Icon name={item.icon} className="icon-sm" />
-            <span className="ml-xs hidden sm:inline">{item.label}</span>
+            <Icon name={item.icon} className="w-5 h-5" />
+            <span className="ml-2 hidden md:inline">{item.label}</span>
           </NavLink>
         ))}
       </nav>
 
-      <div className="flex items-center gap-sm ml-auto">
-        <span className="text-xs text-muted hidden sm:inline">
-          {user?.displayName || user?.email || "Użytkownik"}
-        </span>
+      <div className="flex items-center gap-3 mt-3 pt-3 border-t border-[#7B1FA2]/30">
+        <div className="text-xs font-head text-[#C49DD9]">
+          {user?.displayName || "Użytkownik"}
+        </div>
         <button
           onClick={onLogout}
-          className="btn btn-outline btn-sm"
-          aria-label="Wyloguj z ekosystemu"
+          className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#FF6B6B] to-[#EE5A6F] text-white text-xs font-head font-bold shadow-[0_4px_0_#D63031] active:shadow-[0_2px_0_#D63031] hover:scale-105 transition-transform"
         >
-          <LogOut className="w-4 h-4 mr-xs" /> Wyloguj
+          <LogOut className="w-4 h-4 mr-1" /> Wyloguj
         </button>
       </div>
     </header>

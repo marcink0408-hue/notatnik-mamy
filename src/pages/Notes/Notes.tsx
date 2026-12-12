@@ -21,15 +21,15 @@ export default function NotesPage() {
   const [transcript, setTranscript] = useState("");
 
   return (
-    <div className="space-y-lg flex-col gap-lg">
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-md">
+    <div className="space-y-6">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h2 className="font-head font-black text-2xl text-primary">Notatnik</h2>
-          <p className="text-muted text-sm">Twoje notatki, zapisy i historia</p>
+          <h2 className="font-head font-black text-2xl text-[#673AB7]">Notatnik</h2>
+          <p className="text-[#666] text-sm">Twoje notatki, zapisy i historia</p>
         </div>
       </div>
-      <div className="bg-card rounded-xl border border-color shadow-card p-lg">
-        <div className="p-md border-b border-color">
+      <div className="bg-white rounded-2xl border border-[#e2e8f0] shadow-sm p-6">
+        <div className="p-4 border-b border-[#e2e8f0]">
           <Button variant="primary" size="lg" onClick={() => {}} disabled={!isOnline} className="w-full">
             MÓW
           </Button>
@@ -37,24 +37,24 @@ export default function NotesPage() {
           <Button variant="outline" onClick={() => { addRecord("notes", { text, category }); setText(""); }} disabled={!text.trim() || !isOnline}>Dodaj</Button>
         </div>
       </div>
-      <div className="bg-card rounded-xl border border-color shadow-card p-lg">
-        <div className="p-md">
+      <div className="bg-white rounded-2xl border border-[#e2e8f0] shadow-sm p-6">
+        <div className="p-4">
           {notes.length > 0 ? (
-            <div className="space-y-sm">
+            <div className="space-y-2">
               {notes.map((n) => (
-                <div key={n.id} className="p-sm rounded-lg border border-color/50 bg-sidebar-hover/50 flex items-center justify-between">
+                <div key={n.id} className="p-3 rounded-xl border border-[#e2e8f0]/50 bg-[#f8fafc]/50 flex items-center justify-between">
                   <div className="flex-1">
-                    <div className="text-xs text-muted font-bold">{formatDatePL(n.createdAt)}</div>
-                    <div className="text-primary font-bold text-sm truncate">{n.text}</div>
+                    <div className="text-xs text-[#666] font-bold">{formatDatePL(n.createdAt)}</div>
+                    <div className="text-[#673AB7] font-bold text-sm truncate">{n.text}</div>
                   </div>
-                  <div className="flex items-center gap-xs">
+                  <div className="flex items-center gap-2">
                     <Button variant="danger" size="sm" onClick={() => removeRecord("notes", n.id)}>Usuń</Button>
                   </div>
                 </div>
               ))}
             </div>
           ) : (
-            <div className="text-center py-lg text-muted text-sm">Brak notatek</div>
+            <div className="text-center py-8 text-[#666] text-sm">Brak notatek</div>
           )}
         </div>
       </div>

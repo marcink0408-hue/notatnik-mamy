@@ -61,63 +61,63 @@ export default function BudgetPage() {
   };
 
   return (
-    <div className="space-y-lg flex-col gap-lg">
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-md">
+    <div className="space-y-6">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h2 className="font-head font-black text-2xl text-primary">Budżet pod kontrolą</h2>
-          <p className="text-muted text-sm">Wydatki, limity i kategorie na wyciągnięcie ręki</p>
+          <h2 className="font-head font-black text-2xl text-[#673AB7]">Budżet pod kontrolą</h2>
+          <p className="text-[#666] text-sm">Wydatki, limity i kategorie na wyciągnięcie ręki</p>
         </div>
         <Button variant="primary" onClick={() => { setForm({ name: "", amount: 0, date: "", category: "Inne", description: "", store: "" }); setEditingId(null); setOpen(true); }}>
           + Dodaj wydatek
         </Button>
       </div>
 
-      <div className="bg-card rounded-xl border border-color shadow-card p-lg">
-        <div className="flex flex-col lg:flex-row gap-md items-start lg:items-center">
+      <div className="bg-white rounded-2xl border border-[#e2e8f0] shadow-sm p-6">
+        <div className="flex flex-col lg:flex-row gap-6 items-start lg:items-center">
           <div className="flex-1">
-            <div className="text-xs font-semibold text-muted uppercase tracking-tight mb-xs">Limit miesięczny</div>
-            <div className="flex items-baseline gap-xs mb-sm">
-              <span className="text-2xl font-black text-primary">{formatPLN(monthLimit || 0)}</span>
+            <div className="text-xs font-bold text-[#666] uppercase tracking-wider mb-1">Limit miesięczny</div>
+            <div className="flex items-baseline gap-2 mb-3">
+              <span className="text-3xl font-black text-[#673AB7]">{formatPLN(monthLimit || 0)}</span>
             </div>
-            <div className="w-full bg-sidebar-hover rounded-full h-[8px]">
-              <div className="bg-primary h-[8px] rounded-full transition-all duration-500" style={{ width: `${pct}%` }}></div>
+            <div className="w-full bg-[#f1f5f9] rounded-full h-3">
+              <div className="bg-[#673AB7] h-3 rounded-full transition-all duration-500" style={{ width: `${pct}%` }}></div>
             </div>
-            <div className="text-sm text-muted mt-xs">{formatPLN(spent)} wydane z {formatPLN(monthLimit || 0)} ({pct.toFixed(0)}%)</div>
+            <div className="text-sm text-[#666] mt-1">{formatPLN(spent)} wydane z {formatPLN(monthLimit || 0)} ({pct.toFixed(0)}%)</div>
           </div>
           <div className="flex-1">
-            <div className="text-xs font-semibold text-muted uppercase tracking-tight mb-xs">Pozostało w limicie</div>
-            <div className={`text-xl font-black ${spent > monthLimit && monthLimit > 0 ? "text-error" : "text-success"}`}>
+            <div className="text-xs font-bold text-[#666] uppercase tracking-wider mb-1">Pozostało w limicie</div>
+            <div className={`text-2xl font-black ${spent > monthLimit && monthLimit > 0 ? "text-[#EF4444]" : "text-[#10B981]"}`}>
               {formatPLN(Math.max((monthLimit || 0) - spent, 0))}
             </div>
           </div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-4 gap-lg">
+      <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
         <div className="lg:col-span-2">
           <Card header="Wydatki">
-            <div className="p-md">
-              <div className="flex gap-sm mb-md">
+            <div className="p-4">
+              <div className="flex gap-3 mb-4">
                 <Input label="Szukaj" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Nazwa lub sklep…" className="flex-1" />
-                <select value={catFilter} onChange={(e) => setCatFilter(e.target.value)} className="w-full field-select">
+                <select value={catFilter} onChange={(e) => setCatFilter(e.target.value)} className="px-4 py-2.5 rounded-xl border-2 border-[#e2e8f0] bg-[#f8fafc] text-[#673AB7] text-sm font-bold">
                   <option value="">Wszystkie kategorie</option>
                   {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
                 </select>
               </div>
               {filtered.length ? (
-                <div className="space-y-sm">
+                <div className="space-y-2">
                   {filtered.map(e => (
-                    <div key={e.id} className="flex items-center justify-between p-sm rounded-lg border border-color bg-sidebar-hover">
+                    <div key={e.id} className="flex items-center justify-between p-3 rounded-xl border border-[#e2e8f0] bg-[#f8fafc]">
                       <div className="flex-1">
-                        <div className="text-primary font-bold text-sm">{e.name}</div>
-                        <div className="text-xs text-muted font-bold">{formatDatePL(e.date)} {e.store ? "· " + e.store : ""}</div>
-                        <div className="mt-xs flex items-center gap-xs">
+                        <div className="text-[#673AB7] font-bold text-sm">{e.name}</div>
+                        <div className="text-[12px] text-[#666] font-bold">{formatDatePL(e.date)} {e.store ? "· " + e.store : ""}</div>
+                        <div className="mt-1 flex items-center gap-1">
                           <Badge variant="default">{e.category}</Badge>
                         </div>
                       </div>
                       <div className="text-right">
-                        <div className="font-bold text-primary">-{formatPLN(e.amount)}</div>
-                        <div className="flex gap-xs mt-xs">
+                        <div className="font-bold text-[#673AB7]">-{formatPLN(e.amount)}</div>
+                        <div className="flex gap-1 mt-1">
                           <Button variant="ghost" size="sm" onClick={() => handleEdit(e)}>Edytuj</Button>
                           <Button variant="danger" size="sm" onClick={() => handleDelete(e.id)}>Usuń</Button>
                         </div>
@@ -126,7 +126,7 @@ export default function BudgetPage() {
                   ))}
                 </div>
               ) : (
-                <div className="text-center py-lg text-muted text-sm">Brak wydatków</div>
+                <div className="text-center py-8 text-[#666] text-sm">Brak wydatków</div>
               )}
             </div>
           </Card>
@@ -134,7 +134,7 @@ export default function BudgetPage() {
 
         <div className="lg:col-span-2">
           <Card header="Wydatki według kategorii (ten miesiąc)">
-            <div className="p-md">
+            <div className="p-4">
               {byCategory.length ? (
                 <>
                   <div className="h-64">
@@ -145,17 +145,17 @@ export default function BudgetPage() {
                       </PieChart>
                     </ResponsiveContainer>
                   </div>
-                  <div className="mt-md space-y-sm">
+                  <div className="mt-4 space-y-2">
                     {byCategory.map(([name, value]) => (
                       <div key={name} className="flex justify-between text-sm">
-                        <span className="text-muted font-bold">{name}</span>
-                        <span className="font-black text-primary">{formatPLN(value)}</span>
+                        <span className="text-[#666] font-bold">{name}</span>
+                        <span className="font-black text-[#673AB7]">{formatPLN(value)}</span>
                       </div>
                     ))}
                   </div>
                 </>
               ) : (
-                <div className="text-center py-lg text-muted text-sm">Brak danych</div>
+                <div className="text-center py-8 text-[#666] text-sm">Brak danych</div>
               )}
             </div>
           </Card>
@@ -169,7 +169,7 @@ export default function BudgetPage() {
             <Input label="Kwota (PLN)" type="number" value={form.amount} onChange={(e) => setForm({ ...form, amount: parseFloat(e.target.value) || 0 })} />
             <Input label="Data" type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
           </div>
-          <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="w-full field-select">
+          <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="w-full px-4 py-2.5 rounded-xl border-2 border-[#e2e8f0] bg-[#f8fafc] text-[#673AB7] text-sm font-bold">
             {CATEGORIES.map(c => <option key={c} value={c}>{c}</option>)}
           </select>
           <Input label="Sklep (opcjonalnie)" value={form.store} onChange={(e) => setForm({ ...form, store: e.target.value })} />

@@ -74,53 +74,53 @@ export default function DocumentsPage({ user }: { user: any }) {
   ).length;
 
   return (
-    <div className="space-y-lg flex-col gap-lg">
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-md">
+    <div className="space-y-6">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h2 className="font-head font-black text-2xl text-primary">Dokumenty</h2>
-          <p className="text-muted text-sm">Archiwum dokumentów rodzinnych i gwarancji</p>
+          <h2 className="font-head font-black text-2xl text-[#5B2C8E]">Dokumenty</h2>
+          <p className="text-[#8E6BC2] text-sm">Archiwum dokumentów rodzinnych i gwarancji</p>
         </div>
-        <div className="flex items-center gap-xs px-sm py-xs rounded-full bg-card border border-color text-xs font-head shadow-card">
-          <span className={`w-2 h-2 rounded-full ${online ? "bg-success" : "bg-error"}`}></span>
-          <span>{expiringSoon > 0 ? <span className="text-error font-bold">{expiringSoon} gwarancja(e) kończą się wkrótce</span> : "Wszystkie gwarancje aktualne"}</span>
+        <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white border border-[#FFD599] shadow-[0_4px_0_#FFD599] text-xs font-head">
+          <span className={`w-2 h-2 rounded-full ${online ? "bg-[#22C55E]" : "bg-[#EF4444]"}`}></span>
+          <span>{expiringSoon > 0 ? <span className="text-[#EF4444] font-bold">{expiringSoon} gwarancja(e) kończą się wkrótce</span> : "Wszystkie gwarancje aktualne"}</span>
         </div>
       </div>
 
-      <div className="bg-card rounded-xl border border-color shadow-card overflow-hidden">
-        <div className="p-md border-b border-color">
+      <div className="bg-white rounded-2xl border-2 border-[#FFD599] shadow-[0_6px_0_#FFD599] overflow-hidden">
+        <div className="p-4 border-b border-[#FFD599]">
           <Button variant="primary" onClick={() => { setForm({name:"",type:"Inne",date:"",warrantyEnd:"",description:"",fileUrl:"",storagePath:""}); setSelectedFile(null); setPreview(null); setEditingId(null); setOpen(true); }}>
             + Dodaj dokument
           </Button>
         </div>
-        <div className="p-md">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-sm mb-md">
+        <div className="p-4">
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
             <Input label="Szukaj" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Nazwa lub opis…" />
-            <select value={filter} onChange={(e) => setFilter(e.target.value)} className="w-full field-select">
+            <select value={filter} onChange={(e) => setFilter(e.target.value)} className="w-full px-4 py-2.5 rounded-xl border-2 border-[#FFD599] bg-[#FFF8E1] text-[#5B2C8E] text-sm font-head">
               <option value="">Wszystkie kategorie</option>
               {TYPES.map((t) => (<option key={t} value={t}>{t}</option>))}
             </select>
           </div>
           {filtered.length ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-md">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {filtered.map((d) => (
-                <div key={d.id} className="bg-card rounded-lg border border-color shadow-card p-md">
-                  <div className="flex items-center justify-between mb-sm">
-                    <div className="font-head font-bold text-sm text-primary">{d.name}</div>
-                    <Badge variant="default">{d.type}</Badge>
+                <div key={d.id} className="bg-white rounded-xl border border-[#FFD599] shadow-[0_4px_0_#FFD599] p-4">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="font-head font-bold text-[#5B2C8E] text-sm">{d.name}</div>
+                    <Badge variant="document">{d.type}</Badge>
                   </div>
-                  <div className="text-xs text-muted font-bold mb-xs">Wystawiono: {formatDatePL(d.date)}</div>
+                  <div className="text-xs text-[#8E6BC2] font-head mb-1">Wystawiono: {formatDatePL(d.date)}</div>
                   {d.warrantyEnd && (
-                    <div className={`text-xs font-bold mb-xs ${new Date(d.warrantyEnd) < new Date(Date.now() + 30*24*60*60*1000) ? "text-error" : "text-success"}`}>
+                    <div className={`text-xs font-head mb-2 ${new Date(d.warrantyEnd) < new Date(Date.now() + 30*24*60*60*1000) ? "text-[#EF4444]" : "text-[#065F46]"}`}>
                       Gwarancja do: {formatDatePL(d.warrantyEnd)}
                     </div>
                   )}
-                  {d.description && <div className="text-xs text-muted mb-sm">{d.description}</div>}
+                  {d.description && <div className="text-xs text-[#5B2C8E] mb-3">{d.description}</div>}
                   {d.fileUrl && (
-                    <div className="mb-sm">
-                      <img src={d.fileUrl} alt="Dokument" className="w-full h-24 object-cover rounded-lg border border-color cursor-pointer" onClick={() => window.open(d.fileUrl, "_blank")} />
+                    <div className="mb-3">
+                      <img src={d.fileUrl} alt="Dokument" className="w-full h-24 object-cover rounded-lg border border-[#FFD599] cursor-pointer" onClick={() => window.open(d.fileUrl, "_blank")} />
                     </div>
                   )}
-                  <div className="flex gap-xs">
+                  <div className="flex gap-2">
                     <Button variant="ghost" size="sm" onClick={() => handleEdit(d)}>Edytuj</Button>
                     <Button variant="danger" size="sm" onClick={() => handleDelete(d.id)}>Usuń</Button>
                   </div>
@@ -128,12 +128,10 @@ export default function DocumentsPage({ user }: { user: any }) {
               ))}
             </div>
           ) : (
-            <div className="text-center py-lg">
-              <div className="empty-state">
-                <div className="icon" aria-hidden="true">📁</div>
-                <h3 className="font-head font-semibold text-lg text-primary mb-xs">Brak dokumentów</h3>
-                <p className="text-muted text-sm max-w-xs mx-auto">Dodaj pierwszy dokument rodzinny.</p>
-              </div>
+            <div className="text-center py-12">
+              <div className="w-16 h-16 rounded-2xl bg-[#FFF8E1] flex items-center justify-center mx-auto mb-4 text-[#8E6BC2]">📁</div>
+              <h3 className="font-head font-bold text-[#5B2C8E] text-lg mb-2">Brak dokumentów</h3>
+              <p className="text-[#8E6BC2] text-sm max-w-xs mx-auto">Dodaj pierwszy dokument rodzinny.</p>
             </div>
           )}
         </div>

@@ -19,7 +19,6 @@ import SyncIndicator from "../components/layout/SyncIndicator";
 import Header from "../components/layout/Header";
 import { ensureDefaultCategories } from "../utils/defaultCategories";
 import { useAuth } from "../hooks/useAuth";
-import { initPortalBridge } from "../integration";
 
 export default function App() {
   const { user, loading: authLoading, error: authError, login, logout } =
@@ -60,9 +59,6 @@ export default function App() {
         }
 
         await ensureDefaultCategories();
-        // Inicjalizuj most integracyjny z MARCIN PLATFORM (postMessage).
-        // Aktywny dopiero po uwierzytelnieniu użytkownika.
-        try { initPortalBridge(); } catch { /* most opcjonalny – nie blokuje aplikacji */ }
         setInit(true);
       } catch (err) {
         setAppError(err?.message || "Błąd inicjalizacji MARCIN DOM");
@@ -77,9 +73,9 @@ export default function App() {
   // pokazuje danych, zanim tożsamość użytkownika nie zostanie potwierdzona.
   if (authLoading) {
     return (
-      <div className="app-shell min-h-screen flex items-center justify-center p-lg">
-        <div className="text-center">
-          <h2 className="text-lg font-bold text-accent animate-pulse">Inicjalizacja MARCIN DOM…</h2>
+      <div className="min-h-screen flex items-center justify-center bg-[#F8F9FA]">
+        <div className="text-[#673AB7] font-bold text-xl animate-pulse">
+          Inicjalizacja MARCIN DOM…
         </div>
       </div>
     );
@@ -93,11 +89,11 @@ export default function App() {
   return (
     <DataProvider>
       <HashRouter>
-        <div className="app-shell min-h-screen">
+        <div className="min-h-screen bg-[#F8F9FA] text-[#374151]">
           <SyncIndicator />
           <Header onLogout={logout} />
           {appError && (
-            <div className="notification notification-error mb-sm">
+            <div className="mx-4 mb-2 p-3 rounded-lg bg-[#FEE2E2] border border-[#F87171] text-[#991B1B] text-sm">
               {appError}
             </div>
           )}

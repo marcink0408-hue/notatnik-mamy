@@ -1,8 +1,8 @@
 {
   "rules": {
     "notatnik_mamy": {
-      ".read": "auth != null && auth.token.email === 'marcink0408@gmail.com' && auth.token.email_verified === true",
-      ".write": "auth != null && auth.token.email === 'marcink0408@gmail.com' && auth.token.email_verified === true"
+      ".read": "auth != null && auth.token.email === 'TWÓJ_ADRES_EMAIL_WŁAŚCICIELA'",
+      ".write": "auth != null && auth.token.email === 'TWÓJ_ADRES_EMAIL_WŁAŚCICIELA'"
     }
   }
 }

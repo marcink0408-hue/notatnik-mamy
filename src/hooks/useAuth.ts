@@ -1,13 +1,11 @@
 import { useState, useEffect, useCallback } from "react";
 import {
   onAuthStateChanged,
-  signInWithCustomToken,
   signInWithPopup,
   signOut,
   type User,
 } from "firebase/auth";
 import { auth, googleProvider } from "../services/firebase/config";
-import { ssoClient } from "../services/sso";
 
 export interface AuthState {
   user: User | null;
@@ -30,11 +28,13 @@ export function useAuth(): AuthState {
         setLoading(false);
 
         if (u) {
-          // Tylko właściciel konta z zweryfikowanym e-mailem może korzystać z aplikacji.
-          const ownerEmail = import.meta.env.VITE_OWNER_EMAIL || 'marcink0408@gmail.com';
-          if (u.email !== ownerEmail || u.emailVerified !== true) {
+          // Opcjonalna kontrola po stronie klienta: tylko adres właściciela
+          // może korzystać z aplikacji. Prawdziwe zabezpieczenie to reguły
+          // Firebase Realtime Database (database.rules.json).
+          const ownerEmail = import.meta.env.VITE_OWNER_EMAIL;
+          if (ownerEmail && u.email !== ownerEmail) {
             signOut(auth).catch(() => {});
-            setError("Nieuprawnione konto. Aplikacja jest prywatna – dostęp tylko dla właściciela z zweryfikowanym e-mailem.");
+            setError("Nieuprawnione konto. Aplikacja jest prywatna – dostęp tylko dla właściciela.");
             return;
           }
         }
@@ -44,12 +44,6 @@ export function useAuth(): AuthState {
         setError(err?.message || "Błąd inicjalizacji uwierzytelniania");
       }
     });
-
-    // SSO działa automatycznie przez Firebase Auth IndexedDB (ten sam origin,
-    // ten sam projekt Firebase `marcin-dom`). Przy wejściu do każdej aplikacji
-    // onAuthStateChanged przywraca sesję – nie ma potrzeby wywoływania backendu
-    // ani ciasteczek cross-origin. Backend SSO jest używany wyłącznie do
-    // globalnego wylogowania (revokeRefreshTokens we wszystkich projektach).
     return () => unsub();
   }, []);
 
@@ -58,14 +52,6 @@ export function useAuth(): AuthState {
     setError(null);
     try {
       await signInWithPopup(auth, googleProvider);
-      // Po zalogowaniu przez Google, ustanów sesję SSO w backendzie (idToken).
-      // Używane do globalnego wylogowania z całego ekosystemu (revokeRefreshTokens).
-      try {
-        const token = await auth.currentUser?.getIdToken();
-        if (token) {
-          await ssoClient.loginWithIdToken(token);
-        }
-      } catch {}
     } catch (err: any) {
       const message = mapAuthError(err);
       setError(message);
@@ -78,9 +64,6 @@ export function useAuth(): AuthState {
   const logout = useCallback(async () => {
     setError(null);
     try {
-      // Globalne wylogowanie z całego ekosystemu: backend unieważnia refresh tokens
-      // we wszystkich projektach Firebase, a następnie czyszczona jest lokalna sesja.
-      try { await ssoClient.logout(() => auth.currentUser?.getIdToken()); } catch {}
       await signOut(auth);
     } catch (err: any) {
       const message = err?.message || "Błąd wylogowania";
@@ -89,12 +72,11 @@ export function useAuth(): AuthState {
     }
   }, []);
 
-  const ownerEmail = import.meta.env.VITE_OWNER_EMAIL || 'marcink0408@gmail.com';
   return {
     user,
     loading,
     error,
-    isAuthenticated: !!user && user.email === ownerEmail,
+    isAuthenticated: !!user,
     login,
     logout,
   };
