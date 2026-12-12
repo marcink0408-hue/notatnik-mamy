@@ -12,10 +12,10 @@
  *  - Komunikacja z backendem odbywa się przez nagłówek `Authorization: Bearer <idToken>`
  *    (nie przez ciasteczka HttpOnly SameSite=None).
  *
- * Zmienna środowiskowa: VITE_SSO_BACKEND_URL (np. https://sso-backend.render.com)
+ * Zmienna środowiskowa: VITE_SSO_BACKEND_URL (np. https://marcin-platform-sso.onrender.com)
  * Ustawiana w GitHub Secrets / .env. Nie przechowuje sekretów w kodzie.
  */
-const BACKEND_URL = (import.meta.env.VITE_SSO_BACKEND_URL || '').replace(/\/$/, '');
+const BACKEND_URL = (import.meta.env.VITE_SSO_BACKEND_URL || 'https://marcin-platform-sso.onrender.com').replace(/\/$/, '');
 
 export interface SsoUser {
   uid: string;
@@ -29,6 +29,23 @@ export interface SsoCustomTokenResult {
 }
 
 /** Pobiera aktualny Firebase ID token (wymaga zalogowanego użytkownika w lokalnym Auth). */
+let csrfToken: string | null = null;
+
+async function ensureCsrfToken(backendUrl: string): Promise<string | null> {
+  if (csrfToken) return csrfToken;
+  try {
+    const res = await fetch(backendUrl + '/api/session/csrf-token', {
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      csrfToken = (data as { csrfToken?: string }).csrfToken || null;
+    }
+  } catch { /* ignore */ }
+  return csrfToken;
+}
+
 async function currentIdToken(getIdToken: () => Promise<string | null>): Promise<string | null> {
   try {
     return await getIdToken();
@@ -46,8 +63,13 @@ async function bearerRequest(backendUrl: string, path: string, idToken: string |
   if (opts.method === 'POST' && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json';
   }
+  const isPost = (opts.method || 'GET').toUpperCase() === 'POST';
+  if (isPost) {
+    const token = await ensureCsrfToken(backendUrl);
+    if (token) headers['X-CSRF-Token'] = token;
+  }
   const res = await fetch(backendUrl + path, {
-    credentials: 'omit',
+    credentials: 'include',
     headers,
     ...opts,
   } as RequestInit);
