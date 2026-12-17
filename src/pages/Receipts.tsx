@@ -191,7 +191,7 @@ export default function Receipts() {
         </div>
       </Card>
 
-      <Modal isOpen={open} onClose={() => setOpen(false)} title={editingId ? Edytuj  : Nowy }>
+      <Modal isOpen={open} onClose={() => setOpen(false)} title={editingId ? "Edytuj" : "Nowy"}>
         <div className="space-y-4">
           {tab === "receipts" ? (
             <>
