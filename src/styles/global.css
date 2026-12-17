@@ -1,3 +1,78 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  :root {
+    --bg: #0a0a0a;
+    --surface: #141414;
+    --surface-hover: #1e1e1e;
+    --border: #2a2a2a;
+    --text: #eaeaea;
+    --text-dim: #8a8a8a;
+    --accent: #e61e1e;
+    --accent-hover: #b91515;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    overflow-x: hidden;
+  }
+
+  #root {
+    min-height: 100vh;
+    background-color: var(--bg);
+  }
+}
+
+@layer components {
+  .btn-primary {
+    @apply inline-flex items-center justify-center px-6 py-2.5 rounded-xl font-bold text-white transition-all active:translate-y-[1px];
+    background: linear-gradient(135deg, #e61e1e 0%, #b91515 100%);
+    box-shadow: 0 6px 0 #7a0f0f;
+  }
+  .btn-primary:active {
+    box-shadow: 0 2px 0 #7a0f0f;
+  }
+  .btn-primary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center justify-center px-6 py-2.5 rounded-xl font-bold text-accent transition-all active:translate-y-[1px];
+    border: 1px solid var(--border);
+    background: var(--surface-hover);
+  }
+
+  .input-field {
+    @apply w-full px-4 py-3 rounded-xl border border-border bg-surface text-text font-medium;
+    outline: none;
+  }
+  .input-field:focus {
+    border-color: var(--accent);
+  }
+
+  .card {
+    @apply rounded-2xl border border-border bg-surface p-6 transition-all hover:-translate-y-1;
+    box-shadow: 0 6px 0 #000000;
+  }
+
+  .stat-card {
+    @apply rounded-2xl border border-border bg-surface p-5 text-center transition-all hover:-translate-y-1;
+    box-shadow: 0 6px 0 #000000;
+  }
+}
+
+@layer utilities {
+  .text-balance {
+    text-wrap: balance;
+  }
+}

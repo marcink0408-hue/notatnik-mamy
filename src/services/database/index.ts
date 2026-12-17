@@ -11,175 +11,34 @@ import {
   type DataSnapshot,
 } from "../firebase/database";
 import { DB_ROOT } from "../firebase/config";
+import type {
+  AppExpense,
+  AppIncome,
+  AppReceipt,
+  AppDocument,
+  AppMedia,
+  AppGoal,
+  AppDebt,
+  AppSettings,
+  AppCategory,
+  AppFile,
+  DbRecord,
+} from "@/models";
 
 const COLLECTIONS = [
   "expenses",
-  "incomes",
+  "income",
   "receipts",
-  "notes",
   "documents",
-  "bills",
+  "media",
   "goals",
   "debts",
   "settings",
   "categories",
-  "chat",
   "files",
 ] as const;
 
 type Collection = (typeof COLLECTIONS)[number];
-
-export interface AppNote {
-  id: string;
-  text: string;
-  category: string;
-  createdAt: string;
-  updatedAt: string;
-  important?: boolean;
-}
-
-export interface AppReceipt {
-  id: string;
-  store: string;
-  date: string;
-  total: number;
-  category: string;
-  items: string;
-  description?: string;
-  imageUrl?: string;
-  fileId?: string;
-  fileName?: string;
-  fileType?: string;
-  fileSize?: number;
-  createdAt: string;
-  updatedAt: string;
-  linkedExpenseId?: string;
-}
-
-export interface AppDocument {
-  id: string;
-  name: string;
-  type: string;
-  date: string;
-  warrantyEnd?: string;
-  description?: string;
-  fileId?: string;
-  fileName?: string;
-  fileType?: string;
-  fileSize?: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface AppMedia {
-  id: string;
-  type: string;
-  date: string;
-  periodFrom?: string;
-  periodTo?: string;
-  amount: number;
-  category: string;
-  description?: string;
-  fileId?: string;
-  fileName?: string;
-  fileType?: string;
-  fileSize?: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface AppIncome {
-  id: string;
-  source: string;
-  date: string;
-  amount: number;
-  category: string;
-  description?: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface AppExpense {
-  id: string;
-  name: string;
-  amount: number;
-  date: string;
-  category: string;
-  description?: string;
-  store?: string;
-  receiptId?: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface AppGoal {
-  id: string;
-  name: string;
-  targetAmount: number;
-  savedAmount: number;
-  targetDate?: string;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface AppDebt {
-  id: string;
-  name: string;
-  totalAmount: number;
-  remainingAmount: number;
-  payments: Array<{ amount: number; date: string; id: string }>;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface AppSettings {
-  monthlyLimit?: number;
-  aiProvider?: string;
-  aiApiKey?: string;
-  aiModel?: string;
-  aiEndpoint?: string;
-  sidebarCollapsed?: boolean;
-  migrated?: boolean;
-  updatedAt?: string;
-}
-
-export interface AppCategory {
-  id: string;
-  name: string;
-  type: "expense" | "income";
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface AppFile {
-  id: string;
-  name: string;
-  type: string;
-  size: number;
-  dataUrl: string;
-  createdAt: string;
-}
-
-export interface AppChatMessage {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  createdAt: string;
-}
-
-type DbRecord =
-  | AppNote
-  | AppReceipt
-  | AppDocument
-  | AppMedia
-  | AppIncome
-  | AppExpense
-  | AppGoal
-  | AppDebt
-  | AppSettings
-  | AppCategory
-  | AppFile
-  | AppChatMessage;
 
 function collectionPath(collection: Collection): string {
   return `${DB_ROOT}/${collection}`;
@@ -230,10 +89,7 @@ export class DatabaseService {
     this.listeners.clear();
   }
 
-  async add<T extends DbRecord>(
-    collection: Collection,
-    data: Partial<T>
-  ): Promise<string> {
+  async add<T extends DbRecord>(collection: Collection, data: Partial<T>): Promise<string> {
     const path = collectionPath(collection);
     const newRef = push(ref(db as any, path));
     const record = makeRecord(newRef.key!, data);
@@ -241,20 +97,12 @@ export class DatabaseService {
     return newRef.key!;
   }
 
-  async set<T extends DbRecord>(
-    collection: Collection,
-    id: string,
-    data: Partial<T>
-  ): Promise<void> {
+  async set<T extends DbRecord>(collection: Collection, id: string, data: Partial<T>): Promise<void> {
     const path = recordPath(collection, id);
     await set(ref(db as any, path), makeRecord(id, data));
   }
 
-  async update<T extends DbRecord>(
-    collection: Collection,
-    id: string,
-    data: Partial<T>
-  ): Promise<void> {
+  async update<T extends DbRecord>(collection: Collection, id: string, data: Partial<T>): Promise<void> {
     const path = recordPath(collection, id);
     await update(ref(db as any, path), {
       ...data,
@@ -267,23 +115,14 @@ export class DatabaseService {
     await remove(ref(db as any, path));
   }
 
-  async getOnce<T extends DbRecord>(
-    collection: Collection,
-    id: string
-  ): Promise<T | null> {
+  async getOnce<T extends DbRecord>(collection: Collection, id: string): Promise<T | null> {
     const path = recordPath(collection, id);
     const snapshot = await get(ref(db as any, path));
     if (!snapshot.exists()) return null;
     return { id, ...snapshot.val() } as T;
   }
 
-  async setFile(
-    fileId: string,
-    name: string,
-    type: string,
-    size: number,
-    dataUrl: string
-  ): Promise<void> {
+  async setFile(fileId: string, name: string, type: string, size: number, dataUrl: string): Promise<void> {
     const path = `${DB_ROOT}/files/${fileId}`;
     await set(ref(db as any, path), {
       id: fileId,
@@ -306,10 +145,6 @@ export class DatabaseService {
     const path = `${DB_ROOT}/files/${fileId}`;
     await remove(ref(db as any, path));
   }
-}
-
-function id(): string {
-  return Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
 }
 
 export const dbService = new DatabaseService();

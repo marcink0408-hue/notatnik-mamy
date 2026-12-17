@@ -1,11 +1,10 @@
 import { createContext, useContext, useEffect, useState, useCallback, ReactNode } from "react";
-import { dbService, type Collection, type AppNote, type AppReceipt, type AppDocument, type AppMedia, type AppIncome, type AppExpense, type AppGoal, type AppDebt, type AppSettings, type AppCategory, type AppChatMessage, type AppFile } from "../services/database";
+import { dbService, type Collection, type AppExpense, type AppIncome, type AppReceipt, type AppDocument, type AppMedia, type AppGoal, type AppDebt, type AppSettings, type AppCategory, type AppFile } from "@/services/database";
 
 type Ctx = {
-  notes: AppNote[]; receipts: AppReceipt[]; documents: AppDocument[];
-  media: AppMedia[]; incomes: AppIncome[]; expenses: AppExpense[];
-  goals: AppGoal[]; debts: AppDebt[]; settings: AppSettings[];
-  categories: AppCategory[]; chat: AppChatMessage[]; files: AppFile[];
+  expenses: AppExpense[]; incomes: AppIncome[]; receipts: AppReceipt[]; documents: AppDocument[];
+  media: AppMedia[]; goals: AppGoal[]; debts: AppDebt[]; settings: AppSettings[];
+  categories: AppCategory[]; files: AppFile[];
   loading: boolean; error: string | null;
   syncStatus: "idle" | "saving" | "saved" | "offline" | "error";
   isOnline: boolean;
@@ -23,16 +22,15 @@ const DataContext = createContext<Ctx | undefined>(undefined);
 
 export function DataProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState({
-    notes: [], receipts: [], documents: [], media: [], incomes: [],
-    expenses: [], goals: [], debts: [], settings: [], categories: [],
-    chat: [], files: [],
+    expenses: [], incomes: [], receipts: [], documents: [], media: [],
+    goals: [], debts: [], settings: [], categories: [], files: [],
   } as any);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<Ctx["syncStatus"]>("idle");
   const [isOnline, setIsOnline] = useState(typeof navigator !== "undefined" && navigator.onLine);
 
-  const collections: Collection[] = ["expenses", "incomes", "receipts", "notes", "documents", "bills", "goals", "debts", "settings", "categories", "chat", "files"];
+  const collections: Collection[] = ["expenses", "income", "receipts", "documents", "media", "goals", "debts", "settings", "categories", "files"];
 
   useEffect(() => {
     const unsubs: (() => void)[] = [];
@@ -45,7 +43,6 @@ export function DataProvider({ children }: { children: ReactNode }) {
       });
       unsubs.push(unsub);
     });
-    // Safety fallback: ensure loading never stays true forever
     const timer = setTimeout(() => {
       if (!loadingEnded) { setLoading(false); setError(null); loadingEnded = true; }
     }, 10000);

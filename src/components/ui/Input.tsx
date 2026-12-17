@@ -6,26 +6,26 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   error?: string;
 }
 
-const Input = forwardRef<HTMLInputElement, InputProps>(
+export const Input = forwardRef<HTMLInputElement, InputProps>(
   ({ className, label, error, ...props }, ref) => {
     return (
       <div className="w-full">
         {label && (
-          <label className="block text-xs font-head font-bold text-[#8E6BC2] mb-1.5 uppercase tracking-wide">
+          <label className="block text-xs font-bold text-[#8a8a8a] mb-1.5 uppercase tracking-wide">
             {label}
           </label>
         )}
         <input
           ref={ref}
           className={cn(
-            "w-full px-4 py-2.5 rounded-xl border-2 border-[#FFD599] bg-[#FFF8E1] text-[#5B2C8E] font-body focus:outline-none focus:border-[#5B2C8E] transition-colors",
-            error && "border-[#EF4444] focus:border-[#EF4444]",
+            "w-full px-4 py-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] font-medium outline-none focus:border-[#e61e1e] transition-colors",
+            error && "border-[#ef4444] focus:border-[#ef4444]",
             className
           )}
           {...props}
         />
         {error && (
-          <p className="mt-1 text-xs text-[#EF4444] font-head font-medium">{error}</p>
+          <p className="mt-1 text-xs text-[#ef4444] font-bold">{error}</p>
         )}
       </div>
     );
