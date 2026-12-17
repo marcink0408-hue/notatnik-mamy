@@ -1,10 +1,11 @@
-import { useState, useCallback } from "react";
+﻿import { useState, useCallback } from "react";
 import { CloudUpload, Image, FileText } from "lucide-react";
 import { cn } from "@/utils/cn";
 
 export interface FileUploadProps {
   accept?: string;
   onSelect: (file: File) => void;
+  onFilePrepared?: (file: File, dataUrl: string | null) => void;
   onRemove?: () => void;
   selectedFile?: File | null;
   label?: string;
@@ -17,21 +18,34 @@ const ICONS: Record<string, React.ReactNode> = {
   document: <FileText className="w-6 h-6" />,
 };
 
-export function FileUpload({ accept = "image/*,application/pdf", onSelect, onRemove, selectedFile, label = "Wybierz plik", capture }: FileUploadProps) {
+export function FileUpload({ accept = "image/*,application/pdf", onSelect, onFilePrepared, onRemove, selectedFile, label = "Wybierz plik", capture }: FileUploadProps) {
   const [preview, setPreview] = useState<string | null>(null);
 
-  const handleChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
+  const readFileAsDataUrl = useCallback((file: File): Promise<string | null> => {
+    return new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as string | null);
+      reader.onerror = () => resolve(null);
+      reader.readAsDataURL(file);
+    });
+  }, []);
+
+  const handleChange = useCallback(async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     onSelect(file);
+
+    let dataUrl: string | null = null;
     if (file.type.startsWith("image/")) {
-      const reader = new FileReader();
-      reader.onload = (ev) => setPreview(ev.target?.result as string | null);
-      reader.readAsDataURL(file);
+      dataUrl = await readFileAsDataUrl(file);
+      setPreview(dataUrl);
     } else {
+      dataUrl = await readFileAsDataUrl(file);
       setPreview(null);
     }
-  }, [onSelect]);
+
+    onFilePrepared?.(file, dataUrl);
+  }, [onSelect, onFilePrepared, readFileAsDataUrl]);
 
   const type = accept.includes("image") ? "image" : accept.includes("pdf") ? "document" : "default";
   const sizeKB = selectedFile ? ((selectedFile.size / 1024).toFixed(1) + " kB") : "";

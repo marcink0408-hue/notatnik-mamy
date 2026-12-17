@@ -10,6 +10,10 @@ export interface AppExpense {
   description?: string;
   store?: string;
   receiptId?: string;
+  fileId?: string;
+  fileName?: string;
+  fileType?: string;
+  fileSize?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -21,6 +25,10 @@ export interface AppIncome {
   amount: number;
   category: string;
   description?: string;
+  fileId?: string;
+  fileName?: string;
+  fileType?: string;
+  fileSize?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -48,12 +56,16 @@ export interface AppDocument {
   name: string;
   type: string;
   date: string;
+  amount?: number;
+  category?: string;
   warrantyEnd?: string;
   description?: string;
   fileId?: string;
   fileName?: string;
   fileType?: string;
   fileSize?: number;
+  linkedExpenseId?: string;
+  linkedBillId?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -61,9 +73,11 @@ export interface AppDocument {
 export interface AppMedia {
   id: string;
   type: string;
+  supplier?: string;
   date: string;
   periodFrom?: string;
   periodTo?: string;
+  paymentDueDate?: string;
   amount: number;
   category: string;
   description?: string;
@@ -88,9 +102,22 @@ export interface AppGoal {
 export interface AppDebt {
   id: string;
   name: string;
+  creditor?: string;
   totalAmount: number;
   remainingAmount: number;
+  startDate?: string;
+  plannedEndDate?: string;
+  description?: string;
   payments: Array<{ amount: number; date: string; id: string }>;
+  installments: Array<{
+    id: string;
+    number: number;
+    amount: number;
+    dueDate: string;
+    status: "oczekuje" | "zapłacona" | "zaległa";
+    paidDate?: string;
+    description?: string;
+  }>;
   createdAt: string;
   updatedAt: string;
 }

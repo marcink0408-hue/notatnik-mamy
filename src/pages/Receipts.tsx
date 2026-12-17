@@ -23,11 +23,18 @@ export default function Receipts() {
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editType, setEditType] = useState<"receipt" | "document">("receipt");
-  const [form, setForm] = useState({ store: "", date: "", total: 0, category: "Inne", items: "", description: "", imageUrl: "", name: "", type: "Inne", warrantyEnd: "" });
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
+  const [form, setForm] = useState({ store: "", date: "", total: 0, category: "Inne", items: "", description: "", imageUrl: "", name: "", type: "Inne", warrantyEnd: "", amount: 0, fileId: "", fileName: "", fileType: "", fileSize: 0 });
+  const [preparedFile, setPreparedFile] = useState<{ file: File; dataUrl: string } | null>(null);
   const [ocrLoading, setOcrLoading] = useState(false);
   const [ocrText, setOcrText] = useState("");
+
+  const handleFilePrepared = useCallback((file: File, dataUrl: string | null) => {
+    if (dataUrl) {
+      setPreparedFile({ file, dataUrl });
+    } else {
+      setPreparedFile(null);
+    }
+  }, []);
 
   const handleFileSelect = useCallback((file: File) => {
     setSelectedFile(file);
@@ -37,6 +44,9 @@ export default function Receipts() {
       reader.readAsDataURL(file);
     } else { setPreview(null); }
   }, []);
+
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
 
   const runOcr = useCallback(async () => {
     if (!selectedFile) return;
@@ -48,6 +58,7 @@ export default function Receipts() {
     try {
       const result = await Tesseract.recognize(selectedFile, "pol");
       setOcrText(result.data.text);
+      extractOcrData(result.data.text);
     } catch (err) {
       alert("Błąd OCR: " + (err as Error).message);
     } finally {
@@ -55,10 +66,67 @@ export default function Receipts() {
     }
   }, [selectedFile]);
 
-  const handleSave = useCallback(() => {
+  const extractOcrData = (text: string) => {
+    if (editType !== "receipt") return;
+
+    const lines = text.split("\n").map(l => l.trim()).filter(l => l.length > 0);
+
+    let store = "";
+    let date = "";
+    let total = 0;
+
+    for (const line of lines) {
+      if (!store && line.length > 2 && line.length < 50) {
+        store = line;
+      }
+    }
+
+    const dateMatch = text.match(/(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4})/);
+    if (dateMatch) {
+      date = dateMatch[1];
+    }
+
+    const amountMatch = text.match(/((?: suma | total | razem | zapła| płatn| kwota | do zapłaty | razem )[^\d\n]*(\d+[.,]\d{2}))/i);
+    if (amountMatch) {
+      total = parseFloat(amountMatch[2].replace(",", "."));
+    }
+
+    if (store) setForm(prev => ({ ...prev, store }));
+    if (date) setForm(prev => ({ ...prev, date }));
+    if (total > 0) setForm(prev => ({ ...prev, total }));
+  };
+
+  const handleSave = useCallback(async () => {
     if (editType === "receipt") {
       if (!form.store || !form.date) return alert("Wypełnij sklep i datę");
-      const entry = { store: form.store, date: form.date, total: form.total, category: form.category, items: form.items, description: form.description, imageUrl: form.imageUrl };
+
+      let fileId = form.fileId;
+
+      if (preparedFile && !fileId) {
+        try {
+          const newFileId = Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+          await dbService.setFile(newFileId, preparedFile.file.name, preparedFile.file.type, preparedFile.file.size, preparedFile.dataUrl);
+          fileId = newFileId;
+        } catch (err) {
+          alert("Błąd przesyłania pliku: " + (err as Error).message);
+          return;
+        }
+      }
+
+      const entry = {
+        store: form.store,
+        date: form.date,
+        total: form.total,
+        category: form.category,
+        items: form.items,
+        description: form.description,
+        imageUrl: form.imageUrl,
+        fileId,
+        fileName: preparedFile?.file.name || form.fileName,
+        fileType: preparedFile?.file.type || form.fileType,
+        fileSize: preparedFile?.file.size || form.fileSize,
+      };
+
       if (editingId) {
         dbService.set("receipts", editingId, entry).then(() => setOpen(false)).catch(() => {});
       } else {
@@ -66,26 +134,54 @@ export default function Receipts() {
       }
     } else {
       if (!form.name || !form.date) return alert("Wypełnij nazwę i datę");
-      const entry = { name: form.name, type: form.type, date: form.date, warrantyEnd: form.warrantyEnd, description: form.description, fileUrl: form.imageUrl };
+
+      let fileId = form.fileId;
+
+      if (preparedFile && !fileId) {
+        try {
+          const newFileId = Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+          await dbService.setFile(newFileId, preparedFile.file.name, preparedFile.file.type, preparedFile.file.size, preparedFile.dataUrl);
+          fileId = newFileId;
+        } catch (err) {
+          alert("Błąd przesyłania pliku: " + (err as Error).message);
+          return;
+        }
+      }
+
+      const entry = {
+        name: form.name,
+        type: form.type,
+        date: form.date,
+        amount: form.amount,
+        category: form.category,
+        warrantyEnd: form.warrantyEnd,
+        description: form.description,
+        fileId,
+        fileName: preparedFile?.file.name || form.fileName,
+        fileType: preparedFile?.file.type || form.fileType,
+        fileSize: preparedFile?.file.size || form.fileSize,
+      };
+
       if (editingId) {
         dbService.set("documents", editingId, entry).then(() => setOpen(false)).catch(() => {});
       } else {
         dbService.add("documents", entry).then(() => setOpen(false)).catch(() => {});
       }
     }
-  }, [form, editingId, editType]);
+  }, [form, editingId, editType, preparedFile]);
 
   const handleEdit = (item: any, type: "receipt" | "document") => {
     setEditType(type);
     setEditingId(item.id);
     setOpen(true);
     if (type === "receipt") {
-      setForm({ store: item.store, date: item.date, total: item.total, category: item.category, items: item.items, description: item.description || "", imageUrl: item.imageUrl || "", name: "", type: "", warrantyEnd: "" });
+      setForm({ store: item.store, date: item.date, total: item.total, category: item.category, items: item.items, description: item.description || "", imageUrl: item.imageUrl || "", name: "", type: "", warrantyEnd: "", amount: item.total || 0, fileId: item.fileId || "", fileName: item.fileName || "", fileType: item.fileType || "", fileSize: item.fileSize || 0 });
     } else {
-      setForm({ name: item.name, type: item.type, date: item.date, warrantyEnd: item.warrantyEnd || "", description: item.description || "", imageUrl: item.fileUrl || "", store: "", total: 0, category: "Inne", items: "" });
+      setForm({ name: item.name, type: item.type, date: item.date || "", warrantyEnd: item.warrantyEnd || "", description: item.description || "", imageUrl: item.fileUrl || "", store: "", total: 0, category: "Inne", items: "", amount: item.amount || 0, fileId: item.fileId || "", fileName: item.fileName || "", fileType: item.fileType || "", fileSize: item.fileSize || 0 });
     }
     setSelectedFile(null);
     setPreview(item.imageUrl || item.fileUrl || null);
+    setPreparedFile(null);
   };
 
   const handleDelete = (id: string, type: "receipts" | "documents") => {
@@ -120,11 +216,12 @@ export default function Receipts() {
         <div className="p-4">
           <div className="flex flex-col lg:flex-row gap-4 items-end mb-6">
             <Button variant="primary" onClick={() => {
-              setForm({ store: "", date: "", total: 0, category: "Inne", items: "", description: "", imageUrl: "", name: "", type: "Inne", warrantyEnd: "" });
+              setForm({ store: "", date: "", total: 0, category: "Inne", items: "", description: "", imageUrl: "", name: "", type: "Inne", warrantyEnd: "", amount: 0, fileId: "", fileName: "", fileType: "", fileSize: 0 });
               setEditType(tab === "receipts" ? "receipt" : "document");
               setEditingId(null);
               setSelectedFile(null);
               setPreview(null);
+              setPreparedFile(null);
               setOcrText("");
               setOpen(true);
             }}>
@@ -135,7 +232,7 @@ export default function Receipts() {
                 <span className="mr-2">📷</span> Skanuj paragon
               </Button>
             )}
-            <input id="receiptFileInput" type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFileSelect(f); }} />
+            <input id="receiptFileInput" type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) { setSelectedFile(f); handleFilePrepared(f, null); if (f.type.startsWith("image/")) { const reader = new FileReader(); reader.onload = (ev) => setPreview(ev.target?.result as string | null); reader.readAsDataURL(f); } else { setPreview(null); } } }} />
           </div>
 
           <Input label="Szukaj" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={tab === "receipts" ? "Szukaj po sklepie…" : "Szukaj po nazwie…"} className="mb-4" />
@@ -147,19 +244,31 @@ export default function Receipts() {
                 <div className="text-sm font-bold text-[#eaeaea]">{selectedFile.name}</div>
                 <div className="text-xs text-[#8a8a8a]">{((selectedFile.size / 1024).toFixed(1))} kB</div>
               </div>
-              <button onClick={() => { setSelectedFile(null); setPreview(null); }} className="text-[#ef4444] hover:text-white">×</button>
+              <button onClick={() => { setSelectedFile(null); setPreview(null); setPreparedFile(null); }} className="text-[#ef4444] hover:text-white">×</button>
+            </div>
+          )}
+
+          {preparedFile && !selectedFile && (
+            <div className="mb-4 p-3 rounded-xl border-2 border-[#2a2a2a] bg-[#1e1e1e] flex items-center gap-3">
+              <div className="w-16 h-16 rounded-lg border-2 border-dashed border-[#2a2a2a] flex items-center justify-center text-[#8a8a8a]">📄</div>
+              <div className="flex-1">
+                <div className="text-sm font-bold text-[#eaeaea]">{preparedFile.file.name}</div>
+                <div className="text-xs text-[#8a8a8a]">{((preparedFile.file.size / 1024).toFixed(1))} kB</div>
+              </div>
+              <button onClick={() => setPreparedFile(null)} className="text-[#ef4444] hover:text-white">×</button>
             </div>
           )}
 
           {tab === "receipts" && (
             <div className="mb-4">
-              <button onClick={runOcr} disabled={ocrLoading || !selectedFile} className="w-full py-3 rounded-xl border-2 border-[#e61e1e] bg-gradient-to-r from-[#e61e1e]/10 to-[#b91515]/10 text-[#e61e1e] font-bold hover:bg-[#e61e1e]/20 transition-all disabled:opacity-50">
+              <button onClick={runOcr} disabled={ocrLoading || (!selectedFile && !preparedFile)} className="w-full py-3 rounded-xl border-2 border-[#e61e1e] bg-gradient-to-r from-[#e61e1e]/10 to-[#b91515]/10 text-[#e61e1e] font-bold hover:bg-[#e61e1e]/20 transition-all disabled:opacity-50">
                 {ocrLoading ? "Rozpoznawanie OCR (polski)…" : "Skanuj OCR (polski)"}
               </button>
               {ocrText && (
                 <div className="mt-3 p-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-xs text-[#8a8a8a] max-h-48 overflow-y-auto">
                   <div className="font-bold text-[#e61e1e] mb-1 uppercase">Wynik OCR:</div>
                   {ocrText}
+                  <div className="mt-2 text-xs text-[#8a8a8a]">Sprawdź i popraw rozpoznane dane w polach formularza przed zapisaniem.</div>
                 </div>
               )}
             </div>
@@ -175,8 +284,15 @@ export default function Receipts() {
                   </div>
                   <div className="text-[#e61e1e] font-bold text-lg mb-1">{tab === "receipts" ? formatPLN(item.total) : formatDatePL(item.date)}</div>
                   <div className="text-xs text-[#8a8a8a] font-bold mb-2">{tab === "receipts" ? formatDatePL(item.date) : item.type}</div>
-                  {(item.imageUrl || item.fileUrl) && (
-                    <img src={item.imageUrl || item.fileUrl} alt="Podgląd" className="w-full h-24 object-cover rounded-lg border border-[#2a2a2a] mb-3 cursor-pointer" onClick={() => window.open(item.imageUrl || item.fileUrl, "_blank")} />
+                  {(item.imageUrl || item.fileUrl || item.fileId) && (
+                    <div className="mb-3">
+                      {item.fileId && (
+                        <button onClick={() => dbService.getFile(item.fileId).then(f => { if (f) window.open(f.dataUrl, "_blank"); })} className="text-[#e61e1e] text-xs underline">Otwórz załącznik</button>
+                      )}
+                      {(item.imageUrl || item.fileUrl) && (
+                        <img src={item.imageUrl || item.fileUrl} alt="Podgląd" className="w-full h-24 object-cover rounded-lg border border-[#2a2a2a] mt-1 cursor-pointer" onClick={() => window.open(item.imageUrl || item.fileUrl, "_blank")} />
+                      )}
+                    </div>
                   )}
                   <div className="flex gap-2">
                     <Button variant="ghost" size="sm" onClick={() => handleEdit(item, tab === "receipts" ? "receipt" : "document")}>Edytuj</Button>
@@ -216,16 +332,18 @@ export default function Receipts() {
                   {DOCUMENT_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
                 </select>
                 <Input label="Data wystawienia" type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
-                <Input label="Koniec gwarancji" type="date" value={form.warrantyEnd} onChange={(e) => setForm({ ...form, warrantyEnd: e.target.value })} />
+                <Input label="Kwota (PLN)" type="number" value={form.amount} onChange={(e) => setForm({ ...form, amount: parseFloat(e.target.value) || 0 })} />
               </div>
               <Input label="Opis" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={3} />
             </>
           )}
           <div className="pt-2">
-            <FileUpload accept="image/*,application/pdf" label="Załącz plik" />
+            <FileUpload accept="image/*,application/pdf" label="Załącz plik" onFilePrepared={handleFilePrepared} selectedFile={preparedFile ? preparedFile.file : null} onRemove={() => { setPreparedFile(null); setForm({ ...form, fileId: "", fileName: "", fileType: "", fileSize: 0 }); }} />
           </div>
-          {selectedFile && preview && (
-            <div className="mt-3"><img src={preview} alt="Podgląd" className="w-32 h-32 object-cover rounded-lg border border-[#2a2a2a]" /></div>
+          {preparedFile && (
+            <div className="mt-2 p-2 rounded-lg border border-[#2a2a2a] bg-[#1e1e1e] text-xs text-[#8a8a8a]">
+              {preparedFile.file.name} ({(preparedFile.file.size / 1024).toFixed(1)} kB) gotowy do przesłania
+            </div>
           )}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setOpen(false)}>Anuluj</Button>
