@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+﻿import { useMemo } from "react";
 import { useData } from "@/data/DataContext";
 import { formatPLN } from "@/utils/format";
 import { Card } from "@/components/ui/Card";
@@ -8,9 +8,11 @@ import { PieChart, Pie, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxi
 
 export default function Analysis() {
   const { expenses, incomes } = useData();
+  const safeExpenses = Array.isArray(expenses) ? expenses : [];
+  const safeIncomes = Array.isArray(incomes) ? incomes : [];
   const m = new Date().toISOString().slice(0, 7);
-  const me = expenses.filter(e => e.date.startsWith(m));
-  const mi = incomes.filter(i => i.date.startsWith(m));
+  const me = safeExpenses.filter(e => e.date.startsWith(m));
+  const mi = safeIncomes.filter(i => i.date.startsWith(m));
   const te = me.reduce((a, e) => a + e.amount, 0);
   const ti = mi.reduce((a, i) => a + i.amount, 0);
 
@@ -22,11 +24,11 @@ export default function Analysis() {
 
   const byMonth = useMemo(() => {
     const inc: Record<string, number> = {}; const exp: Record<string, number> = {};
-    incomes.forEach(i => { const k = i.date.slice(0, 7); inc[k] = (inc[k] || 0) + i.amount; });
-    expenses.forEach(e => { const k = e.date.slice(0, 7); exp[k] = (exp[k] || 0) + e.amount; });
-    const months = new Set([...Object.keys(inc), ...Object.keys(exp)]).sort();
+    safeIncomes.forEach(i => { const k = i.date.slice(0, 7); inc[k] = (inc[k] || 0) + i.amount; });
+    safeExpenses.forEach(e => { const k = e.date.slice(0, 7); exp[k] = (exp[k] || 0) + e.amount; });
+    const months = [...new Set([...Object.keys(inc), ...Object.keys(exp)])].sort();
     return Array.from(months).map(m => ({ month: m, income: inc[m] || 0, expenses: exp[m] || 0 }));
-  }, [expenses, incomes]);
+  }, [safeExpenses, safeIncomes]);
 
   const balanceColor = ti >= te ? "text-[#22c55e]" : "text-[#ef4444]";
 

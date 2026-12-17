@@ -4,17 +4,21 @@ import { formatPLN } from "@/utils/format";
 import { Card } from "@/components/ui/Card";
 import { ChartCard } from "@/components/ui/ChartCard";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Badge } from "@/components/ui/Badge";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line } from "recharts";
 
 export default function Calendar() {
   const { expenses, incomes } = useData();
+  const safeExpenses = Array.isArray(expenses) ? expenses : [];
+  const safeIncomes = Array.isArray(incomes) ? incomes : [];
+
   const byMonth = useMemo(() => {
     const inc: Record<string, number> = {}; const exp: Record<string, number> = {};
-    incomes.forEach(i => { const k = i.date.slice(0, 7); inc[k] = (inc[k] || 0) + i.amount; });
-    expenses.forEach(e => { const k = e.date.slice(0, 7); exp[k] = (exp[k] || 0) + e.amount; });
-    const months = new Set([...Object.keys(inc), ...Object.keys(exp)]).sort();
+    safeIncomes.forEach(i => { const k = i.date.slice(0, 7); inc[k] = (inc[k] || 0) + i.amount; });
+    safeExpenses.forEach(e => { const k = e.date.slice(0, 7); exp[k] = (exp[k] || 0) + e.amount; });
+    const months = [...new Set([...Object.keys(inc), ...Object.keys(exp)])].sort();
     return Array.from(months).map(m => ({ month: m, income: inc[m] || 0, expenses: exp[m] || 0 }));
-  }, [expenses, incomes]);
+  }, [safeExpenses, safeIncomes]);
 
   return (
     <div className="space-y-6">
