@@ -27,7 +27,7 @@ export default function App() {
             <MobileMenu />
           </div>
           <div className="hidden md:flex">
-            <Sidebar isOpen={true} onClose={() => {}} />
+            <Sidebar isOpen={true} onClose={() => {}} disableBackdrop />
           </div>
           <div className="md:pl-64 p-4">
             <Routes>
