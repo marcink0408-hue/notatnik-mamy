@@ -1,4 +1,4 @@
-﻿import { useState, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { useRealtime } from "@/hooks/useRealtime";
 import { dbService, type AppMedia } from "@/services/database";
 import { formatPLN, formatDatePL } from "@/utils/format";
@@ -20,8 +20,6 @@ export default function Bills() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState({ type: "Prąd", supplier: "", amount: 0, date: "", periodFrom: "", periodTo: "", paymentDueDate: "", category: "Rachunki i media", description: "", fileId: "", fileName: "", fileType: "", fileSize: 0 });
   const [preparedFile, setPreparedFile] = useState<{ file: File; dataUrl: string } | null>(null);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
 
   const handleFilePrepared = useCallback((file: File, dataUrl: string | null) => {
     if (dataUrl) {
@@ -31,21 +29,13 @@ export default function Bills() {
     }
   }, []);
 
-  const handleFileSelect = useCallback((file: File) => {
-    setSelectedFile(file);
-    if (file.type.startsWith("image/")) {
-      const reader = new FileReader();
-      reader.onload = (e) => setPreview(e.target?.result as string | null);
-      reader.readAsDataURL(file);
-    } else { setPreview(null); }
-  }, []);
 
   const handleSave = useCallback(async () => {
     if (!form.amount || !form.date) return alert("Wypełnij kwotę i datę");
 
     let fileId = form.fileId;
 
-    if (preparedFile && !fileId) {
+    if (preparedFile) {
       try {
         const newFileId = Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
         await dbService.setFile(newFileId, preparedFile.file.name, preparedFile.file.type, preparedFile.file.size, preparedFile.dataUrl);
@@ -82,8 +72,6 @@ export default function Bills() {
   const handleEdit = (m: AppMedia) => {
     setForm({ type: m.type, supplier: m.supplier || "", amount: m.amount, date: m.date, periodFrom: m.periodFrom || "", periodTo: m.periodTo || "", paymentDueDate: m.paymentDueDate || "", category: m.category, description: m.description || "", fileId: m.fileId || "", fileName: m.fileName || "", fileType: m.fileType || "", fileSize: m.fileSize || 0 });
     setEditingId(m.id);
-    setSelectedFile(null);
-    setPreview(m.fileUrl || null);
     setPreparedFile(null);
     setOpen(true);
   };
@@ -96,19 +84,6 @@ export default function Bills() {
   const filtered = bills.data.filter((m) => m.type.toLowerCase().includes(search.toLowerCase()) || (m.description || "").toLowerCase().includes(search.toLowerCase()) || (m.supplier || "").toLowerCase().includes(search.toLowerCase()));
   const total = bills.data.reduce((acc, m) => acc + m.amount, 0);
 
-  const inputFileChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    if (!f) return;
-    setSelectedFile(f);
-    handleFilePrepared(f, null);
-    if (f.type.startsWith("image/")) {
-      const reader = new FileReader();
-      reader.onload = (ev) => setPreview(ev.target?.result as string | null);
-      reader.readAsDataURL(f);
-    } else {
-      setPreview(null);
-    }
-  }, [handleFilePrepared]);
 
   return (
     <div className="space-y-6">
@@ -117,7 +92,7 @@ export default function Bills() {
           <h2 className="font-black text-2xl text-[#eaeaea]">Rachunki</h2>
           <p className="text-[#8a8a8a] text-sm">Prąd, gaz, woda, ogrzewanie, internet i więcej – historia i terminy</p>
         </div>
-        <Button variant="primary" onClick={() => { setForm({ type: "Prąd", supplier: "", amount: 0, date: "", periodFrom: "", periodTo: "", paymentDueDate: "", category: "Rachunki i media", description: "", fileId: "", fileName: "", fileType: "", fileSize: 0 }); setEditingId(null); setSelectedFile(null); setPreview(null); setPreparedFile(null); setOpen(true); }}>
+        <Button variant="primary" onClick={() => { setForm({ type: "Prąd", supplier: "", amount: 0, date: "", periodFrom: "", periodTo: "", paymentDueDate: "", category: "Rachunki i media", description: "", fileId: "", fileName: "", fileType: "", fileSize: 0 }); setEditingId(null); setPreparedFile(null); setOpen(true); }}>
           <Plus size={20} /> Dodaj rachunek
         </Button>
       </div>
@@ -197,10 +172,6 @@ export default function Bills() {
               {preparedFile.file.name} ({(preparedFile.file.size / 1024).toFixed(1)} kB) gotowy do przesłania
             </div>
           )}
-          {selectedFile && preview && (
-            <div className="mt-3"><img src={preview} alt="Podgląd" className="w-32 h-32 object-cover rounded-lg border border-[#2a2a2a]" /></div>
-          )}
-          <input id="receiptFileInput" type="file" accept=".pdf,.jpg,.jpeg,.png" className="hidden" onChange={inputFileChange} />
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setOpen(false)}>Anuluj</Button>
             <Button variant="primary" onClick={handleSave}>{editingId ? "Zapisz zmiany" : "Zapisz rachunek"}</Button>

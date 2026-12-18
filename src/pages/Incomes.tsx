@@ -1,4 +1,4 @@
-﻿import { useState, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { useRealtime } from "@/hooks/useRealtime";
 import { dbService, type AppIncome } from "@/services/database";
 import { formatPLN, formatDatePL } from "@/utils/format";
@@ -19,8 +19,6 @@ export default function Incomes() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState({ source: "Wynagrodzenie", amount: 0, date: "", category: "Wynagrodzenie", description: "", fileId: "", fileName: "", fileType: "", fileSize: 0 });
   const [preparedFile, setPreparedFile] = useState<{ file: File; dataUrl: string } | null>(null);
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [preview, setPreview] = useState<string | null>(null);
 
   const handleFilePrepared = useCallback((file: File, dataUrl: string | null) => {
     if (dataUrl) {
@@ -30,21 +28,13 @@ export default function Incomes() {
     }
   }, []);
 
-  const handleFileSelect = useCallback((file: File) => {
-    setSelectedFile(file);
-    if (file.type.startsWith("image/")) {
-      const reader = new FileReader();
-      reader.onload = (e) => setPreview(e.target?.result as string | null);
-      reader.readAsDataURL(file);
-    } else { setPreview(null); }
-  }, []);
 
   const handleSave = useCallback(async () => {
     if (!form.source || !form.amount || !form.date) return alert("Wypełnij źródło, kwotę i datę");
 
     let fileId = form.fileId;
 
-    if (preparedFile && !fileId) {
+    if (preparedFile) {
       try {
         const newFileId = Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
         await dbService.setFile(newFileId, preparedFile.file.name, preparedFile.file.type, preparedFile.file.size, preparedFile.dataUrl);
@@ -77,8 +67,6 @@ export default function Incomes() {
   const handleEdit = (i: AppIncome) => {
     setForm({ source: i.source, amount: i.amount, date: i.date, category: i.category, description: i.description || "", fileId: i.fileId || "", fileName: i.fileName || "", fileType: i.fileType || "", fileSize: i.fileSize || 0 });
     setEditingId(i.id);
-    setSelectedFile(null);
-    setPreview(null);
     setPreparedFile(null);
     setOpen(true);
   };
@@ -88,19 +76,6 @@ export default function Incomes() {
     dbService.remove("income", id).catch(() => {});
   };
 
-  const inputFileChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    if (!f) return;
-    setSelectedFile(f);
-    handleFilePrepared(f, null);
-    if (f.type.startsWith("image/")) {
-      const reader = new FileReader();
-      reader.onload = (ev) => setPreview(ev.target?.result as string | null);
-      reader.readAsDataURL(f);
-    } else {
-      setPreview(null);
-    }
-  }, [handleFilePrepared]);
 
   const filtered = incomes.data.filter((i) => i.source.toLowerCase().includes(search.toLowerCase()) || (i.description || "").toLowerCase().includes(search.toLowerCase()));
   const total = incomes.data.reduce((acc, i) => acc + i.amount, 0);
@@ -112,7 +87,7 @@ export default function Incomes() {
           <h2 className="font-black text-2xl text-[#eaeaea]">Przychody</h2>
           <p className="text-[#8a8a8a] text-sm">Wynagrodzenia, świadczenia, dodatkowe dochody</p>
         </div>
-        <Button variant="primary" onClick={() => { setForm({ source: "Wynagrodzenie", amount: 0, date: "", category: "Wynagrodzenie", description: "", fileId: "", fileName: "", fileType: "", fileSize: 0 }); setEditingId(null); setSelectedFile(null); setPreview(null); setPreparedFile(null); setOpen(true); }}>
+        <Button variant="primary" onClick={() => { setForm({ source: "Wynagrodzenie", amount: 0, date: "", category: "Wynagrodzenie", description: "", fileId: "", fileName: "", fileType: "", fileSize: 0 }); setEditingId(null); setPreparedFile(null); setOpen(true); }}>
           <Plus size={20} /> Dodaj przychód
         </Button>
       </div>
@@ -179,10 +154,6 @@ export default function Incomes() {
               {preparedFile.file.name} ({(preparedFile.file.size / 1024).toFixed(1)} kB) gotowy do przesłania
             </div>
           )}
-          {selectedFile && preview && (
-            <div className="mt-3"><img src={preview} alt="Podgląd" className="w-32 h-32 object-cover rounded-lg border border-[#2a2a2a]" /></div>
-          )}
-          <input id="incomeFileInput" type="file" accept="image/*,application/pdf" className="hidden" onChange={inputFileChange} />
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setOpen(false)}>Anuluj</Button>
             <Button variant="primary" onClick={handleSave}>{editingId ? "Zapisz zmiany" : "Zapisz przychód"}</Button>

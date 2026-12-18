@@ -1,4 +1,4 @@
-﻿import { useState, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { useData } from "@/data/DataContext";
 import { formatPLN } from "@/utils/format";
 import { Button } from "@/components/ui/Button";
@@ -6,24 +6,63 @@ import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { Card } from "@/components/ui/Card";
 import { ProgressBar } from "@/components/ui/ProgressBar";
+import { FileUpload } from "@/components/ui/FileUpload";
 import { Plus, PiggyBank, MinusCircle } from "lucide-react";
 
 export default function Savings() {
-  const { goals, addRecord, updateRecord, removeRecord } = useData();
+  const { goals, addRecord, updateRecord, removeRecord, setFileRecord } = useData();
   const [open, setOpen] = useState(false);
   const [type, setType] = useState("goal");
   const [form, setForm] = useState({ name: "", target: 0, saved: 0, date: "" });
+  const [preparedFile, setPreparedFile] = useState<{ file: File; dataUrl: string } | null>(null);
+
+  const handleFilePrepared = useCallback((file: File, dataUrl: string | null) => {
+    if (dataUrl) {
+      setPreparedFile({ file, dataUrl });
+    } else {
+      setPreparedFile(null);
+    }
+  }, []);
+
 
   const totalSaved = goals.reduce((a, g) => a + g.savedAmount, 0);
   const totalTarget = goals.reduce((a, g) => a + g.targetAmount, 0);
   const overallPct = totalTarget > 0 ? Math.round((totalSaved / totalTarget) * 100) : 0;
-
-  const handleSave = useCallback(() => {
+  const handleSave = useCallback(async () => {
     if (!form.name || !form.target) return alert("Wypełnij nazwę i kwotę");
-    const entry = { name: form.name, targetAmount: form.target, savedAmount: form.saved, targetDate: form.date };
-    addRecord("goals", entry).then(() => setOpen(false)).catch(() => {});
-  }, [form, addRecord]);
 
+    let fileId = "";
+    let fileName = "";
+    let fileType = "";
+    let fileSize = 0;
+
+    if (preparedFile) {
+      try {
+        const newFileId = Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+        await setFileRecord(newFileId, preparedFile.file.name, preparedFile.file.type, preparedFile.file.size, preparedFile.dataUrl);
+        fileId = newFileId;
+        fileName = preparedFile.file.name;
+        fileType = preparedFile.file.type;
+        fileSize = preparedFile.file.size;
+      } catch (err) {
+        alert("Błąd przesyąania pliku: " + (err as Error).message);
+        return;
+      }
+    }
+
+    const entry = {
+      name: form.name,
+      targetAmount: form.target,
+      savedAmount: form.saved,
+      targetDate: form.date,
+      fileId,
+      fileName,
+      fileType,
+      fileSize,
+    };
+
+    addRecord("goals", entry).then(() => setOpen(false)).catch(() => {});
+  }, [form, addRecord, setFileRecord, preparedFile]);
   const handleAddFunds = (id: string, amount: number) => {
     const g = goals.find(x => x.id === id);
     if (g) updateRecord("goals", id, { savedAmount: g.savedAmount + amount }).catch(() => {});
@@ -99,6 +138,15 @@ export default function Savings() {
           <Input label="Kwota docelowa (PLN)" type="number" value={form.target} onChange={(e) => setForm({ ...form, target: parseFloat(e.target.value) || 0 })} />
           <Input label="Kwota obecna (PLN)" type="number" value={form.saved} onChange={(e) => setForm({ ...form, saved: parseFloat(e.target.value) || 0 })} />
           <Input label="Data realizacji" type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
+          <div className="pt-2">
+            <FileUpload accept="image/*,application/pdf" label="Dokument celu (ępcjonalnie)" onFilePrepared={handleFilePrepared} selectedFile={preparedFile ? preparedFile.file : null} onRemove={() => setPreparedFile(null)} />
+          </div>
+          {preparedFile && (
+            <div className="mt-2 p-2 rounded-lg border border-[#2a2a2a] bg-[#1e1e1e] text-xs text-[#8a8a8a]">
+              {preparedFile.file.name} ({(preparedFile.file.size / 1024).toFixed(1)} kB) gotowy do przesślania
+            </div>
+          )}
+
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setOpen(false)}>Anuluj</Button>
             <Button variant="primary" onClick={handleSave}>Dodaj cel</Button>

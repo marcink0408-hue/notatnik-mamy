@@ -1,4 +1,4 @@
-﻿import { useState, useCallback, useMemo } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { useData } from "@/data/DataContext";
 import { formatPLN, formatDatePL } from "@/utils/format";
 import { Button } from "@/components/ui/Button";
@@ -38,13 +38,37 @@ export default function Debts() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [viewId, setViewId] = useState<string | null>(null);
   const [form, setForm] = useState<DebtForm>({ name: "", creditor: "", totalAmount: 0, remainingAmount: 0, startDate: "", plannedEndDate: "", description: "", installments: [] });
+  const [preparedFile, setPreparedFile] = useState<{ file: File; dataUrl: string } | null>(null);
+  const [payAmount, setPayAmount] = useState(0);
+  const [payDate, setPayDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [payDesc, setPayDesc] = useState("");
+  const [payPrepared, setPayPrepared] = useState<{ file: File; dataUrl: string } | null>(null);
 
   const totalDebt = debts.reduce((a, d) => a + d.remainingAmount, 0);
   const totalOriginal = debts.reduce((a, d) => a + d.totalAmount, 0);
   const overallPct = totalOriginal > 0 ? Math.round(((totalOriginal - totalDebt) / totalOriginal) * 100) : 0;
 
-  const handleSave = useCallback(() => {
-    if (!form.name || !form.totalAmount) return alert("Wypełnij nazwę i kwotę całkowitą");
+  const handleSave = useCallback(async () => {
+    if (!form.name || !form.totalAmount) return alert("Wypełnij nazwę i kwotę cąłkowitą!");
+
+    let fileId = "";
+    let fileName = "";
+    let fileType = "";
+    let fileSize = 0;
+
+    if (preparedFile) {
+      try {
+        const newFileId = Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+        await dbService.setFile(newFileId, preparedFile.file.name, preparedFile.file.type, preparedFile.file.size, preparedFile.dataUrl);
+        fileId = newFileId;
+        fileName = preparedFile.file.name;
+        fileType = preparedFile.file.type;
+        fileSize = preparedFile.file.size;
+      } catch (err) {
+        alert("Błęd przesłania pliku: " + (err as Error).message);
+        return;
+      }
+    }
 
     const entry: any = {
       name: form.name,
@@ -54,13 +78,43 @@ export default function Debts() {
       startDate: form.startDate,
       plannedEndDate: form.plannedEndDate,
       description: form.description,
+      fileId,
+      fileName,
+      fileType,
+      fileSize,
       payments: [],
       installments: form.installments.map(inst => ({ ...inst, id: inst.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 9) })),
     };
 
-    addRecord("debts", entry).then(() => setOpen(false)).catch(() => alert("Błąd zapisu długu"));
-  }, [form, addRecord]);
+    addRecord("debts", entry).then(() => setOpen(false)).catch(() => alert("Błęd zapisu dłgu"));
+  }, [form, preparedFile]);
 
+  const handleFilePrepared = useCallback((file: File, dataUrl: string | null) => {
+    if (dataUrl) {
+      setPreparedFile({ file, dataUrl });
+    } else {
+      setPreparedFile(null);
+    }
+  }, []);
+
+  const handlePayFilePrepared = useCallback((file: File, dataUrl: string | null) => {
+    if (dataUrl) {
+      setPayPrepared({ file, dataUrl });
+    } else {
+      setPayPrepared(null);
+    }
+  }, []);
+
+  const savePay = async () => {
+    if (!payAmount || !payDate) return alert("Wypełnij kwotł i datę wpłaty");
+
+    await handleManualPayment(viewId!, payAmount, payDate, payDesc, payPrepared?.file, payPrepared?.dataUrl);
+
+    setPayAmount(0);
+    setPayDate(new Date().toISOString().slice(0, 10));
+    setPayDesc("");
+    setPayPrepared(null);
+  };
   const handleAddInstallment = () => {
     const nextNumber = (form.installments.length > 0 ? Math.max(...form.installments.map(i => i.number)) : 0) + 1;
     const newInst: Installment = {
@@ -269,7 +323,7 @@ export default function Debts() {
                 <div className="text-xs text-[#8a8a8a] mt-1">{pct.toFixed(0)}% spłacone · pozostało {formatPLN(d.remainingAmount)}</div>
                 <div className="flex gap-2 mt-3">
                   <Button variant="ghost" size="sm" onClick={() => setViewId(d.id)}>Szczegóły</Button>
-                  <Button variant="ghost" size="sm" onClick={() => { setForm({ name: d.name, creditor: d.creditor || "", totalAmount: d.totalAmount, remainingAmount: d.remainingAmount, startDate: d.startDate || "", plannedEndDate: d.plannedEndDate || "", description: d.description || "", installments: d.installments || [] }); setEditingId(d.id); setOpen(true); }}>Edytuj</Button>
+                  <Button variant="ghost" size="sm" onClick={() => { setForm({ name: d.name, creditor: d.creditor || "", totalAmount: d.totalAmount, remainingAmount: d.remainingAmount, startDate: d.startDate || "", plannedEndDate: d.plannedEndDate || "", description: d.description || "", installments: d.installments || [] }); setPreparedFile(null); setEditingId(d.id); setOpen(true); }}>Edytuj</Button>
                   <Button variant="danger" size="sm" onClick={() => handleDelete(d.id)}>Usuń</Button>
                 </div>
                 {d.payments && d.payments.length > 0 && (
@@ -408,6 +462,26 @@ export default function Debts() {
                     )}
                   </div>
                   <div className="flex justify-end gap-2">
+                    <div className="mt-6">
+                      <h3 className="font-bold text-[#eaeaea] text-sm mb-3">Nowła wpłata</h3>
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
+                        <Input label="Kwota (PLN)" type="number" value={payAmount} onChange={(e) => setPayAmount(parseFloat(e.target.value) || 0)} />
+                        <Input label="Data" type="date" value={payDate} onChange={(e) => setPayDate(e.target.value)} />
+                      </div>
+                      <Input label="Opis (ępcjonalnie)" value={payDesc} onChange={(e) => setPayDesc(e.target.value)} rows={2} />
+                      <div className="pt-2">
+                        <FileUpload accept="image/*,application/pdf" label="Żałcznik (ępcjonalnie)" onFilePrepared={handlePayFilePrepared} selectedFile={payPrepared ? payPrepared.file : null} onRemove={() => setPayPrepared(null)} />
+                      </div>
+                      {payPrepared && (
+                        <div className="mt-2 p-2 rounded-lg border border-[#2a2a2a] bg-[#1e1e1e] text-xs text-[#8a8a8a]">
+                          {payPrepared.file.name} ({(payPrepared.file.size / 1024).toFixed(1)} kB) gotowy do przesśania
+                        </div>
+                      )}
+                      <div className="flex justify-end gap-2 mt-3">
+                        <Button variant="ghost" onClick={() => { setPayAmount(0); setPayDate(""); setPayDesc(""); setPayPrepared(null); }}>Anuluj</Button>
+                        <Button variant="primary" onClick={savePay}>Zapisz wpłatę</Button>
+                      </div>
+                    </div>
                     <Button variant="ghost" onClick={handleCloseView}>Zamknij</Button>
                   </div>
                 </>
@@ -432,7 +506,12 @@ export default function Debts() {
           <Input label="Opis" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={3} />
 
           <div className="pt-2">
-            <FileUpload accept="image/*,application/pdf" label="Załącznik (opcjonalnie)" />
+          <FileUpload accept="image/*,application/pdf" label="Żałcznik (opcjonalnie)" onFilePrepared={handleFilePrepared} selectedFile={preparedFile ? preparedFile.file : null} onRemove={() => { setPreparedFile(null); }} />
+          {preparedFile && (
+            <div className="mt-2 p-2 rounded-lg border border-[#2a2a2a] bg-[#1e1e1e] text-xs text-[#8a8a8a]">
+              {preparedFile.file.name} ({(preparedFile.file.size / 1024).toFixed(1)} kB) gotowy do przesślania
+            </div>
+          )}
           </div>
 
           <div className="mt-6">
@@ -484,3 +563,5 @@ export default function Debts() {
     </div>
   );
 }
+
+

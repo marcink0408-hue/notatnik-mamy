@@ -1,4 +1,4 @@
-﻿import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import { useRealtime } from "@/hooks/useRealtime";
 import { dbService, type AppReceipt, type AppDocument } from "@/services/database";
 import { formatPLN, formatDatePL } from "@/utils/format";
@@ -31,21 +31,16 @@ export default function Receipts() {
   const handleFilePrepared = useCallback((file: File, dataUrl: string | null) => {
     if (dataUrl) {
       setPreparedFile({ file, dataUrl });
+      setSelectedFile(file);
+      setPreview(dataUrl);
     } else {
       setPreparedFile(null);
     }
   }, []);
 
-  const handleFileSelect = useCallback((file: File) => {
-    setSelectedFile(file);
-    if (file.type.startsWith("image/")) {
-      const reader = new FileReader();
-      reader.onload = (e) => setPreview(e.target?.result as string | null);
-      reader.readAsDataURL(file);
-    } else { setPreview(null); }
-  }, []);
 
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const receiptFileInputRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<string | null>(null);
 
   const runOcr = useCallback(async () => {
@@ -102,7 +97,7 @@ export default function Receipts() {
 
       let fileId = form.fileId;
 
-      if (preparedFile && !fileId) {
+      if (preparedFile) {
         try {
           const newFileId = Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
           await dbService.setFile(newFileId, preparedFile.file.name, preparedFile.file.type, preparedFile.file.size, preparedFile.dataUrl);
@@ -137,7 +132,7 @@ export default function Receipts() {
 
       let fileId = form.fileId;
 
-      if (preparedFile && !fileId) {
+      if (preparedFile) {
         try {
           const newFileId = Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
           await dbService.setFile(newFileId, preparedFile.file.name, preparedFile.file.type, preparedFile.file.size, preparedFile.dataUrl);
@@ -228,11 +223,10 @@ export default function Receipts() {
               <Plus size={20} /> Dodaj {tab === "receipts" ? "paragon" : "dokument"}
             </Button>
             {tab === "receipts" && (
-              <Button variant="outline" onClick={() => document.getElementById("receiptFileInput")?.click()} disabled={ocrLoading}>
+              <Button variant="outline" onClick={(e) => { e.preventDefault(); e.stopPropagation(); receiptFileInputRef.current?.click(); }} disabled={ocrLoading}>
                 <span className="mr-2">📷</span> Skanuj paragon
               </Button>
             )}
-            <input id="receiptFileInput" type="file" accept="image/*,application/pdf" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) { setSelectedFile(f); handleFilePrepared(f, null); if (f.type.startsWith("image/")) { const reader = new FileReader(); reader.onload = (ev) => setPreview(ev.target?.result as string | null); reader.readAsDataURL(f); } else { setPreview(null); } } }} />
           </div>
 
           <Input label="Szukaj" value={search} onChange={(e) => setSearch(e.target.value)} placeholder={tab === "receipts" ? "Szukaj po sklepie…" : "Szukaj po nazwie…"} className="mb-4" />
@@ -338,7 +332,7 @@ export default function Receipts() {
             </>
           )}
           <div className="pt-2">
-            <FileUpload accept="image/*,application/pdf" label="Załącz plik" onFilePrepared={handleFilePrepared} selectedFile={preparedFile ? preparedFile.file : null} onRemove={() => { setPreparedFile(null); setForm({ ...form, fileId: "", fileName: "", fileType: "", fileSize: 0 }); }} />
+            <FileUpload accept="image/*,application/pdf" label="Załącz plik" onFilePrepared={handleFilePrepared} inputRef={receiptFileInputRef} selectedFile={preparedFile ? preparedFile.file : null} onRemove={() => { setPreparedFile(null); setSelectedFile(null); setPreview(null); setForm({ ...form, fileId: "", fileName: "", fileType: "", fileSize: 0 }); }} />
           </div>
           {preparedFile && (
             <div className="mt-2 p-2 rounded-lg border border-[#2a2a2a] bg-[#1e1e1e] text-xs text-[#8a8a8a]">
