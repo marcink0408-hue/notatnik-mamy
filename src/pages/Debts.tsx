@@ -49,7 +49,10 @@ export default function Debts() {
   const overallPct = totalOriginal > 0 ? Math.round(((totalOriginal - totalDebt) / totalOriginal) * 100) : 0;
 
   const handleSave = useCallback(async () => {
-    if (!form.name || !form.totalAmount) return alert("Wypełnij nazwę i kwotę cąłkowitą!");
+    const missing: string[] = [];
+    if (!form.name) missing.push("nazwę");
+    if (!form.totalAmount) missing.push("kwotę całkowitą");
+    if (missing.length) return alert("Uzupełnij wymagane pola: " + missing.join(", ") + ".");
 
     let fileId = "";
     let fileName = "";
@@ -65,9 +68,8 @@ export default function Debts() {
         fileType = preparedFile.file.type;
         fileSize = preparedFile.file.size;
       } catch (err) {
-        alert("Błęd przesłania pliku: " + (err as Error).message);
-        return;
-      }
+        alert("Nie udało się załączyć pliku, ale dług zostanie zapisany bez załącznika: " + (err as Error).message);
+              }
     }
 
     const entry: any = {
@@ -234,8 +236,7 @@ export default function Debts() {
         fileType = file.type;
         fileSize = file.size;
       } catch (err) {
-        alert("Błąd przesyłania pliku: " + (err as Error).message);
-        return;
+        alert("Nie udało się załączyć pliku, ale dług zostanie zapisany bez załącznika: " + (err as Error).message);
       }
     }
 

@@ -30,7 +30,11 @@ export default function Incomes() {
 
 
   const handleSave = useCallback(async () => {
-    if (!form.source || !form.amount || !form.date) return alert("Wypełnij źródło, kwotę i datę");
+    const missing: string[] = [];
+    if (!form.source) missing.push("źródło");
+    if (!form.amount) missing.push("kwotę");
+    if (!form.date) missing.push("datę");
+    if (missing.length) return alert("Uzupełnij wymagane pola: " + missing.join(", ") + ".");
 
     let fileId = form.fileId;
 
@@ -40,8 +44,7 @@ export default function Incomes() {
         await dbService.setFile(newFileId, preparedFile.file.name, preparedFile.file.type, preparedFile.file.size, preparedFile.dataUrl);
         fileId = newFileId;
       } catch (err) {
-        alert("Błąd przesyłania pliku: " + (err as Error).message);
-        return;
+        alert("Nie udało się załączyć pliku, ale przychód zostanie zapisany bez załącznika: " + (err as Error).message);
       }
     }
 

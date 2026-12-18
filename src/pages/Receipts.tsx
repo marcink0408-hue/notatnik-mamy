@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback, useRef, useEffect } from "react";
 import { useRealtime } from "@/hooks/useRealtime";
 import { dbService, type AppReceipt, type AppDocument } from "@/services/database";
 import { formatPLN, formatDatePL } from "@/utils/format";
@@ -9,8 +9,8 @@ import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { FileUpload } from "@/components/ui/FileUpload";
-import Tesseract from "tesseract.js";
-import { FileText, Receipt, Plus } from "lucide-react";
+import { recognizeImage, parseReceipt } from "@/services/ocr";
+import { FileText, Receipt, Plus, AlertCircle } from "lucide-react";
 
 const RECEIPT_CATEGORIES = ["Żywność", "Chemia i kosmetyki", "Dom i wyposażenie", "Rachunki i media", "Transport", "Zdrowie", "Dzieci i rodzina", "Ubrania", "Rozrywka", "Inne"];
 const DOCUMENT_TYPES = ["Zakup i gwarancja", "Sprzęt AGD", "Sprzęt RTV", "Dokumenty domowe", "Dokumenty samochodowe", "Dokumenty rodzinne", "Dokumenty medyczne", "Umowy", "Inne"];
@@ -27,87 +27,120 @@ export default function Receipts() {
   const [preparedFile, setPreparedFile] = useState<{ file: File; dataUrl: string } | null>(null);
   const [ocrLoading, setOcrLoading] = useState(false);
   const [ocrText, setOcrText] = useState("");
+  const [ocrWarnings, setOcrWarnings] = useState<string[]>([]);
+  const [ocrChecks, setOcrChecks] = useState<Array<{ ok: boolean; message: string }>>([]);
+  const [cameraHint, setCameraHint] = useState<string | null>(null);
 
-  const handleFilePrepared = useCallback((file: File, dataUrl: string | null) => {
-    if (dataUrl) {
-      setPreparedFile({ file, dataUrl });
-      setSelectedFile(file);
-      setPreview(dataUrl);
-    } else {
-      setPreparedFile(null);
-    }
+  useEffect(() => {
+    const hash = window.location.hash;
+    const qm = hash.indexOf("?");
+    const params = qm >= 0 ? new URLSearchParams(hash.slice(qm + 1)) : new URLSearchParams();
+    setTab(params.get("tab") === "documents" ? "documents" : "receipts");
   }, []);
 
+  useEffect(() => {
+    navigator.mediaDevices?.enumerateDevices().then((devs) => {
+      const hasVideo = devs.some((d) => d.kind === "videoinput");
+      setCameraHint(hasVideo ? "Aparat dostępny – zrób zdjęcie paragonu telefonem lub wybierz plik z dysku." : "Aparat niedostępny – wybierz zdjęcie paragonu z dysku.");
+    }).catch(() => setCameraHint("Wybierz zdjęcie paragonu z dysku."));
+  }, []);
 
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const receiptFileInputRef = useRef<HTMLInputElement>(null);
-  const [preview, setPreview] = useState<string | null>(null);
+  const itemsToText = useCallback((items: { name: string; quantity?: number; unitPrice?: number; lineTotal?: number }[]) => {
+    if (!items?.length) return "";
+    return items.map((it) => `- ${it.name} ${it.quantity ?? ""} × ${it.unitPrice ?? ""} = ${it.lineTotal ?? ""} zł`).join("\n");
+  }, []);
 
   const runOcr = useCallback(async () => {
-    if (!selectedFile) return;
-    if (!selectedFile.type.startsWith("image/")) {
-      alert("OCR działa na obrazkach (JPG, PNG).");
+    const target = (preparedFile?.file || selectedFile);
+    if (!target) return;
+    if (!target.type.startsWith("image/")) {
+      alert("OCR działa na obrazkach (JPG, PNG, WEBP).");
       return;
     }
     setOcrLoading(true);
+    setOcrWarnings([]);
+    setOcrChecks([]);
     try {
-      const result = await Tesseract.recognize(selectedFile, "pol");
-      setOcrText(result.data.text);
-      extractOcrData(result.data.text);
+      const result = await recognizeImage(target, { lang: "pol" });
+      setOcrText(result.text);
+      extractOcrData(result.text);
     } catch (err) {
       alert("Błąd OCR: " + (err as Error).message);
     } finally {
       setOcrLoading(false);
     }
-  }, [selectedFile]);
+  }, [preparedFile, selectedFile]);
 
-  const extractOcrData = (text: string) => {
+  const extractOcrData = useCallback((text: string) => {
     if (editType !== "receipt") return;
 
-    const lines = text.split("\n").map(l => l.trim()).filter(l => l.length > 0);
+    const parsed = parseReceipt(text);
+    if (parsed.store) setForm(prev => ({ ...prev, store: parsed.store }));
+    if (parsed.date) setForm(prev => ({ ...prev, date: parsed.date }));
+    if (parsed.time) setForm(prev => ({ ...prev, date: (prev.date || "") + (prev.date ? " " : "") + parsed.time }));
+    if (parsed.total != null) setForm(prev => ({ ...prev, total: parsed.total }));
+    if (parsed.items.length) setForm(prev => ({ ...prev, items: itemsToText(parsed.items) }));
 
-    let store = "";
-    let date = "";
-    let total = 0;
+    const details: string[] = [];
+    if (parsed.nip) details.push("NIP: " + parsed.nip);
+    if (parsed.documentNumber) details.push("Numer dokumentu: " + parsed.documentNumber);
+    if (parsed.address) details.push("Adres: " + parsed.address);
+    if (parsed.paymentMethod) details.push("Płatność: " + parsed.paymentMethod);
+    if (details.length) setForm(prev => ({ ...prev, description: details.join(" · ") }));
 
-    for (const line of lines) {
-      if (!store && line.length > 2 && line.length < 50) {
-        store = line;
+    setOcrWarnings(parsed.needsReview);
+    setOcrChecks(parsed.checks);
+  }, [editType, itemsToText]);
+
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const receiptFileInputRef = useRef<HTMLInputElement>(null);
+  const [preview, setPreview] = useState<string | null>(null);
+
+  const handleFilePrepared = useCallback((file: File, dataUrl: string | null, source: "attach" | "scan" = "attach") => {
+    if (dataUrl) {
+      setPreparedFile({ file, dataUrl });
+      setSelectedFile(file);
+      setPreview(dataUrl);
+      if (source === "scan") {
+        runOcr();
       }
+    } else {
+      setPreparedFile(null);
     }
-
-    const dateMatch = text.match(/(\d{1,2}[\/\-\.]\d{1,2}[\/\-\.]\d{2,4})/);
-    if (dateMatch) {
-      date = dateMatch[1];
-    }
-
-    const amountMatch = text.match(/((?: suma | total | razem | zapła| płatn| kwota | do zapłaty | razem )[^\d\n]*(\d+[.,]\d{2}))/i);
-    if (amountMatch) {
-      total = parseFloat(amountMatch[2].replace(",", "."));
-    }
-
-    if (store) setForm(prev => ({ ...prev, store }));
-    if (date) setForm(prev => ({ ...prev, date }));
-    if (total > 0) setForm(prev => ({ ...prev, total }));
-  };
-
+  }, [runOcr]);
   const handleSave = useCallback(async () => {
+    const missing: string[] = [];
     if (editType === "receipt") {
-      if (!form.store || !form.date) return alert("Wypełnij sklep i datę");
+      if (!form.store) missing.push("sklep");
+      if (!form.date) missing.push("datę");
+    } else {
+      if (!form.name) missing.push("nazwę dokumentu");
+      if (!form.date) missing.push("datę");
+    }
+    if (missing.length) {
+      alert("Uzupełnij wymagane pola: " + missing.join(", ") + ".");
+      return;
+    }
 
-      let fileId = form.fileId;
-
-      if (preparedFile) {
-        try {
-          const newFileId = Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
-          await dbService.setFile(newFileId, preparedFile.file.name, preparedFile.file.type, preparedFile.file.size, preparedFile.dataUrl);
-          fileId = newFileId;
-        } catch (err) {
-          alert("Błąd przesyłania pliku: " + (err as Error).message);
-          return;
-        }
+    let fileId = form.fileId;
+    if (preparedFile && !fileId) {
+      try {
+        const newFileId = Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+        await dbService.setFile(newFileId, preparedFile.file.name, preparedFile.file.type, preparedFile.file.size, preparedFile.dataUrl);
+        fileId = newFileId;
+      } catch (err) {
+        alert("Nie udało się załączyć pliku, ale rekord zostanie zapisany bez załącznika: " + (err as Error).message);
       }
+    }
 
+    const base = {
+      fileId,
+      fileName: preparedFile?.file.name || form.fileName,
+      fileType: preparedFile?.file.type || form.fileType,
+      fileSize: preparedFile?.file.size || form.fileSize,
+    };
+
+    if (editType === "receipt") {
       const entry = {
         store: form.store,
         date: form.date,
@@ -116,33 +149,14 @@ export default function Receipts() {
         items: form.items,
         description: form.description,
         imageUrl: form.imageUrl,
-        fileId,
-        fileName: preparedFile?.file.name || form.fileName,
-        fileType: preparedFile?.file.type || form.fileType,
-        fileSize: preparedFile?.file.size || form.fileSize,
+        ...base,
       };
-
       if (editingId) {
         dbService.set("receipts", editingId, entry).then(() => setOpen(false)).catch(() => {});
       } else {
         dbService.add("receipts", entry).then(() => setOpen(false)).catch(() => {});
       }
     } else {
-      if (!form.name || !form.date) return alert("Wypełnij nazwę i datę");
-
-      let fileId = form.fileId;
-
-      if (preparedFile) {
-        try {
-          const newFileId = Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
-          await dbService.setFile(newFileId, preparedFile.file.name, preparedFile.file.type, preparedFile.file.size, preparedFile.dataUrl);
-          fileId = newFileId;
-        } catch (err) {
-          alert("Błąd przesyłania pliku: " + (err as Error).message);
-          return;
-        }
-      }
-
       const entry = {
         name: form.name,
         type: form.type,
@@ -151,12 +165,8 @@ export default function Receipts() {
         category: form.category,
         warrantyEnd: form.warrantyEnd,
         description: form.description,
-        fileId,
-        fileName: preparedFile?.file.name || form.fileName,
-        fileType: preparedFile?.file.type || form.fileType,
-        fileSize: preparedFile?.file.size || form.fileSize,
+        ...base,
       };
-
       if (editingId) {
         dbService.set("documents", editingId, entry).then(() => setOpen(false)).catch(() => {});
       } else {
@@ -189,7 +199,6 @@ export default function Receipts() {
     const searchText = tab === "receipts" ? item.store : item.name;
     return searchText.toLowerCase().includes(search.toLowerCase());
   });
-
   return (
     <div className="space-y-6">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -218,14 +227,19 @@ export default function Receipts() {
               setPreview(null);
               setPreparedFile(null);
               setOcrText("");
+              setOcrWarnings([]);
+              setOcrChecks([]);
               setOpen(true);
             }}>
               <Plus size={20} /> Dodaj {tab === "receipts" ? "paragon" : "dokument"}
             </Button>
             {tab === "receipts" && (
-              <Button variant="outline" onClick={(e) => { e.preventDefault(); e.stopPropagation(); receiptFileInputRef.current?.click(); }} disabled={ocrLoading}>
-                <span className="mr-2">📷</span> Skanuj paragon
-              </Button>
+              <>
+                <Button variant="outline" onClick={(e) => { e.preventDefault(); e.stopPropagation(); receiptFileInputRef.current?.click(); }} disabled={ocrLoading}>
+                  <span className="mr-2">📷</span> Skanuj paragon
+                </Button>
+                {cameraHint && <span className="text-[11px] text-[#8a8a8a] mt-1 block">{cameraHint}</span>}
+              </>
             )}
           </div>
 
@@ -252,19 +266,32 @@ export default function Receipts() {
               <button onClick={() => setPreparedFile(null)} className="text-[#ef4444] hover:text-white">×</button>
             </div>
           )}
-
           {tab === "receipts" && (
             <div className="mb-4">
-              <button onClick={runOcr} disabled={ocrLoading || (!selectedFile && !preparedFile)} className="w-full py-3 rounded-xl border-2 border-[#e61e1e] bg-gradient-to-r from-[#e61e1e]/10 to-[#b91515]/10 text-[#e61e1e] font-bold hover:bg-[#e61e1e]/20 transition-all disabled:opacity-50">
-                {ocrLoading ? "Rozpoznawanie OCR (polski)…" : "Skanuj OCR (polski)"}
-              </button>
-              {ocrText && (
-                <div className="mt-3 p-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-xs text-[#8a8a8a] max-h-48 overflow-y-auto">
-                  <div className="font-bold text-[#e61e1e] mb-1 uppercase">Wynik OCR:</div>
-                  {ocrText}
-                  <div className="mt-2 text-xs text-[#8a8a8a]">Sprawdź i popraw rozpoznane dane w polach formularza przed zapisaniem.</div>
-                </div>
-              )}
+              <>
+                <button onClick={runOcr} disabled={ocrLoading || (!selectedFile && !preparedFile)} className="w-full py-3 rounded-xl border-2 border-[#e61e1e] bg-gradient-to-r from-[#e61e1e]/10 to-[#b91515]/10 text-[#e61e1e] font-bold hover:bg-[#e61e1e]/20 transition-all disabled:opacity-50">
+                  {ocrLoading ? "Rozpoznawanie OCR (polski)…" : "Skanuj OCR (polski)"}
+                </button>
+                {ocrText && (
+                  <div className="mt-3 p-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-xs text-[#8a8a8a] max-h-64 overflow-y-auto">
+                    <div className="flex items-center gap-2 mb-1">
+                      <span className="font-bold text-[#e61e1e] uppercase">Wynik OCR:</span>
+                      {ocrChecks.length > 0 && (
+                        <span className="text-[10px] px-1.5 py-0.5 rounded border">
+                          {ocrChecks.every(c => c.ok) ? "✓ suma zgodna" : "⚠ sprawdź sumy"}
+                        </span>
+                      )}
+                    </div>
+                    <div className="break-all mb-2">{ocrText}</div>
+                    {ocrWarnings.length > 0 && (
+                      <div className="mt-1 text-xs text-[#f59e0b]">
+                        <AlertCircle size={12} className="mr-1 inline" /> Do sprawdzenia: {ocrWarnings.join(", ")}.
+                      </div>
+                    )}
+                    <div className="mt-2 text-xs text-[#8a8a8a]">Sprawdź i popraw rozpoznane dane w polach formularza przed zapisaniem.</div>
+                  </div>
+                )}
+              </>
             </div>
           )}
 
@@ -300,7 +327,6 @@ export default function Receipts() {
           )}
         </div>
       </Card>
-
       <Modal isOpen={open} onClose={() => setOpen(false)} title={editingId ? "Edytuj" : "Nowy"}>
         <div className="space-y-4">
           {tab === "receipts" ? (
@@ -332,7 +358,7 @@ export default function Receipts() {
             </>
           )}
           <div className="pt-2">
-            <FileUpload accept="image/*,application/pdf" label="Załącz plik" onFilePrepared={handleFilePrepared} inputRef={receiptFileInputRef} selectedFile={preparedFile ? preparedFile.file : null} onRemove={() => { setPreparedFile(null); setSelectedFile(null); setPreview(null); setForm({ ...form, fileId: "", fileName: "", fileType: "", fileSize: 0 }); }} />
+            <FileUpload accept="image/*,application/pdf" label="Załącz plik" capture onFilePrepared={handleFilePrepared} inputRef={receiptFileInputRef} selectedFile={preparedFile ? preparedFile.file : null} onRemove={() => { setPreparedFile(null); setSelectedFile(null); setPreview(null); setForm({ ...form, fileId: "", fileName: "", fileType: "", fileSize: 0 }); }} />
           </div>
           {preparedFile && (
             <div className="mt-2 p-2 rounded-lg border border-[#2a2a2a] bg-[#1e1e1e] text-xs text-[#8a8a8a]">
@@ -348,4 +374,3 @@ export default function Receipts() {
     </div>
   );
 }
-

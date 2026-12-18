@@ -8,6 +8,7 @@ import Bills from "@/pages/Bills";
 import Incomes from "@/pages/Incomes";
 import Savings from "@/pages/Savings";
 import Debts from "@/pages/Debts";
+import DocumentImport from "@/pages/DocumentImport";
 import Analysis from "@/pages/Analysis";
 import Calendar from "@/pages/Calendar";
 import Settings from "@/pages/Settings";
@@ -34,6 +35,7 @@ export default function App() {
               <Route path="/" element={<Dashboard />} />
               <Route path="/wydatki" element={<Expenses />} />
               <Route path="/paragony" element={<Receipts />} />
+              <Route path="/import" element={<DocumentImport />} />
               <Route path="/rachunki" element={<Bills />} />
               <Route path="/przychody" element={<Incomes />} />
               <Route path="/oszczednosci" element={<Savings />} />

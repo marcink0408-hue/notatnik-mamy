@@ -1,5 +1,5 @@
 import { NavLink } from "react-router-dom";
-import { LayoutDashboard, CreditCard, FileText, Receipt, TrendingUp, PiggyBank, MinusCircle, BarChart2, Calendar } from "lucide-react";
+import { LayoutDashboard, CreditCard, FileText, Receipt, TrendingUp, PiggyBank, MinusCircle, BarChart2, Calendar, Scan } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { NAV_ITEMS } from "@/config/appConfig";
 
@@ -13,6 +13,7 @@ const ICONS: Record<string, React.ReactNode> = {
   "minus-circle": <MinusCircle size={18} />,
   "bar-chart-2": <BarChart2 size={18} />,
   calendar: <Calendar size={18} />,
+  scan: <Scan size={18} />,
 };
 
 export default function TopBar() {

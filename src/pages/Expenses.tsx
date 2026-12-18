@@ -42,7 +42,11 @@ export default function Expenses() {
   }, []);
 
   const handleSave = useCallback(async () => {
-    if (!form.name || !form.amount || !form.date) return alert("Wypełnij nazwę, kwotę i datę");
+    const missing: string[] = [];
+    if (!form.name) missing.push("nazwę");
+    if (!form.amount) missing.push("kwotę");
+    if (!form.date) missing.push("datę");
+    if (missing.length) return alert("Uzupełnij wymagane pola: " + missing.join(", ") + ".");
 
     let fileId = form.fileId;
 
@@ -52,8 +56,7 @@ export default function Expenses() {
         await dbService.setFile(newFileId, preparedFile.file.name, preparedFile.file.type, preparedFile.file.size, preparedFile.dataUrl);
         fileId = newFileId;
       } catch (err) {
-        alert("Błąd przesyłania pliku: " + (err as Error).message);
-        return;
+        alert("Nie udało się załączyć pliku, ale wydatek zostanie zapisany bez załącznika: " + (err as Error).message);
       }
     }
 

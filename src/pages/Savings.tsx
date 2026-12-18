@@ -29,7 +29,10 @@ export default function Savings() {
   const totalTarget = goals.reduce((a, g) => a + g.targetAmount, 0);
   const overallPct = totalTarget > 0 ? Math.round((totalSaved / totalTarget) * 100) : 0;
   const handleSave = useCallback(async () => {
-    if (!form.name || !form.target) return alert("Wypełnij nazwę i kwotę");
+    const missing: string[] = [];
+    if (!form.name) missing.push("nazwę");
+    if (!form.target) missing.push("kwotę docelową");
+    if (missing.length) return alert("Uzupełnij wymagane pola: " + missing.join(", ") + ".");
 
     let fileId = "";
     let fileName = "";
@@ -45,8 +48,7 @@ export default function Savings() {
         fileType = preparedFile.file.type;
         fileSize = preparedFile.file.size;
       } catch (err) {
-        alert("Błąd przesyąania pliku: " + (err as Error).message);
-        return;
+        alert("Nie udało się załączyć pliku, ale cel zostanie zapisany bez załącznika: " + (err as Error).message);
       }
     }
 

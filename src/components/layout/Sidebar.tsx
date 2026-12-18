@@ -1,5 +1,5 @@
 import { NavLink } from "react-router-dom";
-import { X, LayoutDashboard, CreditCard, FileText, Receipt, TrendingUp, PiggyBank, MinusCircle, BarChart2, Calendar, LogOut } from "lucide-react";
+import { X, LayoutDashboard, CreditCard, FileText, Receipt, TrendingUp, PiggyBank, MinusCircle, BarChart2, Calendar, LogOut, Scan } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { NAV_ITEMS } from "@/config/appConfig";
 
@@ -13,6 +13,7 @@ const ICONS: Record<string, React.ReactNode> = {
   "minus-circle": <MinusCircle size={20} />,
   "bar-chart-2": <BarChart2 size={20} />,
   calendar: <Calendar size={20} />,
+  scan: <Scan size={20} />,
 };
 
 export default function Sidebar({ isOpen, onClose, disableBackdrop }: { isOpen: boolean; onClose: () => void; disableBackdrop?: boolean }) {

@@ -7,6 +7,7 @@ export const NAV_ITEMS = [
   { path: "/wydatki", label: "Wydatki", icon: "credit-card" },
   { path: "/paragony", label: "Paragony i dokumenty", icon: "file-text" },
   { path: "/rachunki", label: "Rachunki", icon: "receipt" },
+  { path: "/import", label: "Import dokumentów", icon: "scan" },
   { path: "/przychody", label: "Przychody", icon: "trending-up" },
   { path: "/oszczednosci", label: "Oszczędności", icon: "piggy-bank" },
   { path: "/dlugi", label: "Długi", icon: "minus-circle" },

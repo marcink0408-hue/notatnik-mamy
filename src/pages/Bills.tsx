@@ -31,7 +31,10 @@ export default function Bills() {
 
 
   const handleSave = useCallback(async () => {
-    if (!form.amount || !form.date) return alert("Wypełnij kwotę i datę");
+    const missing: string[] = [];
+    if (!form.amount) missing.push("kwotę");
+    if (!form.date) missing.push("datę");
+    if (missing.length) return alert("Uzupełnij wymagane pola: " + missing.join(", ") + ".");
 
     let fileId = form.fileId;
 
@@ -41,8 +44,7 @@ export default function Bills() {
         await dbService.setFile(newFileId, preparedFile.file.name, preparedFile.file.type, preparedFile.file.size, preparedFile.dataUrl);
         fileId = newFileId;
       } catch (err) {
-        alert("Błąd przesyłania pliku: " + (err as Error).message);
-        return;
+        alert("Nie udało się załączyć pliku, ale rachunek zostanie zapisany bez załącznika: " + (err as Error).message);
       }
     }
 
