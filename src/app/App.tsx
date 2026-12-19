@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { HashRouter, Routes, Route, Navigate } from "react-router-dom";
+import { DataProvider } from "@/data/DataContext";
 import { StoreProvider } from "@/lib/store";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { StorageBanner } from "@/components/StorageBanner";
@@ -60,23 +61,25 @@ export default function App() {
                   {sidebarOpen ? "✕" : "☰"}
                 </button>
               </div>
-              <Routes>
-                <Route path="/" element={<ErrorBoundary><Dashboard /></ErrorBoundary>} />
-                <Route path="/wydatki" element={<ErrorBoundary><Expenses /></ErrorBoundary>} />
-                <Route path="/paragony" element={<ErrorBoundary><Receipts /></ErrorBoundary>} />
-                <Route path="/import" element={<ErrorBoundary><DocumentImport /></ErrorBoundary>} />
-                <Route path="/rachunki" element={<ErrorBoundary><Bills /></ErrorBoundary>} />
-                <Route path="/przychody" element={<ErrorBoundary><Incomes /></ErrorBoundary>} />
-                <Route path="/oszczednosci" element={<ErrorBoundary><Savings /></ErrorBoundary>} />
-                <Route path="/dlugi" element={<ErrorBoundary><Debts /></ErrorBoundary>} />
-                <Route path="/analiza" element={<ErrorBoundary><Analysis /></ErrorBoundary>} />
-                <Route path="/kalendarz" element={<ErrorBoundary><Calendar /></ErrorBoundary>} />
-                <Route path="/ustawienia" element={<ErrorBoundary><Settings /></ErrorBoundary>} />
-                <Route path="/budzet" element={<ErrorBoundary><Budget /></ErrorBoundary>} />
-                <Route path="/budzet-historia" element={<ErrorBoundary><BudgetHistory /></ErrorBoundary>} />
-                <Route path="/archiwum" element={<ErrorBoundary><Archive /></ErrorBoundary>} />
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Routes>
+              <DataProvider>
+                <Routes>
+                  <Route path="/" element={<ErrorBoundary><Dashboard /></ErrorBoundary>} />
+                  <Route path="/wydatki" element={<ErrorBoundary><Expenses /></ErrorBoundary>} />
+                  <Route path="/paragony" element={<ErrorBoundary><Receipts /></ErrorBoundary>} />
+                  <Route path="/import" element={<ErrorBoundary><DocumentImport /></ErrorBoundary>} />
+                  <Route path="/rachunki" element={<ErrorBoundary><Bills /></ErrorBoundary>} />
+                  <Route path="/przychody" element={<ErrorBoundary><Incomes /></ErrorBoundary>} />
+                  <Route path="/oszczednosci" element={<ErrorBoundary><Savings /></ErrorBoundary>} />
+                  <Route path="/dlugi" element={<ErrorBoundary><Debts /></ErrorBoundary>} />
+                  <Route path="/analiza" element={<ErrorBoundary><Analysis /></ErrorBoundary>} />
+                  <Route path="/kalendarz" element={<ErrorBoundary><Calendar /></ErrorBoundary>} />
+                  <Route path="/ustawienia" element={<ErrorBoundary><Settings /></ErrorBoundary>} />
+                  <Route path="/budzet" element={<ErrorBoundary><Budget /></ErrorBoundary>} />
+                  <Route path="/budzet-historia" element={<ErrorBoundary><BudgetHistory /></ErrorBoundary>} />
+                  <Route path="/archiwum" element={<ErrorBoundary><Archive /></ErrorBoundary>} />
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Routes>
+              </DataProvider>
             </div>
           </div>
 
