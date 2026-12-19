@@ -8,11 +8,13 @@ export const NAV_ITEMS = [
   { path: "/paragony", label: "Paragony i dokumenty", icon: "file-text" },
   { path: "/rachunki", label: "Rachunki", icon: "receipt" },
   { path: "/import", label: "Import dokumentów", icon: "scan" },
+  { path: "/archiwum", label: "Archiwum", icon: "archive" },
   { path: "/przychody", label: "Przychody", icon: "trending-up" },
   { path: "/oszczednosci", label: "Oszczędności", icon: "piggy-bank" },
   { path: "/dlugi", label: "Długi", icon: "minus-circle" },
   { path: "/analiza", label: "Analiza", icon: "bar-chart-2" },
   { path: "/kalendarz", label: "Kalendarz", icon: "calendar" },
+  { path: "/budzet", label: "Budżet", icon: "save" },
 ] as const;
 
 export type NavItem = (typeof NAV_ITEMS)[number];

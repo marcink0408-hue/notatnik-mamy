@@ -297,7 +297,7 @@ export default function DocumentImport() {
           {file && status !== "recognizing" && status !== "error" && (
             <div className="flex gap-2">
               <Button variant="primary" onClick={() => handleRecognize("ocr")} disabled={status === "recognizing"}>
-                <Scanner size={18} className="mr-2" /> Rozpoznaj OCR
+                <Scan size={18} className="mr-2" /> Rozpoznaj OCR
               </Button>
               <Button
                 variant="outline"

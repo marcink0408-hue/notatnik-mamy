@@ -25,6 +25,7 @@ export default function Receipts() {
   const [editType, setEditType] = useState<"receipt" | "document">("receipt");
   const [form, setForm] = useState({ store: "", date: "", total: 0, category: "Inne", items: "", description: "", imageUrl: "", name: "", type: "Inne", warrantyEnd: "", amount: 0, fileId: "", fileName: "", fileType: "", fileSize: 0 });
   const [preparedFile, setPreparedFile] = useState<{ file: File; dataUrl: string } | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [ocrLoading, setOcrLoading] = useState(false);
   const [ocrText, setOcrText] = useState("");
   const [ocrWarnings, setOcrWarnings] = useState<string[]>([]);
@@ -92,7 +93,6 @@ export default function Receipts() {
     setOcrChecks(parsed.checks);
   }, [editType, itemsToText]);
 
-  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const receiptFileInputRef = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<string | null>(null);
 

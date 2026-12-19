@@ -1,0 +1,129 @@
+﻿// Notatnik Mamy – Budet (pages/Budget.tsx).
+import { useState, useMemo } from "react";
+import { useStore } from "@/lib/store";
+import { computeBudget } from "@/lib/engine";
+import { formatPLN, formatDatePL } from "@/utils/format";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
+import { Card } from "@/components/ui/Card";
+import { Badge } from "@/components/ui/Badge";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { AlertCircle, CheckCircle2, RefreshCw } from "lucide-react";
+
+export default function Budget() {
+  const { data, add } = useStore();
+  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
+  const [saving, setSaving] = useState(false);
+
+  const budget = useMemo(
+    () => computeBudget(month, { transactions: data.transactions, templates: data.templates, obligations: data.obligations, warranties: data.warranties }),
+    [month, data.transactions, data.templates, data.obligations, data.warranties]
+  );
+
+  const handleRecalculate = async () => {
+    setSaving(true);
+    try {
+      await add("budgetSnapshots", {
+        miesic: month,
+        czasPrzeliczenia: new Date().toISOString(),
+        prognozowanePrzychody: budget.prognozowanePrzychody,
+        wydatkiCykliczne: budget.wydatkiCykliczne,
+        raty: budget.raty,
+        rachunki: budget.rachunki,
+        pozostayBudet: budget.pozostayBudet,
+        liczbaPominitych: budget.liczbaPominitych,
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <h2 className="font-black text-2xl text-[#eaeaea]">Budet</h2>
+          <p className="text-[#8a8a8a] text-sm">Spodziewane przychody minus wydatki cykliczne, raty i rachunki w danym miesicu</p>
+        </div>
+        <div className="flex gap-2">
+          <Input label="Miesic" type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="flex-1" />
+          <Button variant="primary" onClick={handleRecalculate} disabled={saving} size="sm">
+            {saving ? <RefreshCw size={14} className="animate-spin" /> : <CheckCircle2 size={14} />} Przelicz
+          </Button>
+        </div>
+      </div>
+
+      {budget.liczbaPominitych > 0 && (
+        <div className="rounded-xl border border-[#f59e0b]/30 bg-[#3a2a1f]/30 p-3">
+          <div className="flex items-start gap-2 text-xs text-[#f59e0b] font-bold">
+            <AlertCircle size={14} className="mr-1 shrink-0" />
+            <span>{budget.liczbaPominitych} rekord(ów) o statusie "do uzupenienia" zostao pominitych w obliczeniach.</span>
+          </div>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <Card className="text-center p-5">
+          <div className="text-xs font-bold text-[#22c55e] uppercase">Prognozowane przychody</div>
+          <div className="text-2xl font-bold text-[#eaeaea]">{formatPLN(budget.prognozowanePrzychody)}</div>
+        </Card>
+        <Card className="text-center p-5">
+          <div className="text-xs font-bold text-[#ef4444] uppercase">Wydatki cykliczne</div>
+          <div className="text-2xl font-bold text-[#eaeaea]">{formatPLN(budget.wydatkiCykliczne)}</div>
+        </Card>
+        <Card className="text-center p-5">
+          <div className="text-xs font-bold text-[#e61e1e] uppercase">Raty zobowiza</div>
+          <div className="text-2xl font-bold text-[#eaeaea]">{formatPLN(budget.raty)}</div>
+        </Card>
+        <Card className="text-center p-5">
+          <div className="text-xs font-bold text-[#e61e1e] uppercase">Rachunki w miesicu</div>
+          <div className="text-2xl font-bold text-[#eaeaea]">{formatPLN(budget.rachunki)}</div>
+        </Card>
+        <Card className="text-center p-5 border-[#22c55e]">
+          <div className="text-xs font-bold text-[#22c55e] uppercase">Pozostay budet</div>
+          <div className="text-3xl font-bold text-[#22c55e]">{formatPLN(budget.pozostayBudet)}</div>
+        </Card>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <Card header="Nadchodzce wydatki">
+          <div className="p-4">
+            {budget.nadchodzce.length ? (
+              <div className="space-y-2">
+                {budget.nadchodzce.map((n) => (
+                  <div key={n.data + n.nazwa} className="flex justify-between p-2 rounded-lg border border-[#2a2a2a] bg-[#1e1e1e]">
+                    <div>
+                      <div className="font-bold text-[#eaeaea] text-sm">{n.nazwa}</div>
+                      <div className="text-[11px] text-[#8a8a8a]">{formatDatePL(n.data)} · {n.typ}</div>
+                    </div>
+                    <div className="text-right">
+                      <div className="font-bold text-[#ef4444]">-{formatPLN(n.kwota)}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <EmptyState icon={<Badge variant="default">-</Badge>} title="Brak nadchodzcych wydatków" />
+            )}
+          </div>
+        </Card>
+        <Card header="Pominite rekordy (do uzupenienia)">
+          <div className="p-4">
+            {budget.pominite.length ? (
+              <div className="space-y-2">
+                {budget.pominite.map((t) => (
+                  <div key={t.id} className="flex justify-between p-2 rounded-lg border border-[#2a2a2a] bg-[#1e1e1e]">
+                    <div className="text-[#eaeaea] text-sm">{t.sprzedawca || t.kategoria}</div>
+                    <div className="text-right text-[11px] text-[#f59e0b]">do uzupenienia</div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <div className="text-center py-4 text-[#8a8a8a] text-sm">Wszystkie rekordy potwierdzone</div>
+            )}
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}

@@ -1,5 +1,19 @@
 import { NavLink } from "react-router-dom";
-import { X, LayoutDashboard, CreditCard, FileText, Receipt, TrendingUp, PiggyBank, MinusCircle, BarChart2, Calendar, LogOut, Scan } from "lucide-react";
+import {
+  LayoutDashboard,
+  CreditCard,
+  FileText,
+  Receipt,
+  TrendingUp,
+  PiggyBank,
+  MinusCircle,
+  BarChart2,
+  Calendar,
+  Scan,
+  Save,
+  Archive,
+  Search,
+} from "lucide-react";
 import { cn } from "@/utils/cn";
 import { NAV_ITEMS } from "@/config/appConfig";
 
@@ -14,6 +28,9 @@ const ICONS: Record<string, React.ReactNode> = {
   "bar-chart-2": <BarChart2 size={20} />,
   calendar: <Calendar size={20} />,
   scan: <Scan size={20} />,
+  save: <Save size={20} />,
+  archive: <Archive size={20} />,
+  search: <Search size={20} />,
 };
 
 export default function Sidebar({ isOpen, onClose, disableBackdrop }: { isOpen: boolean; onClose: () => void; disableBackdrop?: boolean }) {
@@ -30,9 +47,6 @@ export default function Sidebar({ isOpen, onClose, disableBackdrop }: { isOpen: 
             </div>
             <span className="font-bold text-[#eaeaea] text-sm">NOTATNIK</span>
           </div>
-          <button onClick={onClose} className="text-[#8a8a8a] hover:text-white text-2xl font-bold">
-            <X size={24} />
-          </button>
         </div>
         <nav className="p-4 space-y-1">
           {NAV_ITEMS.map((item) => (
@@ -60,7 +74,7 @@ export default function Sidebar({ isOpen, onClose, disableBackdrop }: { isOpen: 
               onClick={onClose}
               className="flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm text-[#8a8a8a] hover:text-white hover:bg-[#141414]"
             >
-              <LogOut size={20} />
+              <Save size={20} />
               <span>Ustawienia</span>
             </NavLink>
           </div>
