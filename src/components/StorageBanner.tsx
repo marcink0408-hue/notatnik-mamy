@@ -78,7 +78,7 @@ export function StorageBanner() {
   return (
     <div className="w-full border-b border-[#2a2a2a] bg-[#1a1a1a]">
       <div className="px-6 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-        <div className="flex items-center gap-2 min-w-[0]">
+        <div className="flex items-center gap-2 min-w-[0] md:pl-64">
           {mode === "unavailable" ? (
             <AlertCircle size={16} className="text-[#ef4444] shrink-0" />
           ) : (
