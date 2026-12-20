@@ -4,16 +4,33 @@ import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
-import { AlertCircle, CheckCircle2, RotateCcw, Image as ImgIcon, FileText, ChevronDown, ChevronUp, Trash2, Edit2, Save as SaveIcon } from "lucide-react";
+import {
+  AlertCircle,
+  CheckCircle2,
+  RotateCcw,
+  Image as ImgIcon,
+  FileText,
+  ChevronDown,
+  ChevronUp,
+  ChevronLeft,
+  ChevronRight,
+  Trash2,
+  Edit2,
+  Save as SaveIcon,
+} from "lucide-react";
 import { parseAmountPL } from "@/utils/format";
-import type { ParsedField, ParserResult } from "@/lib/parsers/base";
+import type { ParserResult } from "@/lib/parsers/base";
 import type { ImportDocumentType } from "./DocumentTypeSelector";
 import { useStore } from "@/lib/store";
 import type { ProductAlias, TransactionStatus } from "@/lib/types";
 import { applyAlias, createAlias } from "@/lib/aliases";
 import { validateDocument } from "@/lib/validation";
 import { redactText, redactRecord } from "@/lib/redact";
-import { parseReceiptDocumentAdvanced, type ReceiptItemParsed } from "@/lib/parsers/receiptParser";
+import { type ReceiptItemParsed } from "@/lib/parsers/receiptParser";
+import { categorizeProduct, categorizeReceiptItems, type ProductCategory, CATEGORY_LABELS } from "@/lib/productCategorizer";
+
+import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy, type PDFPageProxy } from "pdfjs-dist";
+GlobalWorkerOptions.workerSrc = `${import.meta.env.BASE_URL}pdf.worker.min.mjs`;
 
 export interface PendingDocument {
   index: number;
@@ -27,6 +44,8 @@ export interface PendingDocument {
 }
 
 const EXPENSE_CATEGORIES = ["Spożywcze", "Chemia i kosmetyki", "Elektronika", "Odzież", "Paliwo", "Leki", "Opłaty mieszkaniowe", "Media", "Rozrywka", "Inne"];
+
+const RECEIPT_CATEGORIES = ["Żywność", "Chemia i kosmetyki", "Dom i wyposażenie", "Rachunki i media", "Transport", "Zdrowie", "Dzieci i rodzina", "Ubrania", "Rozrywka", "Inne"];
 
 interface ReceiptProductRowProps {
   item: ReceiptItemParsed;
@@ -132,6 +151,12 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
   const [form, setForm] = useState<{ [key: string]: any }>({});
   const [items, setItems] = useState<ReceiptItemParsed[]>([]);
 
+  // Podgląd PDF ze zmianą strony
+  const [pdfPage, setPdfPage] = useState(1);
+  const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
+  const [pdfPageCanvas, setPdfPageCanvas] = useState<HTMLCanvasElement | null>(null);
+  const [pdfRendering, setPdfRendering] = useState(false);
+
   useEffect(() => {
     if (isOpen && document && !initialized) {
       const pr = document.parserResult as any;
@@ -140,37 +165,92 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
         receiptCategory: "Inne", description: "", płatność: "",
       };
 
-      if (document.docType === "Paragon sklepowy" && pr.pola) {
-        const pola = pr.pola;
-        const get = (key: string) => pola[key];
-        const fv = (p: ParsedField | null | undefined) => (p && p.value != null ? String(p.value) : "");
-
-        base.store = fv(get("sklep")) || "";
-        base.date = fv(get("data")) || "";
-        base.total = fv(get("suma")) || "";
-        base.nip = fv(get("nip")) || "";
-        base.numerDokumentu = fv(get("numerDokumentu")) || "";
-        base.płatność = fv(get("płatność")) || "";
-
+      if (pr.pola) {
+        const get = (key: string) => {
+          const p = pola[key];
+          return p != null && p.value != null ? String(p.value) : "";
+        };
         const applyTo = (tekst: string) => {
           if (!tekst) return tekst;
           const matched = applyAlias(tekst, aliases);
           return matched.automatycznie ? matched.nazwa : tekst;
         };
-        base.store = applyTo(base.store);
 
-        const advanced = pr.pola.items?.value;
-        if (advanced && Array.isArray(advanced)) {
-          setItems(advanced.map((it: any) => ({
-            nazwa: it.nazwa || "",
-            ilość: it.ilość ?? 1,
-            cena: it.cena ?? 0,
-            wartość: it.wartość ?? 0,
-            kategoria: it.kategoria || "Inne",
-            pewność: it.pewność || "średnia",
-            surowyWiersz: it.surowyWiersz || "",
-            needsReview: it.pewność === "niska",
-          })));
+        if (document.docType === "Paragon sklepowy") {
+          base.store = applyTo(get("sklep")) || "";
+          base.date = get("data") || "";
+          base.total = get("suma") || "";
+          base.nip = get("nip") || "";
+          base.numerDokumentu = get("numerDokumentu") || "";
+          base.płatność = get("płatność") || "";
+          base.receiptCategory = "Inne";
+          base.description = "";
+          const advanced = pr.pola.items?.value;
+          if (advanced && Array.isArray(advanced)) {
+            setItems(advanced.map((it: any) => {
+              const cat = categorizeProduct(it.nazwa || "");
+              return {
+                nazwa: it.nazwa || "",
+                ilość: it.ilość ?? 1,
+                cena: it.cena ?? 0,
+                wartość: it.wartość ?? 0,
+                kategoria: cat.kategoria,
+                pewność: cat.pewność,
+                surowyWiersz: it.surowyWiersz || "",
+                needsReview: cat.needsReview || it.pewność === "niska",
+              };
+            }));
+          }
+        } else if (document.docType === "Faktura/rachunek") {
+          base.sprzedawca = applyTo(get("dostawca") || get("sprzedawca")) || "";
+          base.nip = get("nip") || "";
+          base.numerFaktury = get("numerFaktury") || get("numerDokumentu") || "";
+          base.dataWystawienia = get("dataWystawienia") || get("data") || "";
+          base.dataSprzedazy = get("dataSprzedazy") || "";
+          base.terminPłatności = get("terminPłatności") || "";
+          base.netto = get("netto") || "";
+          base.vat = get("vat") || "";
+          base.brutto = get("brutto") || get("kwota") || "";
+          base.pozostaleDoZaplaty = get("pozostaleDoZaplaty") || "";
+        } else if (document.docType === "Pasek wypłaty") {
+          base.pracodawca = get("pracodawca") || "";
+          base.okresRozliczeniowy = get("okresRozliczeniowy") || "";
+          base.dataWypłaty = get("dataWypłaty") || get("data") || "";
+          base.wynagrodzenieBrutto = get("wynagrodzenieBrutto") || "";
+          base.wynagrodzenieNetto = get("wynagrodzenieNetto") || "";
+          base.skladnikiWypłaty = get("skladnikiWypłaty") || "";
+          base.potrącenia = get("potrącenia") || "";
+          base.kwotaWypłacona = get("kwotaWypłacona") || get("kwota") || "";
+        } else if (document.docType === "Umowa") {
+          base.nazwa = applyTo(get("nazwa") || get("kontrahent")) || "";
+          base.rodzajUmowy = get("rodzajUmowy") || "";
+          base.dataRozpoczęcia = get("dataRozpoczęcia") || "";
+          base.dataZakończenia = get("dataZakończenia") || "";
+          base.okresObowiązywania = get("okresObowiązywania") || "";
+          base.kwotaZobowiązania = get("kwotaZobowiązania") || get("kwota") || "";
+          base.częstotliwośćPłatności = get("częstotliwośćPłatności") || "";
+          base.terminyPłatności = get("terminyPłatności") || "";
+        } else if (document.docType === "Kredyt/harmonogram rat") {
+          base.nazwa = applyTo(get("nazwa")) || "";
+          base.kwotaRaty = get("kwotaRaty") || "";
+          base.liczbaRat = get("liczbaRat") || "";
+          base.pozostałeRat = get("pozostałeRat") || "";
+          base.terminyRat = get("terminyRat") || "";
+          base.saldo = get("saldo") || "";
+          base.oprocentowanie = get("oprocentowanie") || "";
+        } else if (document.docType === "Gwarancja/dowód zakupu") {
+          base.produkt = applyTo(get("produkt")) || "";
+          base.sklep = applyTo(get("sklep")) || "";
+          base.dataZakupu = get("dataZakupu") || "";
+          base.okresMiesięcy = get("okresMiesięcy") || "";
+          base.dataKońca = get("dataKońca") || "";
+          base.cenaZakupu = get("cenaZakupu") || get("kwota") || "";
+        } else if (document.docType === "Zakup internetowy") {
+          base.nazwa = applyTo(get("nazwa")) || "";
+          base.kwota = get("kwota") || "";
+          base.data = get("data") || "";
+          base.numerZamówienia = get("numerZamówienia") || get("numerDokumentu") || "";
+          base.sklep = applyTo(get("sklep")) || "";
         }
       }
 
@@ -178,6 +258,144 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
       setInitialized(true);
     }
   }, [isOpen, document, aliases, initialized]);
+
+  // Inicjalizacja dokumentu PDF do podglądu (lokalnie, bez wysyłki pliku)
+  useEffect(() => {
+    if (!isOpen || !document) return;
+    if (document.dataUrl && document.file.type === "application/pdf") {
+      let cancelled = false;
+      (async () => {
+        try {
+          const arrayBuffer = await document.file.arrayBuffer();
+          const doc = await getDocument({ data: arrayBuffer }).promise;
+          if (!cancelled) setPdfDoc(doc);
+          if (!cancelled) setPdfPage(1);
+          if (!cancelled) renderPdfPage(1);
+        } catch {
+          if (!cancelled) setPdfDoc(null);
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
+    } else {
+      setPdfDoc(null);
+      setPdfPageCanvas(null);
+      setPdfPage(1);
+    }
+  }, [isOpen, document]);
+
+  const renderPdfPage = useCallback(
+    async (pageNumber: number) => {
+      if (!pdfDoc || pdfRendering) return;
+      setPdfRendering(true);
+      try {
+        const page: PDFPageProxy = await pdfDoc.getPage(pageNumber);
+        const viewport = page.getViewport({ scale: 1.5 });
+        const canvas = window.document.createElement("canvas");
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          await page.render({ canvas: canvas, canvasContext: ctx, viewport }).promise;
+          setPdfPageCanvas(canvas);
+          setPdfPage(pageNumber);
+        }
+      } catch {
+        setPdfPageCanvas(null);
+      } finally {
+        setPdfRendering(false);
+      }
+    },
+    [pdfDoc, pdfRendering]
+  );
+
+  const pr = (document.parserResult as any) || {};
+  const pola = pr.pola || {};
+  const pageSources = pr.pageSources || {};
+
+  const getField = useCallback(
+    (key: string) => {
+      const p = pola[key];
+      return {
+        value: p != null && p.value != null ? String(p.value) : "",
+        confidence: p?.pewność || "średnia",
+        page: pageSources[key],
+        needsReview: p?.pewność === "niska" || pr.wymagająUwagi?.includes(key),
+      };
+    },
+    [pola, pageSources, pr.wymagająUwagi]
+  );
+
+  const CONF_BADGE: Record<string, string> = {
+    wysoka: "text-[#22c55e] border-[#22c55e]/50 bg-[#1f2a1f]/40",
+    średnia: "text-[#f59e0b] border-[#f59e0b]/50 bg-[#3a2a1f]/40",
+    niska: "text-[#ef4444] border-[#ef4444]/50 bg-[#2a1f1f]/40",
+  };
+
+  const RenderField = ({
+    key,
+    label,
+    type = "text",
+    selectOptions,
+    rows,
+  }: {
+    key: string;
+    label: string;
+    type?: string;
+    selectOptions?: string[];
+    rows?: number;
+  }) => {
+    const f = getField(key);
+    return (
+      <div className="space-y-1">
+        <div className="flex items-center gap-2">
+          <label className="text-xs font-bold text-[#8a8a8a] uppercase tracking-wide">{label}</label>
+          <span className={`px-2 py-0.5 rounded text-[9px] font-bold border ${CONF_BADGE[f.confidence]}`}>
+            {f.confidence === "wysoka" ? (
+              <span className="text-[#22c55e]"><CheckCircle2 size={10} className="mr-1" /></span>
+            ) : f.confidence === "niska" ? (
+              <span className="text-[#ef4444]"><AlertCircle size={10} className="mr-1" /></span>
+            ) : (
+              <span className="text-[#f59e0b]">średnia</span>
+            )}
+          </span>
+          {f.page && (
+            <span className="text-[9px] text-[#6b6b6b] border border-[#2a2a2a] px-1.5 py-0 rounded">strona {f.page}</span>
+          )}
+          {f.needsReview && <span className="text-[9px] text-[#ef4444] font-bold">do sprawdzenia</span>}
+        </div>
+        {selectOptions ? (
+          <select
+            value={form[key] || ""}
+            onChange={(e) => setField(key, e.target.value)}
+            className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]"
+          >
+            <option value=""></option>
+            {selectOptions.map((o) => (
+              <option key={o} value={o}>
+                {o}
+              </option>
+            ))}
+          </select>
+        ) : rows ? (
+          <textarea
+            value={form[key] || ""}
+            onChange={(e) => setField(key, e.target.value)}
+            rows={rows}
+            className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]"
+          />
+        ) : (
+          <input
+            type={type}
+            value={form[key] || ""}
+            onChange={(e) => setField(key, e.target.value)}
+            className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]"
+          />
+        )}
+      </div>
+    );
+  };
 
   const setField = useCallback((key: string, value: any) => {
     setForm((v) => ({ ...v, [key]: value }));
@@ -217,6 +435,12 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
   const sumaParagonu = parseAmountPL(form.total) ?? 0;
   const diff = Math.abs(sumaPozycji - sumaParagonu);
   const sumaZgodna = diff <= Math.max(0.02, sumaParagonu * 0.02);
+
+  // Automatyczna kategoryzacja produktów z paragonu
+  const nazwyProduktów = items.map((it) => it.nazwa).filter((n) => n.trim().length > 0);
+  const kategoriaResult = useMemo(() => categorizeReceiptItems(nazwyProduktów), [nazwyProduktów]);
+  const kategoriaSummary = kategoriaResult.kategorieParagonu;
+  const wszystkiePewne = kategoriaResult.wszystkiePewne;
 
   const handleSave = useCallback(() => {
     const aliasesToSave: ProductAlias[] = [];
@@ -259,7 +483,62 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
       status,
     };
 
-    const walidacja = validateDocument("Paragon sklepowy" as any, entry);
+    // Pola specyficzne dla typu dokumentu (inne niż paragon) – zapis z formularza, bez surowego tekstu PDF
+    if (document.docType !== "Paragon sklepowy") {
+      const typ = document.docType;
+      const getF = (k: string) => String(form[k] || "");
+      const spec: Record<string, any> = {};
+      if (typ === "Faktura/rachunek") {
+        Object.assign(spec, {
+          sprzedawca: getF("sprzedawca"), nip: getF("nip"), numerFaktury: getF("numerFaktury"),
+          dataWystawienia: getF("dataWystawienia"), dataSprzedazy: getF("dataSprzedazy"),
+          terminPłatności: getF("terminPłatności"), netto: getF("netto"), vat: getF("vat"),
+          brutto: getF("brutto"), pozostaleDoZaplaty: getF("pozostaleDoZaplaty"),
+        });
+      } else if (typ === "Pasek wypłaty") {
+        Object.assign(spec, {
+          pracodawca: getF("pracodawca"), okresRozliczeniowy: getF("okresRozliczeniowy"),
+          dataWypłaty: getF("dataWypłaty"), wynagrodzenieBrutto: getF("wynagrodzenieBrutto"),
+          wynagrodzenieNetto: getF("wynagrodzenieNetto"), skladnikiWypłaty: getF("skladnikiWypłaty"),
+          potrącenia: getF("potrącenia"), kwotaWypłacona: getF("kwotaWypłacona"),
+        });
+      } else if (typ === "Umowa") {
+        Object.assign(spec, {
+          nazwa: getF("nazwa"), rodzajUmowy: getF("rodzajUmowy"), dataRozpoczęcia: getF("dataRozpoczęcia"),
+          dataZakończenia: getF("dataZakończenia"), okresObowiązywania: getF("okresObowiązywania"),
+          kwotaZobowiązania: getF("kwotaZobowiązania"), częstotliwośćPłatności: getF("częstotliwośćPłatności"),
+          terminyPłatności: getF("terminyPłatności"),
+        });
+      } else if (typ === "Kredyt/harmonogram rat") {
+        Object.assign(spec, {
+          nazwa: getF("nazwa"), kwotaRaty: getF("kwotaRaty"), liczbaRat: getF("liczbaRat"),
+          pozostałeRat: getF("pozostałeRat"), terminyRat: getF("terminyRat"), saldo: getF("saldo"),
+          oprocentowanie: getF("oprocentowanie"),
+        });
+      } else if (typ === "Gwarancja/dowód zakupu") {
+        Object.assign(spec, {
+          produkt: getF("produkt"), sklep: getF("sklep"), dataZakupu: getF("dataZakupu"),
+          okresMiesięcy: getF("okresMiesięcy"), dataKońca: getF("dataKońca"), cenaZakupu: getF("cenaZakupu"),
+        });
+      } else if (typ === "Zakup internetowy") {
+        Object.assign(spec, {
+          nazwa: getF("nazwa"), kwota: getF("kwota"), data: getF("data"),
+          numerZamówienia: getF("numerZamówienia"), sklep: getF("sklep"),
+        });
+      }
+      const dateFields = [spec.dataWystawienia, spec.data, spec.dataWypłaty, spec.dataZakończenia, spec.dataZakupu, spec.dataKońca, spec.dataSprzedazy];
+      const firstDate = dateFields.find((d) => d && /^\d{4}-\d{2}-\d{2}$/.test(d));
+      entry.typ = typ;
+      entry.sprzedawca = spec.sprzedawca || spec.pracodawca || spec.nazwa || spec.produkt || document.file.name;
+      entry.kategoria = "Inne";
+      entry.polaRozpoznane = { ...entry.polaRozpoznane, ...spec, surowyTekst: undefined };
+      if (firstDate) {
+        entry.rok = parseInt(firstDate.slice(0, 4), 10);
+        entry.miesiąc = parseInt(firstDate.slice(5, 7), 10);
+      }
+    }
+
+    const walidacja = validateDocument(document.docType as any, entry);
     if (!walidacja.poprawne) {
       entry._wymagaUzupełnienia = walidacja.brakujące;
       entry._komunikatWalidacji = walidacja.komunikat;
@@ -296,8 +575,52 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
                 <span className="text-xs font-bold text-[#8a8a8a] uppercase">Podgląd dokumentu</span>
               </div>
               <div className="flex-1 rounded-xl border-2 border-[#2a2a2a] bg-[#1e1e1e] flex items-center justify-center overflow-hidden relative min-h-[300px]">
-                {isImage && document.dataUrl && <img src={document.dataUrl} alt="Podgląd" className="max-w-full max-h-full object-contain" />}
-                {isPdf && document.dataUrl && <embed src={document.dataUrl} type="application/pdf" className="w-full h-full object-contain" />}
+                {isImage && document.dataUrl && (
+                  <img src={document.dataUrl} alt="Podgląd" className="max-w-full max-h-full object-contain" />
+                )}
+                {isPdf && document.dataUrl && (
+                  <div className="w-full h-full flex flex-col min-h-[300px]">
+                    {pdfRendering && (
+                      <div className="flex items-center justify-center py-4 text-xs text-[#8a8a8a]">Renderowanie strony…</div>
+                    )}
+                    {!pdfRendering && pdfDoc && pdfPageCanvas && (
+                      <div>
+                        <div className="flex-1 flex items-center justify-center bg-[#141414]"></div>
+                        <div className="absolute inset-0 pointer-events-none flex items-end justify-center p-2">
+                          <img src={pdfPageCanvas.toDataURL()} alt="Podgląd PDF" className="max-w-full max-h-full shadow-lg rounded" />
+                        </div>
+                      </div>
+                    )}
+                    {pdfDoc && (
+                      <div className="flex items-center justify-center gap-2 px-2 py-1 border-t border-[#2a2a2a] bg-[#1a1a1a]">
+                        <button
+                          onClick={() => renderPdfPage(Math.max(1, pdfPage - 1))}
+                          disabled={pdfPage <= 1 || pdfRendering}
+                          className="px-2 py-1 rounded text-xs text-[#8a8a8a] hover:text-white disabled:opacity-50"
+                        >
+                          <ChevronLeft size={14} /> Poprzednia
+                        </button>
+                        <span className="text-xs text-[#8a8a8a] w-8 text-center">
+                          {pdfPage} / {pdfDoc.numPages}
+                        </span>
+                        <button
+                          onClick={() => renderPdfPage(Math.min(pdfDoc.numPages, pdfPage + 1))}
+                          disabled={pdfPage >= pdfDoc.numPages || pdfRendering}
+                          className="px-2 py-1 rounded text-xs text-[#8a8a8a] hover:text-white disabled:opacity-50"
+                        >
+                          Następna <ChevronRight size={14} />
+                        </button>
+                        <span className="text-xs text-[#8a8a8a] ml-2">Stron: {pdfDoc.numPages}</span>
+                      </div>
+                    )}
+                    {!pdfDoc && !pdfRendering && (
+                      <div className="flex-1 flex flex-col items-center justify-center text-center p-6">
+                        <FileText size={32} className="text-[#8a8a8a] mb-2" />
+                        <div className="text-xs text-[#8a8a8a]">Brak podglądu PDF</div>
+                      </div>
+                    )}
+                  </div>
+                )}
                 {!document.dataUrl && (
                   <div className="p-6 text-center">
                     {isImage ? <ImgIcon size={32} className="text-[#8a8a8a] mx-auto mb-2" /> : <FileText size={32} className="text-[#8a8a8a] mx-auto mb-2" />}
@@ -308,46 +631,164 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
             </div>
 
             <div className="lg:col-span-8 flex flex-col gap-4">
-              <Card header="Dane paragonu" className="flex-1">
+              <Card header={`Dane ${document.docType}`} className="flex-1">
                 <div className="p-4 space-y-3">
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <label className="text-xs font-bold text-[#8a8a8a] uppercase">Sklep</label>
-                      <input value={form.store || ""} onChange={(e) => setField("store", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] focus:border-[#e61e1e] outline-none" />
+                  {document.docType === "Paragon sklepowy" && (
+                    <div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <RenderField key="store" label="Sklep" />
+                        <RenderField key="date" label="Data" type="date" />
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <RenderField key="total" label="Suma (PLN)" />
+                        <RenderField key="receiptCategory" label="Kategoria paragonu" selectOptions={RECEIPT_CATEGORIES} />
+                      </div>
+
+                      {/* Kategoria zakupionych towarów z automatycznej kategoryzacji */}
+                      <div className="space-y-2">
+                        <label className="text-xs font-bold text-[#8a8a8a] uppercase">Kategorie towarów na paragonie</label>
+                        <div className="flex flex-wrap gap-2">
+                          {kategoriaSummary.length > 0 ? (
+                            kategoriaSummary.map((cat) => (
+                              <span key={cat.kategoria} className={`px-3 py-1.5 rounded text-xs font-bold border ${cat.pewność === "wysoka" ? "bg-[#1f2a1f]/40 border-[#22c55e]/50 text-[#22c55e]" : cat.pewność === "średnia" ? "bg-[#3a2a1f]/40 border-[#f59e0b]/50 text-[#f59e0b]" : "bg-[#2a1f1f]/40 border-[#ef4444]/50 text-[#ef4444]"}`}>
+                                {CATEGORY_LABELS[cat.kategoria]} ({cat.liczba})
+                              </span>
+                            ))
+                          ) : (
+                            <span className="text-xs text-[#8a8a8a]">Nie rozpoznano kategorii produktów</span>
+                          )}
+                          {!wszystkiePewne && (
+                            <span className="text-[10px] text-[#f59e0b] flex items-center gap-1">
+                              <AlertCircle size={10} /> Niektóre produkty wymagają sprawdzenia
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="space-y-1">
+                        <label className="text-xs font-bold text-[#8a8a8a] uppercase">Opis</label>
+                        <textarea
+                          value={form.description || ""}
+                          onChange={(e) => setField("description", e.target.value)}
+                          rows={2}
+                          className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]"
+                        />
+                      </div>
                     </div>
-                    <div className="space-y-1">
-                      <label className="text-xs font-bold text-[#8a8a8a] uppercase">Data</label>
-                      <input type="date" value={form.date || ""} onChange={(e) => setField("date", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] focus:border-[#e61e1e] outline-none" />
+                  )}
+                  {document.docType === "Faktura/rachunek" && (
+                    <div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <RenderField key="sprzedawca" label="Sprzedawca / dostawca" />
+                        <RenderField key="nip" label="NIP sprzedawcy" />
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <RenderField key="numerFaktury" label="Numer faktury" />
+                        <RenderField key="dataWystawienia" label="Data wystawienia" type="date" />
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <RenderField key="dataSprzedazy" label="Data sprzedaży" type="date" />
+                        <RenderField key="terminPłatności" label="Termin płatności" type="date" />
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <RenderField key="netto" label="Kwota netto" />
+                        <RenderField key="vat" label="VAT" />
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <RenderField key="brutto" label="Kwota brutto" />
+                        <RenderField key="pozostaleDoZaplaty" label="Pozostało do zapłaty" />
+                      </div>
                     </div>
-                  </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <label className="text-xs font-bold text-[#8a8a8a] uppercase">Suma (PLN)</label>
-                      <input type="text" value={form.total || ""} onChange={(e) => setField("total", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] focus:border-[#e61e1e] outline-none" />
+                  )}
+                  {document.docType === "Pasek wypłaty" && (
+                    <div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <RenderField key="pracodawca" label="Pracodawca" />
+                        <RenderField key="okresRozliczeniowy" label="Okres rozliczeniowy" />
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <RenderField key="dataWypłaty" label="Data wypłaty" type="date" />
+                        <RenderField key="wynagrodzenieBrutto" label="Wynagrodzenie brutto" />
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <RenderField key="wynagrodzenieNetto" label="Wynagrodzenie netto" />
+                        <RenderField key="skladnikiWypłaty" label="Inne składniki wypłaty" />
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <RenderField key="potrącenia" label="Potrącenia" />
+                        <RenderField key="kwotaWypłacona" label="Kwota wypłacona" />
+                      </div>
                     </div>
-                    <div className="space-y-1">
-                      <label className="text-xs font-bold text-[#8a8a8a] uppercase">NIP</label>
-                      <input value={form.nip || ""} onChange={(e) => setField("nip", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] focus:border-[#e61e1e] outline-none" />
+                  )}
+                  {document.docType === "Umowa" && (
+                    <div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <RenderField key="nazwa" label="Kontrahent / firma" />
+                        <RenderField key="rodzajUmowy" label="Rodzaj umowy" />
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <RenderField key="dataRozpoczęcia" label="Data rozpoczęcia" type="date" />
+                        <RenderField key="dataZakończenia" label="Data zakończenia" type="date" />
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <RenderField key="okresObowiązywania" label="Okres obowiązywania" />
+                        <RenderField key="kwotaZobowiązania" label="Kwota zobowiązania" />
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <RenderField key="częstotliwośćPłatności" label="Częstotliwość płatności" />
+                        <RenderField key="terminyPłatności" label="Terminy płatności" />
+                      </div>
                     </div>
-                  </div>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                    <div className="space-y-1">
-                      <label className="text-xs font-bold text-[#8a8a8a] uppercase">Numer dokumentu</label>
-                      <input value={form.numerDokumentu || ""} onChange={(e) => setField("numerDokumentu", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] focus:border-[#e61e1e] outline-none" />
+                  )}
+                  {document.docType === "Kredyt/harmonogram rat" && (
+                    <div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <RenderField key="nazwa" label="Nazwa zobowiązania" />
+                        <RenderField key="kwotaRaty" label="Kwota raty" />
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <RenderField key="liczbaRat" label="Liczba rat" />
+                        <RenderField key="pozostałeRat" label="Liczba rat pozostałych" />
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <RenderField key="terminyRat" label="Terminy rat" />
+                        <RenderField key="saldo" label="Saldo pozostałe do spłaty" />
+                      </div>
+                      <div className="space-y-1">
+                        <RenderField key="oprocentowanie" label="Oprocentowanie (%)" />
+                      </div>
                     </div>
-                    <div className="space-y-1">
-                      <label className="text-xs font-bold text-[#8a8a8a] uppercase">Płatność</label>
-                      <input value={form.płatność || ""} onChange={(e) => setField("płatność", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] focus:border-[#e61e1e] outline-none" />
+                  )}
+                  {document.docType === "Gwarancja/dowód zakupu" && (
+                    <div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <RenderField key="produkt" label="Nazwa produktu" />
+                        <RenderField key="sklep" label="Sprzedawca" />
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <RenderField key="dataZakupu" label="Data zakupu" type="date" />
+                        <RenderField key="okresMiesięcy" label="Okres gwarancji (miesiące)" />
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <RenderField key="dataKońca" label="Data końca gwarancji" type="date" />
+                        <RenderField key="cenaZakupu" label="Cena zakupu" />
+                      </div>
                     </div>
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-[#8a8a8a] uppercase">Kategoria</label>
-                    <select value={form.receiptCategory || "Inne"} onChange={(e) => setField("receiptCategory", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] focus:border-[#e61e1e] outline-none">{EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</select>
-                  </div>
-                  <div className="space-y-1">
-                    <label className="text-xs font-bold text-[#8a8a8a] uppercase">Opis</label>
-                    <textarea value={form.description || ""} onChange={(e) => setField("description", e.target.value)} rows={2} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] focus:border-[#e61e1e] outline-none" />
-                  </div>
+                  )}
+                  {document.docType === "Zakup internetowy" && (
+                    <div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <RenderField key="nazwa" label="Nazwa zakupu" />
+                        <RenderField key="sklep" label="Sklep / sprzedawca" />
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <RenderField key="kwota" label="Kwota" />
+                        <RenderField key="data" label="Data" type="date" />
+                      </div>
+                      <div className="space-y-1">
+                        <RenderField key="numerZamówienia" label="Numer zamówienia" />
+                      </div>
+                    </div>
+                  )}
                 </div>
               </Card>
               <Card header="Produkty paragonu" className="flex-1">

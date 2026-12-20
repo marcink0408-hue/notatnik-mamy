@@ -96,9 +96,10 @@ function extractSumaAmount(line: string): number | null {
 // ---------- Wykrywanie daty ----------
 
 function extractDate(lines: string[]): { value: string | null; pewność: Pewność; line?: string } {
+  // Szukaj daty w linii z oznaczeniem "data" (data transakcji, nie systemowa)
   for (const line of lines) {
     const low = line.toLowerCase();
-    if (/data/i.test(low)) {
+    if (/data\s*(transakcji|zakupu|wydania)?/i.test(low) || /data\s*[:]/i.test(low)) {
       const m = line.match(/(\d{1,2}[.\/-]\d{1,2}[.\/-]\d{2,4})/);
       if (m) {
         const iso = toDate(m[1]);
@@ -106,9 +107,13 @@ function extractDate(lines: string[]): { value: string | null; pewność: Pewno�
       }
     }
   }
-  const allDates = findDatesISO(lines.join("\n"));
-  if (allDates.length > 0) {
-    return { value: allDates[0], pewność: "średnia" };
+  // Fallback: pierwsza znaleziona data w tekście
+  for (const line of lines) {
+    const m = line.match(/(\d{1,2}[.\/-]\d{1,2}[.\/-]\d{2,4})/);
+    if (m) {
+      const iso = toDate(m[1]);
+      if (iso) return { value: iso, pewność: "średnia", line };
+    }
   }
   return { value: null, pewność: "niska" };
 }
@@ -147,17 +152,21 @@ function extractNip(text: string): { value: string | null; pewność: Pewność 
   return { value: null, pewność: "niska" };
 }
 
-// ---------- Wykrywanie sprzedawcy (pierwsze linie, pomijając adres i nagłówki) ----------
+// ---------- Wykrywanie sprzedawcy (tylko górna część paragonu) ----------
+
+const SKLEP_EXCLUDE_RE = /nip|data|suma|razem|zapł|total|kwota|numer|nr\s|godzina|kasjer|kasa\s|ul\.|al\.|pl\.|^\d{2}-\d{3}|telefon|tel\.|www\.|http|regon|księgowo|bank|rachunek|nr konta|bankomat/i;
 
 function extractSklep(lines: string[]): { value: string | null; pewność: Pewność } {
-  for (let i = 0; i < Math.min(6, lines.length); i++) {
+  for (let i = 0; i < Math.min(4, lines.length); i++) {
     const line = cleanOcrLine(lines[i]);
     if (!line) continue;
     const low = line.toLowerCase();
-    if (/nip|data|suma|razem|zapł|total|kwota|numer|nr\s|godzina|kasjer|kasa\s/i.test(low)) continue;
-    if (/^ul\.|^al\.|^pl\.|^\d{2}-\d{3}/.test(low)) continue;
-    if (line.length >= 2 && line.length <= 80 && /[a-ząćęłńóśźż]/i.test(line)) {
-      return { value: line, pewność: "wysoka" };
+    if (SKLEP_EXCLUDE_RE.test(low)) continue;
+    if (line.length >= 2 && line.length <= 60 && /[a-ząćęłńóśźż]/i.test(line) && !/^\d+$/.test(line)) {
+      const cleaned = line.split(/,\s*ul\.|,\s*al\.|,\s*pl\./i)[0].trim();
+      if (cleaned.length >= 2) {
+        return { value: cleaned, pewność: "wysoka" };
+      }
     }
   }
   return { value: null, pewność: "niska" };
@@ -217,10 +226,13 @@ const ITEM_RE_TOTAL_ONLY =
   /^(?<name>.+?)\s+(?<total>\d+[.,]\d{1,4})\s*(?:zł|pln)?\s*$/i;
 
 const SKIP_LINE_RE =
-  /^(razem|suma|do zapł|do zapłac|total|należn|podatek|vat|gotów|karta|blik|nip|data|godzina|nr|numer|kasjer|kasa|fiskal|reszta|ka\s*\(\s*\)|zwrot|bon|paragon|terminal|transakcja)/i;
+  /^(razem|suma|do zapł|do zapłac|total|należn|podatek|vat|gotów|karta|blik|nip|data|godzina|nr|numer|kasjer|kasa|fiskal|reszta|ka\s*\(\s*\)|zwrot|bon|paragon|terminal|transakcja|platn|sposób|sposob|gotówka|karta płatnicza|blik|przelew|reszta do|wydano|reszta)/i;
 
 function parseItems(lines: string[]): ReceiptItemParsed[] {
   const items: ReceiptItemParsed[] = [];
+
+  // Nazwa produktu musi zawierać co najmniej jedną literę (nie może być samymi cyframi/symbolami)
+  const HAS_LETTER_RE = /[a-ząćęłńóśźż]/i;
 
   for (const rawLine of lines) {
     const line = cleanOcrLine(rawLine);
@@ -232,10 +244,10 @@ function parseItems(lines: string[]): ReceiptItemParsed[] {
     let m = line.match(ITEM_RE_WITH_EQ);
     if (m && m.groups) {
       const name = cleanOcrLine(m.groups.name);
+      if (!name || name.length < 2 || !HAS_LETTER_RE.test(name)) continue;
       const qty = toAmount(m.groups.qty) || 1;
       const price = toAmount(m.groups.price) || 0;
       const total = toAmount(m.groups.total) || 0;
-      if (!name || name.length < 2) continue;
       const needsReview = Math.abs(qty * price - total) > Math.max(0.01, total * 0.05);
       items.push({
         nazwa: name,
@@ -254,10 +266,10 @@ function parseItems(lines: string[]): ReceiptItemParsed[] {
     m = line.match(ITEM_RE_WITHOUT_EQ);
     if (m && m.groups) {
       const name = cleanOcrLine(m.groups.name);
+      if (!name || name.length < 2 || !HAS_LETTER_RE.test(name)) continue;
       const qty = toAmount(m.groups.qty) || 1;
       const price = toAmount(m.groups.price) || 0;
       const total = toAmount(m.groups.total) || 0;
-      if (!name || name.length < 2) continue;
       if (qty <= 0 || price <= 0 || total <= 0) continue;
       const needsReview = Math.abs(qty * price - total) > Math.max(0.01, total * 0.05);
       items.push({
@@ -278,7 +290,7 @@ function parseItems(lines: string[]): ReceiptItemParsed[] {
     if (m && m.groups) {
       const name = cleanOcrLine(m.groups.name);
       const total = toAmount(m.groups.total) || 0;
-      if (!name || name.length < 2) continue;
+      if (!name || name.length < 2 || !HAS_LETTER_RE.test(name)) continue;
       if (/razem|suma|do zapł|total|należn/i.test(name.toLowerCase())) continue;
       items.push({
         nazwa: name,

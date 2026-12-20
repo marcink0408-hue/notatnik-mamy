@@ -7,6 +7,7 @@ import { StorageBanner } from "@/components/StorageBanner";
 import { Toast } from "@/components/Toast";
 import { SearchBar } from "@/components/SearchBar";
 import Sidebar from "@/components/layout/Sidebar";
+import MobileMenu from "@/components/layout/MobileMenu";
 import Dashboard from "@/pages/Dashboard";
 import Expenses from "@/pages/Expenses";
 import Receipts from "@/pages/Receipts";
@@ -36,6 +37,7 @@ export default function App() {
 function AppContent() {
   const [syncOpen, setSyncOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const { exportAll, importAll } = useStore();
 
@@ -71,6 +73,13 @@ function AppContent() {
         <header className="sticky top-0 z-30 bg-[#0a0a0a]/95 backdrop-blur-md border-b border-[#2a2a2a]">
           <div className="flex items-center justify-between px-6 py-3">
             <div className="flex items-center gap-3">
+              <button
+                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+                className="p-2.5 rounded-lg text-[#eaeaea] hover:bg-[#1e1e1e] md:hidden"
+                aria-label="Menu"
+              >
+                {mobileMenuOpen ? <span className="text-xl">✕</span> : <span className="text-xl">☰</span>}
+              </button>
               <div className="w-8 h-8 rounded bg-[#e61e1e] flex items-center justify-center flex-shrink-0">
                 <span className="text-white font-bold text-xs">N</span>
               </div>
@@ -82,11 +91,12 @@ function AppContent() {
           </div>
         </header>
 
-        <div className="flex flex-1 overflow-hidden">
-          <div className="hidden md:flex border-r border-[#2a2a2a]">
+        <div className="flex flex-1 overflow-hidden min-h-0">
+          <aside className="hidden md:flex flex-shrink-0 border-r border-[#2a2a2a] w-64 bg-[#0a0a0a]">
             <Sidebar isOpen={true} onClose={() => {}} disableBackdrop />
-          </div>
-          <div className="flex-1 overflow-y-auto p-4 md:pl-0">
+          </aside>
+          <main className="flex-1 overflow-y-auto p-4 md:pl-0 min-h-0">
+            <MobileMenu isOpen={mobileMenuOpen} onClose={setMobileMenuOpen} />
             <SearchBar />
             <DataProvider>
               <Routes>
@@ -109,7 +119,7 @@ function AppContent() {
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </DataProvider>
-          </div>
+          </main>
         </div>
 
         {syncOpen && (

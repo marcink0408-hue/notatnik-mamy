@@ -16,6 +16,8 @@ export interface ParserResult {
   pola: Record<string, ParsedField>;
   wymagająUwagi: string[];
   surowyTekst?: string;
+  // Nazwa pola -> numer strony (1-based), z której pochodzi informacja. Opcjonalne.
+  pageSources?: Record<string, number>;
 }
 
 function pewnośćZTekstu(znaleziono: boolean, puste: boolean): Pewność {

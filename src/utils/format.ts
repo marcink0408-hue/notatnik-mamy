@@ -1,10 +1,3 @@
-export function formatPLN(value: number): string {
-  return new Intl.NumberFormat("pl-PL", {
-    style: "currency",
-    currency: "PLN",
-  }).format(value || 0);
-}
-
 export function formatDatePL(isoString: string): string {
   if (!isoString) return "";
   const d = new Date(isoString);
@@ -62,29 +55,70 @@ export function esc(text: string): string {
     .replace(/'/g, "&#39;");
 }
 
-/** Parsuje kwotę w formacie polskim ("109,38", "1 099,38 zł", "1099.38") na liczbę. */
+/**
+ * Parsuje kwotę w formacie polskim na liczbę.
+ * Obsługuje:
+ *   "109,38"      → 109.38   (przecinek = separator dziesiętny)
+ *   "109.38"      → 109.38   (kropka = separator dziesiętny, gdy nie ma tysięcy)
+ *   "1 234,56"    → 1234.56  (spacja jako tysiąc, przecinek dziesiętny)
+ *   "1.234,56"    → 1234.56  (kropka tysiąc, przecinek dziesiętny)
+ *   "1.234"       → 1234     (kropka tysiąc, gdy nie ma części dziesiętnej)
+ *   "10938"       → 10938    (liczba całkowita)
+ * Nie mnoży kwot przez 100 ani 1000. Zwraca null gdy nie da się sparsować.
+ */
 export function parseAmountPL(text: string | null | undefined): number | null {
   if (text == null) return null;
-  const s = String(text).replace(/\s/g, "");
+  const s = String(text).trim();
   if (!s) return null;
-  const cleaned = s.replace(/[^\d.,-]/g, "");
+
+  // Usuń walutę i inne niepotrzebne znaki, zachowaj cyfry, spacje, kropki, przecinki, minus
+  let cleaned = s.replace(/[^\d\s.,-]/g, "").replace(/\s+/g, " ").trim();
   if (!cleaned || cleaned === "-" || cleaned === "," || cleaned === ".") return null;
 
   const lastDot = cleaned.lastIndexOf(".");
   const lastComma = cleaned.lastIndexOf(",");
 
   let num: number;
+
   if (lastComma > lastDot) {
-    const intPart = cleaned.slice(0, lastComma).replace(/\./g, "");
+    // Polski format: przecinek jest separatorem dziesiętnym.
+    // Kropki przed przecinkiem to separatory tysięcy – usuń je.
+    const intPart = cleaned.slice(0, lastComma).replace(/\./g, "").replace(/\s/g, "");
     const decPart = cleaned.slice(lastComma + 1).replace(/[^0-9]/g, "");
-    num = Number(intPart + "." + decPart);
+    if (!intPart && !decPart) return null;
+    num = Number((intPart || "0") + "." + (decPart || "0"));
   } else if (lastDot > lastComma) {
-    const intPart = cleaned.slice(0, lastDot).replace(/,/g, "");
-    num = Number(intPart + cleaned.slice(lastDot).replace(/[^0-9]/g, ""));
+    // Kropka jest ostatnim separatorem.
+    // Jeśli po kropce są 3 cyfry → kropka to separator tysięcy (np. "1.234").
+    // Jeśli po kropce są 1-2 cyfry → kropka to separator dziesiętny (np. "109.38").
+    const afterDot = cleaned.slice(lastDot + 1).replace(/[^0-9]/g, "");
+    if (afterDot.length === 3 && lastComma === -1) {
+      // Prawdopodobnie separator tysięcy: "1.234"
+      const intPart = cleaned.slice(0, lastDot).replace(/[^0-9]/g, "");
+      num = Number(intPart || "0");
+    } else {
+      // Separator dziesiętny: usuń wszystkie inne kropki (tysiące) i spacje.
+      const intPart = cleaned.slice(0, lastDot).replace(/\./g, "").replace(/\s/g, "");
+      num = Number((intPart || "0") + "." + afterDot);
+    }
   } else {
-    num = Number(cleaned.replace(/,/g, ""));
+    // Brak kropki ani przecinka – liczba całkowita, ewentualnie ze spacjami tysiąca.
+    const intPart = cleaned.replace(/\./g, "").replace(/\s/g, "");
+    if (!intPart) return null;
+    num = Number(intPart);
   }
+
   return isFinite(num) ? num : null;
+}
+
+/** Formatuje liczbę jako kwotę w PLN w formacie polskim: "109,38 zł". */
+export function formatPLN(value: number): string {
+  return new Intl.NumberFormat("pl-PL", {
+    style: "currency",
+    currency: "PLN",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value || 0);
 }
 
 /** Parsuje datę w formacie polskim (DD.MM.RRRR lub RRRR-MM-DD) na ISO YYYY-MM-DD. */

@@ -12,7 +12,21 @@ import { DocumentTypeSelector, ImportDocumentType } from "@/components/import/Do
 import { MultiFileDropZone } from "@/components/import/MultiFileDropZone";
 import { DocumentVerificationModal, PendingDocument } from "@/components/import/DocumentVerificationModal";
 import { recognizeFile } from "@/services/ocr";
+import { readPdfDocument } from "@/services/ocr/pdf";
 import { parseReceiptDocument, parseInvoiceDocument, parsePayslipDocument, parseWarrantyDocument, parseContractDocument, parseLoanDocument, parseOnlinePurchaseDocument } from "@/lib/parsers";
+export interface PendingDocument {
+  index: number;
+  file: File;
+  dataUrl: string | null;
+  docType: ImportDocumentType;
+  ocrText: string;
+  parserResult: ParserResult;
+  status: "pending" | "verified" | "error";
+  error?: string;
+  pdfPages?: number;
+  pdfHasTextLayer?: boolean;
+}
+
 import { Badge } from "@/components/ui/Badge";
 import type { ProductAlias } from "@/lib/types";
 import { FileText, Scan, AlertCircle, CheckCircle2, Loader2, ArrowRight } from "lucide-react";
@@ -100,26 +114,49 @@ export default function DocumentImport() {
       setStatusText(`Rozpoznawanie pliku ${i + 1} z ${imageFiles.length} (${f.file.name})…`);
 
       try {
-        const result = await recognizeFile(f.file, {
-          lang: "pol",
-          forceOcr: false,
-          onProgress: (p) => {
-            setProgress(Math.round(((i + p.progress / 100) / imageFiles.length) * 100));
-            if (p.status === "loading...") setStatusText(`Ładowanie modelu OCR (plik ${i + 1} z ${imageFiles.length})…`);
-            else if (p.status === "recognizing text") setStatusText(`OCR pliku ${i + 1} z ${imageFiles.length}…`);
-          },
-        });
+        let resultText = "";
+        let pdfPages: number | undefined;
+        let pdfHasTextLayer: boolean | undefined;
 
-        const parsed = parser(result.text);
+        if (f.file.type === "application/pdf") {
+          const pdf = await readPdfDocument(f.file, {
+            lang: "pol+eng",
+            onProgress: (p) => {
+              setProgress(Math.round(((i + p.progress / 100) / imageFiles.length) * 100));
+              setStatusText(`PDF ${f.file.name} — przetwarzanie…`);
+            },
+          });
+          resultText = pdf.combinedText;
+          pdfPages = pdf.pages;
+          pdfHasTextLayer = pdf.hasAnyTextLayer;
+          setStatusText(
+            `Plik ${i + 1} z ${imageFiles.length} (${f.file.name}) — ${pdf.pages} stron${pdf.ocrPages.length ? `, OCR na ${pdf.ocrPages.length}` : ""}`
+          );
+        } else {
+          const result = await recognizeFile(f.file, {
+            lang: "pol",
+            forceOcr: false,
+            onProgress: (p) => {
+              setProgress(Math.round(((i + p.progress / 100) / imageFiles.length) * 100));
+              if (p.status === "loading...") setStatusText(`Ładowanie modelu OCR (plik ${i + 1} z ${imageFiles.length})…`);
+              else if (p.status === "recognizing text") setStatusText(`OCR pliku ${i + 1} z ${imageFiles.length}…`);
+            },
+          });
+          resultText = result.text;
+        }
+
+        const parsed = parser(resultText);
 
         newPending.push({
           index: i,
           file: f.file,
           dataUrl: f.dataUrl || null,
           docType,
-          ocrText: result.text,
+          ocrText: resultText,
           parserResult: parsed,
           status: "pending",
+          pdfPages,
+          pdfHasTextLayer,
         });
       } catch (err: any) {
         newPending.push({
