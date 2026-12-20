@@ -34,6 +34,7 @@ export const COLLECTIONS: Record<EntityKind, string> = {
   obligations: "obligations",
   warranties: "warranties",
   aliases: "aliases",
+  ocrStoreTemplates: "ocrStoreTemplates",
   budgetSnapshots: "budgetSnapshots",
   changelog: "changelog",
 };

@@ -1,34 +1,28 @@
-// Notatnik Mamy – okno weryfikacji dokumentu (przebudowane).
+// Notatnik Mamy – pełnoekranowy widok weryfikacji dokumentu (zastępuje mały centralny modal).
 import { useState, useCallback, useEffect, useMemo } from "react";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import {
-  AlertCircle,
-  CheckCircle2,
-  RotateCcw,
-  Image as ImgIcon,
-  FileText,
-  ChevronDown,
-  ChevronUp,
-  ChevronLeft,
-  ChevronRight,
-  Trash2,
-  Edit2,
+  AlertCircle, CheckCircle2, RotateCcw, Image as ImgIcon, FileText,
+  ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Trash2, Edit2,
   Save as SaveIcon,
 } from "lucide-react";
 import { parseAmountPL } from "@/utils/format";
 import type { ParserResult } from "@/lib/parsers/base";
 import type { ImportDocumentType } from "./DocumentTypeSelector";
-import { useStore } from "@/lib/store";
-import type { ProductAlias, TransactionStatus } from "@/lib/types";
+import type { ProductAlias, TransactionStatus, OcrStoreTemplate } from "@/lib/types";
 import { applyAlias, createAlias } from "@/lib/aliases";
 import { validateDocument } from "@/lib/validation";
 import { redactText, redactRecord } from "@/lib/redact";
-import { type ReceiptItemParsed } from "@/lib/parsers/receiptParser";
-import { categorizeProduct, categorizeReceiptItems, type ProductCategory, CATEGORY_LABELS } from "@/lib/productCategorizer";
-
+import type { ReceiptItemParsed } from "@/lib/parsers/receiptParser";
+import { categorizeProduct, categorizeReceiptItems, CATEGORY_LABELS } from "@/lib/productCategorizer";
+import {
+  getAllStoreTemplates,
+  getStoreTemplateByNip,
+} from "@/lib/ocr/storeTemplates/templateStore";
+import { applyStoreTemplateToItem } from "@/lib/ocr/storeTemplates/templateEngine";
 import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy, type PDFPageProxy } from "pdfjs-dist";
 GlobalWorkerOptions.workerSrc = `${import.meta.env.BASE_URL}pdf.worker.min.mjs`;
 
@@ -43,16 +37,15 @@ export interface PendingDocument {
   error?: string;
 }
 
-const EXPENSE_CATEGORIES = ["Spożywcze", "Chemia i kosmetyki", "Elektronika", "Odzież", "Paliwo", "Leki", "Opłaty mieszkaniowe", "Media", "Rozrywka", "Inne"];
-
-const RECEIPT_CATEGORIES = ["Żywność", "Chemia i kosmetyki", "Dom i wyposażenie", "Rachunki i media", "Transport", "Zdrowie", "Dzieci i rodzina", "Ubrania", "Rozrywka", "Inne"];
 
 interface ReceiptProductRowProps {
   item: ReceiptItemParsed;
   index: number;
-  onUpdate: (index: number, updates: ReceiptItemParsed) => void;
+  onUpdate: (index: number, updates: Partial<ReceiptItemParsed>) => void;
   onRemove: (index: number) => void;
   categories: string[];
+  nip?: string | null;
+  storeTemplate?: OcrStoreTemplate | null;
 }
 
 function ReceiptProductRow({ item, index, onUpdate, onRemove, categories }: ReceiptProductRowProps) {
@@ -72,39 +65,40 @@ function ReceiptProductRow({ item, index, onUpdate, onRemove, categories }: Rece
   };
 
   return (
-    <div className="border border-[#2a2a2a] rounded-xl bg-[#1e1e1e] p-3 mb-2 flex flex-col md:flex-row md:items-center gap-2">
+    <div className="border border-[#2a2a2a] rounded-xl bg-[#1e1e1e] p-3 flex flex-col md:flex-row md:items-center gap-2">
       <div className="flex-1 min-w-0">
         {editing ? (
           <input value={nazwa} onChange={(e) => setNazwa(e.target.value)} className="w-full px-2 py-1.5 text-sm text-[#eaeaea] bg-[#2a2a2a] border border-[#e61e1e] rounded focus:outline-none" autoFocus />
         ) : (
           <div className="flex items-center gap-2">
             <span className="font-bold text-[#eaeaea] text-sm truncate">{item.nazwa}</span>
+            {item.jednostka && <span className="text-[10px] text-[#8a8a8a]">{item.jednostka}</span>}
             {item.needsReview && <span className="text-[10px] text-[#f59e0b]">do sprawdzenia</span>}
           </div>
         )}
       </div>
-      <div className="w-full md:w-20">
+      <div className="w-full md:w-16">
         {editing ? (
           <input value={ilość} onChange={(e) => setIlość(e.target.value)} className="w-full px-2 py-1.5 text-sm text-[#eaeaea] bg-[#2a2a2a] border border-[#e61e1e] rounded focus:outline-none" />
         ) : (
           <span className="text-sm text-[#8a8a8a] block">{item.ilość}</span>
         )}
       </div>
-      <div className="w-full md:w-24">
+      <div className="w-full md:w-20">
         {editing ? (
           <input value={cena} onChange={(e) => setCena(e.target.value)} className="w-full px-2 py-1.5 text-sm text-[#eaeaea] bg-[#2a2a2a] border border-[#e61e1e] rounded focus:outline-none" />
         ) : (
           <span className="text-sm text-[#8a8a8a] block">{item.cena.toFixed(2)} zł</span>
         )}
       </div>
-      <div className="w-full md:w-24">
+      <div className="w-full md:w-20">
         {editing ? (
           <input value={wartość} onChange={(e) => setWartość(e.target.value)} className="w-full px-2 py-1.5 text-sm text-[#eaeaea] bg-[#2a2a2a] border border-[#e61e1e] rounded focus:outline-none" />
         ) : (
           <span className="text-sm font-bold text-[#eaeaea] block">{item.wartość.toFixed(2)} zł</span>
         )}
       </div>
-      <div className="w-full md:w-28">
+      <div className="w-full md:w-24">
         {editing ? (
           <select value={kategoria} onChange={(e) => setKategoria(e.target.value)} className="w-full px-2 py-1.5 text-sm text-[#eaeaea] bg-[#2a2a2a] border border-[#e61e1e] rounded focus:outline-none">{categories.map((c) => <option key={c} value={c}>{c}</option>)}</select>
         ) : (
@@ -128,6 +122,10 @@ function ReceiptProductRow({ item, index, onUpdate, onRemove, categories }: Rece
   );
 }
 
+const EXPENSE_CATEGORIES = ["Spożywcze", "Chemia i kosmetyki", "Elektronika", "Odzież", "Paliwo", "Leki", "Opłaty mieszkaniowe", "Media", "Rozrywka", "Inne"];
+
+const RECEIPT_CATEGORIES = ["Żywność", "Chemia i kosmetyki", "Dom i wyposażenie", "Rachunki i media", "Transport", "Zdrowie", "Dzieci i rodzina", "Ubrania", "Rozrywka", "Inne"];
+
 export interface DocumentVerificationModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -140,7 +138,6 @@ export interface DocumentVerificationModalProps {
 }
 
 export function DocumentVerificationModal({ isOpen, onClose, document, aliases, onSave, saving, ocrSpaceStage, ocrSpaceStageText }: DocumentVerificationModalProps) {
-  const { add } = useStore();
   const [initialized, setInitialized] = useState(false);
   const [showRawOcr, setShowRawOcr] = useState(false);
   const [rememberCorrection, setRememberCorrection] = useState(true);
@@ -148,19 +145,13 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
   const [newItemIlość, setNewItemIlość] = useState("1");
   const [newItemCena, setNewItemCena] = useState("");
   const [newItemWartość, setNewItemWartość] = useState("");
-  const [newItemKategoria, setNewItemKategoria] = useState("Inne");
 
   const [form, setForm] = useState<{ [key: string]: any }>({});
   const [items, setItems] = useState<ReceiptItemParsed[]>([]);
 
-  // Podgląd PDF ze zmianą strony
-  const [pdfPage, setPdfPage] = useState(1);
-  const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
-  const [pdfPageCanvas, setPdfPageCanvas] = useState<HTMLCanvasElement | null>(null);
-  const [pdfRendering, setPdfRendering] = useState(false);
-
   useEffect(() => {
     if (isOpen && document && !initialized) {
+      loadAliasesAndTemplate();
       const pr = document.parserResult as any;
       const base: { [key: string]: any } = {
         store: "", date: "", total: "", nip: "", numerDokumentu: "",
@@ -190,13 +181,20 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
           const advanced = pr.pola.items?.value;
           if (advanced && Array.isArray(advanced)) {
             setItems(advanced.map((it: any) => {
-              const cat = categorizeProduct(it.nazwa || "");
-              return {
+              const { poprawionaNazwa, zastosowano, kategoria } = applyStoreTemplateToItem({
                 nazwa: it.nazwa || "",
+                nip: base.nip,
+                template: storeTemplate,
+                allAliases,
+              });
+              const cat = categorizeProduct(poprawionaNazwa || it.nazwa || "");
+              return {
+                nazwa: poprawionaNazwa || it.nazwa || "",
                 ilość: it.ilość ?? 1,
+                jednostka: it.jednostka ?? null,
                 cena: it.cena ?? 0,
                 wartość: it.wartość ?? 0,
-                kategoria: cat.kategoria,
+                kategoria: zastosowano && kategoria ? kategoria : cat.kategoria,
                 pewność: cat.pewność,
                 surowyWiersz: it.surowyWiersz || "",
                 needsReview: cat.needsReview || it.pewność === "niska",
@@ -259,7 +257,35 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
       setForm(base);
       setInitialized(true);
     }
+    if (!isOpen) {
+      setInitialized(false);
+      setStoreTemplate(null);
+      setItems([]);
+      setForm({});
+    }
   }, [isOpen, document, aliases, initialized]);
+
+  async function loadAliasesAndTemplate() {
+    try {
+      const [, allAliasesRes] = await Promise.all([
+        getAllStoreTemplates(),
+        Promise.resolve([] as ProductAlias[]),
+      ]);
+      setAllAliases(allAliasesRes);
+      const nip = (document.parserResult as any)?.pola?.nip?.value || "";
+      if (nip) {
+        const t = await getStoreTemplateByNip(nip);
+        if (t) setStoreTemplate(t);
+      }
+    } catch { /* nie blokuje */ }
+  }
+  const [storeTemplate, setStoreTemplate] = useState<OcrStoreTemplate | null>(null);
+  const [allAliases, setAllAliases] = useState<ProductAlias[]>([]);
+
+  const [pdfPage, setPdfPage] = useState(1);
+  const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
+  const [pdfPageCanvas, setPdfPageCanvas] = useState<HTMLCanvasElement | null>(null);
+  const [pdfRendering, setPdfRendering] = useState(false);
 
   // Inicjalizacja dokumentu PDF do podglądu (lokalnie, bez wysyłki pliku)
   useEffect(() => {
@@ -277,9 +303,7 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
           if (!cancelled) setPdfDoc(null);
         }
       })();
-      return () => {
-        cancelled = true;
-      };
+      return () => { cancelled = true; };
     } else {
       setPdfDoc(null);
       setPdfPageCanvas(null);
@@ -314,90 +338,7 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
 
   const pr = (document.parserResult as any) || {};
   const pola = pr.pola || {};
-  const pageSources = pr.pageSources || {};
 
-  const getField = useCallback(
-    (key: string) => {
-      const p = pola[key];
-      return {
-        value: p != null && p.value != null ? String(p.value) : "",
-        confidence: p?.pewność || "średnia",
-        page: pageSources[key],
-        needsReview: p?.pewność === "niska" || pr.wymagająUwagi?.includes(key),
-      };
-    },
-    [pola, pageSources, pr.wymagająUwagi]
-  );
-
-  const CONF_BADGE: Record<string, string> = {
-    wysoka: "text-[#22c55e] border-[#22c55e]/50 bg-[#1f2a1f]/40",
-    średnia: "text-[#f59e0b] border-[#f59e0b]/50 bg-[#3a2a1f]/40",
-    niska: "text-[#ef4444] border-[#ef4444]/50 bg-[#2a1f1f]/40",
-  };
-
-  const RenderField = ({
-    key,
-    label,
-    type = "text",
-    selectOptions,
-    rows,
-  }: {
-    key: string;
-    label: string;
-    type?: string;
-    selectOptions?: string[];
-    rows?: number;
-  }) => {
-    const f = getField(key);
-    return (
-      <div className="space-y-1">
-        <div className="flex items-center gap-2">
-          <label className="text-xs font-bold text-[#8a8a8a] uppercase tracking-wide">{label}</label>
-          <span className={`px-2 py-0.5 rounded text-[9px] font-bold border ${CONF_BADGE[f.confidence]}`}>
-            {f.confidence === "wysoka" ? (
-              <span className="text-[#22c55e]"><CheckCircle2 size={10} className="mr-1" /></span>
-            ) : f.confidence === "niska" ? (
-              <span className="text-[#ef4444]"><AlertCircle size={10} className="mr-1" /></span>
-            ) : (
-              <span className="text-[#f59e0b]">średnia</span>
-            )}
-          </span>
-          {f.page && (
-            <span className="text-[9px] text-[#6b6b6b] border border-[#2a2a2a] px-1.5 py-0 rounded">strona {f.page}</span>
-          )}
-          {f.needsReview && <span className="text-[9px] text-[#ef4444] font-bold">do sprawdzenia</span>}
-        </div>
-        {selectOptions ? (
-          <select
-            value={form[key] || ""}
-            onChange={(e) => setField(key, e.target.value)}
-            className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]"
-          >
-            <option value=""></option>
-            {selectOptions.map((o) => (
-              <option key={o} value={o}>
-                {o}
-              </option>
-            ))}
-          </select>
-        ) : rows ? (
-          <textarea
-            value={form[key] || ""}
-            onChange={(e) => setField(key, e.target.value)}
-            rows={rows}
-            className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]"
-          />
-        ) : (
-          <input
-            type={type}
-            value={form[key] || ""}
-            onChange={(e) => setField(key, e.target.value)}
-            className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]"
-          />
-        )}
-      </div>
-    );
-  };
 
   const setField = useCallback((key: string, value: any) => {
     setForm((v) => ({ ...v, [key]: value }));
@@ -411,9 +352,10 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
     const it: ReceiptItemParsed = {
       nazwa: newItemNazwa.trim() || "Nieznany produkt",
       ilość: nIlość,
+      jednostka: null,
       cena: nCena,
       wartość: nWartość,
-      kategoria: newItemKategoria,
+      kategoria: "Inne",
       pewność: "niska",
       surowyWiersz: "dodane ręcznie",
       needsReview: true,
@@ -423,9 +365,9 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
     setNewItemIlość("1");
     setNewItemCena("");
     setNewItemWartość("");
-  }, [newItemNazwa, newItemIlość, newItemCena, newItemWartość, newItemKategoria]);
+   }, [newItemNazwa, newItemIlość, newItemCena, newItemWartość]);
 
-  const updateItem = useCallback((index: number, updates: ReceiptItemParsed) => {
+  const updateItem = useCallback((index: number, updates: Partial<ReceiptItemParsed>) => {
     setItems((prev) => prev.map((it, i) => i === index ? { ...it, ...updates } : it));
   }, []);
 
@@ -438,7 +380,6 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
   const diff = Math.abs(sumaPozycji - sumaParagonu);
   const sumaZgodna = diff <= Math.max(0.02, sumaParagonu * 0.02);
 
-  // Automatyczna kategoryzacja produktów z paragonu
   const nazwyProduktów = items.map((it) => it.nazwa).filter((n) => n.trim().length > 0);
   const kategoriaResult = useMemo(() => categorizeReceiptItems(nazwyProduktów), [nazwyProduktów]);
   const kategoriaSummary = kategoriaResult.kategorieParagonu;
@@ -452,15 +393,18 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
         const normRoz = rozpoznany.toLowerCase().replace(/[^a-z0-9]/g, "");
         const normPop = poprawiona.toLowerCase().replace(/[^a-z0-9]/g, "");
         if (normRoz !== normPop) {
-          aliasesToSave.push(createAlias(rozpoznany, poprawiona, kategoria, sprzedawca, false));
+          aliasesToSave.push(createAlias(rozpoznany, poprawiona, kategoria, sprzedawca, false) as ProductAlias);
         }
       };
+      items.forEach((it) => {
+        addAliasIfChanged(it.nazwa, it.nazwa, it.kategoria);
+      });
       if (form.store) addAliasIfChanged(form.store, form.store, form.receiptCategory || "Inne");
     }
 
     const status: TransactionStatus = sumaZgodna && form.store && form.date && form.total ? "potwierdzony" : "do_uzupelnienia";
 
-    const entry = {
+    const entry: any = {
       typ: "Paragon sklepowy",
       nazwaPliku: form.store || document.file.name,
       rok: form.date ? parseInt(form.date.slice(0, 4), 10) : new Date().getFullYear(),
@@ -474,7 +418,7 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
         nip: form.nip,
         numerDokumentu: form.numerDokumentu,
         płatność: form.płatność,
-        items: items.map((it) => ({ nazwa: it.nazwa, ilość: it.ilość, cena: it.cena, wartość: it.wartość, kategoria: it.kategoria, pewność: it.pewność })),
+        items: items.map((it) => ({ nazwa: it.nazwa, ilość: it.ilość, cena: it.cena, wartość: it.wartość, kategoria: it.kategoria, pewność: it.pewność, jednostka: it.jednostka })),
         sumaPozycji,
         sumaParagonu,
         sumaZgodna,
@@ -485,7 +429,6 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
       status,
     };
 
-    // Pola specyficzne dla typu dokumentu (inne niż paragon) – zapis z formularza, bez surowego tekstu PDF
     if (document.docType !== "Paragon sklepowy") {
       const typ = document.docType;
       const getF = (k: string) => String(form[k] || "");
@@ -552,15 +495,16 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
     entry.polaRozpoznane = redactRecord(entry.polaRozpoznane);
 
     onSave(entry, document.docType, aliasesToSave.length > 0 ? aliasesToSave : undefined);
-  }, [form, items, sumaPozycji, sumaParagonu, sumaZgodna, rememberCorrection, document, onSave]);
+  }, [form, items, sumaPozycji, sumaParagonu, sumaZgodna, rememberCorrection, document, onSave, storeTemplate, allAliases]);
+
 
   const isImage = document.dataUrl && document.file.type.startsWith("image/");
   const isPdf = document.dataUrl && document.file.type === "application/pdf";
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={`Weryfikacja: ${document.file.name}`}>
-      <div className="flex flex-col h-full">
-        <div className="bg-[#1e1e1e] border-b border-[#2a2a2a] px-6 py-4 flex items-center justify-between shrink-0">
+      <div className="flex flex-col h-full min-h-[90vh]">
+        <div className="bg-[#1e1e1e] border-b border-[#2a2a2a] px-6 py-4 shrink-0 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="text-xs font-bold text-[#8a8a8a] uppercase">Dokument {document.index + 1}</span>
             <Badge variant="default">{document.docType}</Badge>
@@ -568,7 +512,7 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
           <div className="flex items-center gap-2 text-xs text-[#8a8a8a]">
             {document.file.name} · {(document.file.size / 1024).toFixed(1)} kB
           </div>
-          {document.ocrSpaceResponse && ocrSpaceStage && (
+          {(document as any).ocrSpaceResponse && ocrSpaceStage && (
             <div className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-xl p-3 mb-2">
               <div className="flex items-center gap-2 mb-1">
                 <span className="text-xs font-bold text-[#e61e1e]">OCR.space</span>
@@ -587,12 +531,12 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold text-[#8a8a8a] uppercase">Podgląd dokumentu</span>
               </div>
-              <div className="flex-1 rounded-xl border-2 border-[#2a2a2a] bg-[#1e1e1e] flex items-center justify-center overflow-hidden relative min-h-[300px]">
+              <div className="flex-1 rounded-xl border-2 border-[#2a2a2a] bg-[#1e1e1e] flex items-center justify-center overflow-hidden relative min-h-[400px]">
                 {isImage && document.dataUrl && (
                   <img src={document.dataUrl} alt="Podgląd" className="max-w-full max-h-full object-contain" />
                 )}
                 {isPdf && document.dataUrl && (
-                  <div className="w-full h-full flex flex-col min-h-[300px]">
+                  <div className="w-full h-full flex flex-col min-h-[400px]">
                     {pdfRendering && (
                       <div className="flex items-center justify-center py-4 text-xs text-[#8a8a8a]">Renderowanie strony…</div>
                     )}
@@ -613,9 +557,7 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
                         >
                           <ChevronLeft size={14} /> Poprzednia
                         </button>
-                        <span className="text-xs text-[#8a8a8a] w-8 text-center">
-                          {pdfPage} / {pdfDoc.numPages}
-                        </span>
+                        <span className="text-xs text-[#8a8a8a] w-8 text-center">{pdfPage} / {pdfDoc.numPages}</span>
                         <button
                           onClick={() => renderPdfPage(Math.min(pdfDoc.numPages, pdfPage + 1))}
                           disabled={pdfPage >= pdfDoc.numPages || pdfRendering}
@@ -642,168 +584,156 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
                 )}
               </div>
             </div>
-
+            </div>
             <div className="lg:col-span-8 flex flex-col gap-4">
               <Card header={`Dane ${document.docType}`} className="flex-1">
                 <div className="p-4 space-y-3">
                   {document.docType === "Paragon sklepowy" && (
                     <div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <RenderField key="store" label="Sklep" />
-                        <RenderField key="date" label="Data" type="date" />
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Sklep</label><input value={form.store || ""} onChange={(e) => setField("store", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Data</label><input type="date" value={form.date || ""} onChange={(e) => setField("date", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <RenderField key="total" label="Suma (PLN)" />
-                        <RenderField key="receiptCategory" label="Kategoria paragonu" selectOptions={RECEIPT_CATEGORIES} />
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Suma (PLN)</label><input value={form.total || ""} onChange={(e) => setField("total", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Kategoria paragonu</label><select value={form.receiptCategory || ""} onChange={(e) => setField("receiptCategory", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]">{RECEIPT_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
                       </div>
-
-                      {/* Kategoria zakupionych towarów z automatycznej kategoryzacji */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">NIP sprzedawcy</label><input value={form.nip || ""} onChange={(e) => setField("nip", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Płatność</label><input value={form.płatność || ""} onChange={(e) => setField("płatność", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
+                      </div>
                       <div className="space-y-2">
                         <label className="text-xs font-bold text-[#8a8a8a] uppercase">Kategorie towarów na paragonie</label>
                         <div className="flex flex-wrap gap-2">
                           {kategoriaSummary.length > 0 ? (
                             kategoriaSummary.map((cat) => (
-                              <span key={cat.kategoria} className={`px-3 py-1.5 rounded text-xs font-bold border ${cat.pewność === "wysoka" ? "bg-[#1f2a1f]/40 border-[#22c55e]/50 text-[#22c55e]" : cat.pewność === "średnia" ? "bg-[#3a2a1f]/40 border-[#f59e0b]/50 text-[#f59e0b]" : "bg-[#2a1f1f]/40 border-[#ef4444]/50 text-[#ef4444]"}`}>
-                                {CATEGORY_LABELS[cat.kategoria]} ({cat.liczba})
-                              </span>
+                              <span key={cat.kategoria} className={`px-3 py-1.5 rounded text-xs font-bold border ${cat.pewność === "wysoka" ? "bg-[#1f2a1f]/40 border-[#22c55e]/50 text-[#22c55e]" : cat.pewność === "średnia" ? "bg-[#3a2a1f]/40 border-[#f59e0b]/50 text-[#f59e0b]" : "bg-[#2a1f1f]/40 border-[#ef4444]/50 text-[#ef4444]"}`}>{CATEGORY_LABELS[cat.kategoria]} ({cat.liczba})</span>
                             ))
                           ) : (
                             <span className="text-xs text-[#8a8a8a]">Nie rozpoznano kategorii produktów</span>
                           )}
                           {!wszystkiePewne && (
-                            <span className="text-[10px] text-[#f59e0b] flex items-center gap-1">
-                              <AlertCircle size={10} /> Niektóre produkty wymagają sprawdzenia
-                            </span>
+                            <span className="text-[10px] text-[#f59e0b] flex items-center gap-1"><AlertCircle size={10} /> Niektóre produkty wymagają sprawdzenia</span>
                           )}
                         </div>
                       </div>
                       <div className="space-y-1">
                         <label className="text-xs font-bold text-[#8a8a8a] uppercase">Opis</label>
-                        <textarea
-                          value={form.description || ""}
-                          onChange={(e) => setField("description", e.target.value)}
-                          rows={2}
-                          className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]"
-                        />
+                        <textarea value={form.description || ""} onChange={(e) => setField("description", e.target.value)} rows={2} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" />
                       </div>
                     </div>
                   )}
                   {document.docType === "Faktura/rachunek" && (
                     <div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <RenderField key="sprzedawca" label="Sprzedawca / dostawca" />
-                        <RenderField key="nip" label="NIP sprzedawcy" />
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Sprzedawca / dostawca</label><input value={form.sprzedawca || ""} onChange={(e) => setField("sprzedawca", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">NIP sprzedawcy</label><input value={form.nip || ""} onChange={(e) => setField("nip", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <RenderField key="numerFaktury" label="Numer faktury" />
-                        <RenderField key="dataWystawienia" label="Data wystawienia" type="date" />
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Numer faktury</label><input value={form.numerFaktury || ""} onChange={(e) => setField("numerFaktury", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Data wystawienia</label><input type="date" value={form.dataWystawienia || ""} onChange={(e) => setField("dataWystawienia", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <RenderField key="dataSprzedazy" label="Data sprzedaży" type="date" />
-                        <RenderField key="terminPłatności" label="Termin płatności" type="date" />
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Data sprzedaży</label><input type="date" value={form.dataSprzedazy || ""} onChange={(e) => setField("dataSprzedazy", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Termin płatności</label><input type="date" value={form.terminPłatności || ""} onChange={(e) => setField("terminPłatności", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <RenderField key="netto" label="Kwota netto" />
-                        <RenderField key="vat" label="VAT" />
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Kwota netto</label><input value={form.netto || ""} onChange={(e) => setField("netto", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">VAT</label><input value={form.vat || ""} onChange={(e) => setField("vat", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <RenderField key="brutto" label="Kwota brutto" />
-                        <RenderField key="pozostaleDoZaplaty" label="Pozostało do zapłaty" />
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Kwota brutto</label><input value={form.brutto || ""} onChange={(e) => setField("brutto", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Pozostało do zapłaty</label><input value={form.pozostaleDoZaplaty || ""} onChange={(e) => setField("pozostaleDoZaplaty", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
                       </div>
                     </div>
                   )}
                   {document.docType === "Pasek wypłaty" && (
                     <div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <RenderField key="pracodawca" label="Pracodawca" />
-                        <RenderField key="okresRozliczeniowy" label="Okres rozliczeniowy" />
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Pracodawca</label><input value={form.pracodawca || ""} onChange={(e) => setField("pracodawca", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Okres rozliczeniowy</label><input value={form.okresRozliczeniowy || ""} onChange={(e) => setField("okresRozliczeniowy", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <RenderField key="dataWypłaty" label="Data wypłaty" type="date" />
-                        <RenderField key="wynagrodzenieBrutto" label="Wynagrodzenie brutto" />
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Data wypłaty</label><input type="date" value={form.dataWypłaty || ""} onChange={(e) => setField("dataWypłaty", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Wynagrodzenie brutto</label><input value={form.wynagrodzenieBrutto || ""} onChange={(e) => setField("wynagrodzenieBrutto", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <RenderField key="wynagrodzenieNetto" label="Wynagrodzenie netto" />
-                        <RenderField key="skladnikiWypłaty" label="Inne składniki wypłaty" />
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Wynagrodzenie netto</label><input value={form.wynagrodzenieNetto || ""} onChange={(e) => setField("wynagrodzenieNetto", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Inne składniki wypłaty</label><input value={form.skladnikiWypłaty || ""} onChange={(e) => setField("skladnikiWypłaty", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <RenderField key="potrącenia" label="Potrącenia" />
-                        <RenderField key="kwotaWypłacona" label="Kwota wypłacona" />
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Potrącenia</label><input value={form.potrącenia || ""} onChange={(e) => setField("potrącenia", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Kwota wypłacona</label><input value={form.kwotaWypłacona || ""} onChange={(e) => setField("kwotaWypłacona", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
                       </div>
                     </div>
                   )}
                   {document.docType === "Umowa" && (
                     <div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <RenderField key="nazwa" label="Kontrahent / firma" />
-                        <RenderField key="rodzajUmowy" label="Rodzaj umowy" />
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Kontrahent / firma</label><input value={form.nazwa || ""} onChange={(e) => setField("nazwa", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Rodzaj umowy</label><input value={form.rodzajUmowy || ""} onChange={(e) => setField("rodzajUmowy", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <RenderField key="dataRozpoczęcia" label="Data rozpoczęcia" type="date" />
-                        <RenderField key="dataZakończenia" label="Data zakończenia" type="date" />
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Data rozpoczęcia</label><input type="date" value={form.dataRozpoczęcia || ""} onChange={(e) => setField("dataRozpoczęcia", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Data zakończenia</label><input type="date" value={form.dataZakończenia || ""} onChange={(e) => setField("dataZakończenia", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <RenderField key="okresObowiązywania" label="Okres obowiązywania" />
-                        <RenderField key="kwotaZobowiązania" label="Kwota zobowiązania" />
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Okres obowiązywania</label><input value={form.okresObowiązywania || ""} onChange={(e) => setField("okresObowiązywania", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Kwota zobowiązania</label><input value={form.kwotaZobowiązania || ""} onChange={(e) => setField("kwotaZobowiązania", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <RenderField key="częstotliwośćPłatności" label="Częstotliwość płatności" />
-                        <RenderField key="terminyPłatności" label="Terminy płatności" />
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Częstotliwość płatności</label><input value={form.częstotliwośćPłatności || ""} onChange={(e) => setField("częstotliwośćPłatności", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Terminy płatności</label><input value={form.terminyPłatności || ""} onChange={(e) => setField("terminyPłatności", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
                       </div>
                     </div>
                   )}
                   {document.docType === "Kredyt/harmonogram rat" && (
                     <div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <RenderField key="nazwa" label="Nazwa zobowiązania" />
-                        <RenderField key="kwotaRaty" label="Kwota raty" />
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Nazwa zobowiązania</label><input value={form.nazwa || ""} onChange={(e) => setField("nazwa", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Kwota raty</label><input value={form.kwotaRaty || ""} onChange={(e) => setField("kwotaRaty", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <RenderField key="liczbaRat" label="Liczba rat" />
-                        <RenderField key="pozostałeRat" label="Liczba rat pozostałych" />
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Liczba rat</label><input value={form.liczbaRat || ""} onChange={(e) => setField("liczbaRat", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Liczba rat pozostałych</label><input value={form.pozostałeRat || ""} onChange={(e) => setField("pozostałeRat", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <RenderField key="terminyRat" label="Terminy rat" />
-                        <RenderField key="saldo" label="Saldo pozostałe do spłaty" />
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Terminy rat</label><input value={form.terminyRat || ""} onChange={(e) => setField("terminyRat", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Saldo pozostałe do spłaty</label><input value={form.saldo || ""} onChange={(e) => setField("saldo", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
                       </div>
-                      <div className="space-y-1">
-                        <RenderField key="oprocentowanie" label="Oprocentowanie (%)" />
-                      </div>
+                      <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Oprocentowanie (%)</label><input value={form.oprocentowanie || ""} onChange={(e) => setField("oprocentowanie", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
                     </div>
                   )}
                   {document.docType === "Gwarancja/dowód zakupu" && (
                     <div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <RenderField key="produkt" label="Nazwa produktu" />
-                        <RenderField key="sklep" label="Sprzedawca" />
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Nazwa produktu</label><input value={form.produkt || ""} onChange={(e) => setField("produkt", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Sprzedawca</label><input value={form.sklep || ""} onChange={(e) => setField("sklep", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <RenderField key="dataZakupu" label="Data zakupu" type="date" />
-                        <RenderField key="okresMiesięcy" label="Okres gwarancji (miesiące)" />
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Data zakupu</label><input type="date" value={form.dataZakupu || ""} onChange={(e) => setField("dataZakupu", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Okres gwarancji (miesiące)</label><input value={form.okresMiesięcy || ""} onChange={(e) => setField("okresMiesięcy", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <RenderField key="dataKońca" label="Data końca gwarancji" type="date" />
-                        <RenderField key="cenaZakupu" label="Cena zakupu" />
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Data końca gwarancji</label><input type="date" value={form.dataKońca || ""} onChange={(e) => setField("dataKońca", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Cena zakupu</label><input value={form.cenaZakupu || ""} onChange={(e) => setField("cenaZakupu", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
                       </div>
                     </div>
                   )}
                   {document.docType === "Zakup internetowy" && (
                     <div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <RenderField key="nazwa" label="Nazwa zakupu" />
-                        <RenderField key="sklep" label="Sklep / sprzedawca" />
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Nazwa zakupu</label><input value={form.nazwa || ""} onChange={(e) => setField("nazwa", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Sklep / sprzedawca</label><input value={form.sklep || ""} onChange={(e) => setField("sklep", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <RenderField key="kwota" label="Kwota" />
-                        <RenderField key="data" label="Data" type="date" />
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Kwota</label><input value={form.kwota || ""} onChange={(e) => setField("kwota", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
+                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Data</label><input type="date" value={form.data || ""} onChange={(e) => setField("data", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
                       </div>
-                      <div className="space-y-1">
-                        <RenderField key="numerZamówienia" label="Numer zamówienia" />
-                      </div>
+                      <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Numer zamówienia</label><input value={form.numerZamówienia || ""} onChange={(e) => setField("numerZamówienia", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
                     </div>
                   )}
                 </div>
-              </Card>
               <Card header="Produkty paragonu" className="flex-1">
                 <div className="p-4 space-y-4">
                   <div className="p-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e]">
@@ -827,7 +757,7 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
                     )}
                   </div>
 
-                  <div className="max-h-64 overflow-y-auto border border-[#2a2a2a] rounded-xl bg-[#1e1e1e]">
+                  <div className="max-h-[400px] overflow-y-auto border border-[#2a2a2a] rounded-xl bg-[#1e1e1e]">
                     {items.length === 0 ? (
                       <div className="p-4 text-center text-xs text-[#8a8a8a]">Brak rozpoznanych pozycji. Dodaj je ręcznie poniżej.</div>
                     ) : (
@@ -856,21 +786,23 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
                   <div className="mt-3 p-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-xs text-[#8a8a8a] max-h-64 overflow-y-auto font-mono">{document.ocrText}</div>
                 )}
               </div>
+
+              <div className="bg-[#141414] border-t border-[#2a2a2a] px-6 py-4 shrink-0 flex items-center justify-between gap-2 mt-6">
+                <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
+                  <input type="checkbox" checked={rememberCorrection} onChange={(e) => setRememberCorrection(e.target.checked)} className="rounded border-[#2a2a2a] bg-[#1e1e1e] text-[#e61e1e] focus:ring-[#e61e1e]" />
+                  Zapamiętaj poprawki dla kolejnych importów
+                </label>
+                <div className="flex gap-2">
+                  <Button variant="ghost" onClick={onClose}>Anuluj</Button>
+                  <Button variant="primary" onClick={handleSave} disabled={saving}>
+                    {saving ? "Zapisywanie" : "Zapisz dokument"}
+                  </Button>
+                </div>
+              </div>
+              </Card>
             </div>
           </div>
         </div>
-        <div className="bg-[#141414] border-t border-[#2a2a2a] px-6 py-4 shrink-0 flex items-center justify-between gap-2">
-      <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
-        <input type="checkbox" checked={rememberCorrection} onChange={(e) => setRememberCorrection(e.target.checked)} className="rounded border-[#2a2a2a] bg-[#1e1e1e] text-[#e61e1e] focus:ring-[#e61e1e]" /> Zapamiętaj poprawki dla kolejnych importów
-      </label>
-      <div className="flex gap-2">
-        <Button variant="ghost" onClick={onClose}>Anuluj</Button>
-        <Button variant="primary" onClick={handleSave} disabled={saving}>
-          {saving ? "Zapisywanie" : "Zapisz dokument"}
-        </Button>
-      </div>
-    </div>
-        </div>
-  </Modal>
+    </Modal>
   );
 }

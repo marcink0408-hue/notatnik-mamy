@@ -3,7 +3,8 @@
 // oddziela nagłówek, sekcje VAT, rabaty i stopkę płatności.
 
 import type { OcrWord, OcrOverlay, OcrParsedResult, ReceiptItemOcr, ReceiptHeaderOcr } from "./receiptTypes";
-import { parseAmountPL, findAmountsPL, findDatesISO } from "@/utils/format";
+import { findAmountsPL, findDatesISO } from "@/utils/format";
+import { parseReceiptLine } from "./receiptLineParser";
 import { applyStoreCorrections } from "./storeProfiles";
 
 const SUMA_KEYWORDS = [
@@ -21,15 +22,6 @@ const SKIP_LINE_KEYWORDS = [
   /podatek|vat/i, /sprzedaż/i, /gotów|karta|blik|przelew/i,
   /reszta/i, /terminal/i, /kwota/i,
 ];
-
-function normText(s: string): string {
-  return s
-    .toUpperCase()
-    .replace(/[ĄĆĘŁŃÓŚŹŻ]/g, (c) => ({ Ą: "A", Ć: "C", Ę: "E", Ł: "L", Ń: "N", Ó: "O", Ś: "S", Ź: "Z", Ż: "Z" }[c] || c))
-    .replace(/[^A-Z0-9\s]/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
 
 function groupWordsIntoLines(overlay: OcrOverlay | undefined): { text: string; top: number; height: number; words: OcrWord[] }[] {
   if (!overlay?.Lines?.length) return [];
@@ -80,41 +72,6 @@ function isHeaderFooterLine(text: string): boolean {
   if (/^\d{1,2}:\d{2}/.test(text)) return true;
   if (/NIP/i.test(text)) return true;
   return false;
-}
-
-function looksLikeItemLine(text: string): boolean {
-  const t = normText(text);
-  const hasLetter = /[A-ZĄĆĘŁŃÓŚŹŻ]/.test(t);
-  const hasAmount = /\d+[.,]\d{1,2}/.test(text);
-  return hasLetter && hasAmount;
-}
-
-function parseItemAmounts(text: string): { qty: number | null; price: number | null; total: number | null } {
-  const amounts = findAmountsPL(text);
-  if (amounts.length < 2) return { qty: null, price: null, total: null };
-
-  const total = amounts[amounts.length - 1];
-
-  const qtyMatch = text.match(/^(\d+[.,]\d+|\d+)\s*[×x\*]\s*/);
-  let qty: number | null = null;
-  let price: number | null = null;
-
-  if (qtyMatch) {
-    qty = parseAmountPL(qtyMatch[1]);
-    const afterQty = text.slice(qtyMatch[0].length);
-    const priceMatch = afterQty.match(/^(\d+[.,]\d{1,4})\s*(?:zł|pln)?\s*(?:=\s*)?/i);
-    if (priceMatch) {
-      price = parseAmountPL(priceMatch[1]);
-    }
-  }
-
-  if (!price && amounts.length >= 2) {
-    price = amounts[amounts.length - 2];
-  }
-
-  if (!qty) qty = 1;
-
-  return { qty, price, total };
 }
 
 function extractNip(text: string): string | null {
@@ -213,29 +170,21 @@ export function parseOcrSpaceOverlay(
   for (const line of lines) {
     const text = line.text;
     if (isHeaderFooterLine(text)) continue;
-    if (!looksLikeItemLine(text)) continue;
 
-    const { qty, price, total } = parseItemAmounts(text);
-    if (!qty || !price || !total) continue;
-
-    const nazwa = text
-      .replace(/^\d+[.,]\d+|\d+\s*[×x\*]\s*/, "")
-      .replace(/\d+[.,]\d{1,4}\s*(?:zł|pln)?\s*=\s*\d+[.,]\d{1,4}\s*(?:zł|pln)?\s*$/i, "")
-      .replace(/\d+[.,]\d{1,4}\s*(?:zł|pln)?\s+\d+[.,]\d{1,4}\s*(?:zł|pln)?\s*$/i, "")
-      .trim();
-
-    const needsItemReview = Math.abs(qty * price - total) > Math.max(0.01, total * 0.05);
+    const parsedLine = parseReceiptLine(text);
+    if (!parsedLine) continue;
 
     items.push({
-      nazwa: nazwa || "Nieznany produkt",
-      ilość: qty,
-      cena: price,
-      wartość: total,
+      nazwa: parsedLine.nazwa || "Nieznany produkt",
+      ilość: parsedLine.ilość,
+      jednostka: parsedLine.jednostka,
+      cena: parsedLine.cena,
+      wartość: parsedLine.wartość,
       surowyWiersz: text,
       surowyTekstOcr: text,
       skorygowana: false,
-      needsReview: needsItemReview,
-      pewność: needsItemReview ? "niska" : "wysoka",
+      needsReview: parsedLine.needsReview,
+      pewność: parsedLine.pewność,
       kategoria: "Inne",
     });
   }
@@ -311,29 +260,21 @@ export function parseOcrSpaceFallback(
   for (const line of lines) {
     const text = line.text;
     if (isHeaderFooterLine(text)) continue;
-    if (!looksLikeItemLine(text)) continue;
 
-    const { qty, price, total } = parseItemAmounts(text);
-    if (!qty || !price || !total) continue;
-
-    const nazwa = text
-      .replace(/^\d+[.,]\d+|\d+\s*[×x\*]\s*/, "")
-      .replace(/\d+[.,]\d{1,4}\s*(?:zł|pln)?\s*=\s*\d+[.,]\d{1,4}\s*(?:zł|pln)?\s*$/i, "")
-      .replace(/\d+[.,]\d{1,4}\s*(?:zł|pln)?\s+\d+[.,]\d{1,4}\s*(?:zł|pln)?\s*$/i, "")
-      .trim();
-
-    const needsItemReview = Math.abs(qty * price - total) > Math.max(0.01, total * 0.05);
+    const parsedLine = parseReceiptLine(text);
+    if (!parsedLine) continue;
 
     items.push({
-      nazwa: nazwa || "Nieznany produkt",
-      ilość: qty,
-      cena: price,
-      wartość: total,
+      nazwa: parsedLine.nazwa || "Nieznany produkt",
+      ilość: parsedLine.ilość,
+      jednostka: parsedLine.jednostka,
+      cena: parsedLine.cena,
+      wartość: parsedLine.wartość,
       surowyWiersz: text,
       surowyTekstOcr: text,
       skorygowana: false,
-      needsReview: needsItemReview,
-      pewność: needsItemReview ? "niska" : "wysoka",
+      needsReview: parsedLine.needsReview,
+      pewność: parsedLine.pewność,
       kategoria: "Inne",
     });
   }

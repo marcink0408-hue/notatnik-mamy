@@ -6,7 +6,7 @@ import { createContext, useContext, useEffect, useState, useCallback, ReactNode,
 import { dbService, type StorageMode, type EntityKind, subscribeToasts, successToast, errorToast, currentMode, setStorageMode, exportAllData, exportAllDataOnline, importJsonDataLocal, importJsonDataOnline, validateImportSchema, checkFirebaseAvailability, COLLECTIONS } from "./db";
 import type {
   Transaction, Document, ReceiptItem, RecurringTemplate, Obligation, Warranty,
-  BudgetSnapshot, ProductAlias, ChangelogEntry, StoredEntity,
+  BudgetSnapshot, ProductAlias, ChangelogEntry, StoredEntity, OcrStoreTemplate,
 } from "./types";
 
 type EntityMap = {
@@ -17,13 +17,14 @@ type EntityMap = {
   obligations: Obligation[];
   warranties: Warranty[];
   aliases: ProductAlias[];
+  ocrStoreTemplates: OcrStoreTemplate[];
   budgetSnapshots: BudgetSnapshot[];
   changelog: ChangelogEntry[];
 };
 
 const KINDS: EntityKind[] = [
   "transactions", "documents", "receiptItems", "templates", "obligations",
-  "warranties", "aliases", "budgetSnapshots", "changelog",
+  "warranties", "aliases", "ocrStoreTemplates", "budgetSnapshots", "changelog",
 ];
 
 type Ctx = {
@@ -51,7 +52,7 @@ const StoreContext = createContext<Ctx | undefined>(undefined);
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<EntityMap>({
     transactions: [], documents: [], receiptItems: [], templates: [], obligations: [],
-    warranties: [], aliases: [], budgetSnapshots: [], changelog: [],
+    warranties: [], aliases: [], ocrStoreTemplates: [], budgetSnapshots: [], changelog: [],
   });
   const [loading, setLoading] = useState(true);
   const [storageMode, setStorageModeState] = useState<StorageMode>("online");

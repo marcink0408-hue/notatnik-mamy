@@ -39,6 +39,7 @@ export interface OcrSpaceResponse {
 export interface ReceiptItemOcr {
   nazwa: string;
   ilość: number;
+  jednostka: string | null; // np. "kg", "szt", "l", "ml"
   cena: number;
   wartość: number;
   surowyWiersz: string;

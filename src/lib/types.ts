@@ -122,8 +122,39 @@ export interface ProductAlias extends BaseEntity {
   rozpoznanyTekst: string; // znormalizowany tekst OCR
   poprawionaNazwa: string;
   kategoria: string;
-  sprzedawca?: string;
+  sprzedawca?: string; // NIP sprzedawcy (powiązanie aliasu ze sklepem, nie globalnie)
   zapamiętaneAutomatycznie: boolean;
+}
+
+// ---------- Szablon rozpoznawania paragonu sprzedawcy (po NIP) ----------
+
+export type UkładParagonu = "jednokolumnowy" | "wielokolumnowy" | "faktura" | "nieznany";
+
+export interface OcrKolumny {
+  nazwa?: number;      // typowa pozycja/szerokość kolumny nazwy produktu
+  ilość?: number;      // kolumna ilości
+  jednostka?: number;  // kolumna jednostki
+  cena?: number;       // kolumna ceny jednostkowej
+  wartość?: number;    // kolumna wartości pozycji
+}
+
+export interface OcrStoreTemplate extends BaseEntity {
+  id: string; // znormalizowany NIP sprzedawcy (klucz rekordu w Firebase)
+  nip: string;
+  nazwa: string;
+  układ: UkładParagonu;
+  kolumny: OcrKolumny;
+  regułyŁączeniaLinii: string[];     // np. "połącz wiersz z poprzednim, jeśli nie zaczyna się od litery"
+  regułyIlości: string[];            // np. "pierwsza liczba po nazwie to ilość; akceptuj ułamki kg"
+  regułyCen: string[];               // np. "cena jednostkowa znajduje się przed znakiem ="
+  regułyWartości: string[];          // np. "ostatnia liczba w wierszu to wartość pozycji"
+  regułySumy: string[];              // np. "RAZEM / SUMA / DO ZAPŁATY jako ostatnia kwota"
+  oznaczeniaVAT: string[];           // np. ["VAT 23%", "podatek VAT 8%"]
+  aliasyProduktów: Record<string, string>;   // rozpoznany OCR -> poprawiona nazwa (tylko dla tego NIP)
+  korektyOcr: Record<string, string>;        // zatwierdzone korekty typowych błędów OCR
+  dataUtworzenia: string;
+  dataOstatniejAktualizacji: string;
+  liczbaDokumentów: number;          // liczba poprawnie przetworzonych i zatwierdzonych dokumentów
 }
 
 // ---------- Dziennik zmian ----------
@@ -144,6 +175,7 @@ export type EntityKind =
   | "obligations"
   | "warranties"
   | "aliases"
+  | "ocrStoreTemplates"
   | "budgetSnapshots"
   | "changelog";
 
@@ -177,6 +209,7 @@ export const COLLECTION_PATHS: Record<EntityKind, string> = {
   obligations: "/notatnik/obligations",
   warranties: "/notatnik/warranties",
   aliases: "/notatnik/aliases",
+  ocrStoreTemplates: "/notatnik/ocr/storeTemplates",
   budgetSnapshots: "/notatnik/budgetSnapshots",
   changelog: "/notatnik/changelog",
 };

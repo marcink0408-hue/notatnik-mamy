@@ -5,8 +5,8 @@
 
 import type { DocumentType } from "../../types";
 import { ParserResult, ParsedField, pole, Pewność } from "./base";
+import { parseReceiptLine } from "@/lib/ocr/receiptLineParser";
 import {
-  parseAmountPL,
   parseDateToISO,
   parseTime,
   findDatesISO,
@@ -16,6 +16,7 @@ import {
 export interface ReceiptItemParsed {
   nazwa: string;
   ilość: number;
+  jednostka: string | null; // np. "kg", "szt", "l", "ml"
   cena: number;
   wartość: number;
   kategoria: string;
@@ -53,11 +54,6 @@ function cleanOcrLine(line: string): string {
 
 function normDigits(s: string): string {
   return s.replace(/[\s\-/\\]/g, "");
-}
-
-function toAmount(token: string | null | undefined): number | null {
-  if (token == null) return null;
-  return parseAmountPL(token);
 }
 
 function toDate(token: string | null | undefined): string | null {
@@ -210,99 +206,23 @@ function extractPłatność(lines: string[]): { value: string | null; pewność:
 
 // ---------- Parsowanie pozycji paragonu ----------
 
-// Formaty:
-// NAZWA 1,485 * 22,99 = 34,14
-// NAZWA 2 x 4,90 9,80
-// NAZWA 1,71 kg 9,50 16,25
-// NAZWA 16,25 (tylko wartość)
-
-const ITEM_RE_WITH_EQ =
-  /^(?<name>.+?)\s+(?<qty>\d+[.,]\d+|\d+)\s*[×x\*]\s*(?<price>\d+[.,]\d{1,4})\s*(?:zł|pln)?\s*=\s*(?<total>\d+[.,]\d{1,4})\s*(?:zł|pln)?\s*$/i;
-
-const ITEM_RE_WITHOUT_EQ =
-  /^(?<name>.+?)\s+(?<qty>\d+[.,]\d+|\d+)\s*(?:kg|szt|sztuki|l|ml|szt\.)?\s*(?<price>\d+[.,]\d{1,4})\s*(?:zł|pln)?\s+(?<total>\d+[.,]\d{1,4})\s*(?:zł|pln)?\s*$/i;
-
-const ITEM_RE_TOTAL_ONLY =
-  /^(?<name>.+?)\s+(?<total>\d+[.,]\d{1,4})\s*(?:zł|pln)?\s*$/i;
-
-const SKIP_LINE_RE =
-  /^(razem|suma|do zapł|do zapłac|total|należn|podatek|vat|gotów|karta|blik|nip|data|godzina|nr|numer|kasjer|kasa|fiskal|reszta|ka\s*\(\s*\)|zwrot|bon|paragon|terminal|transakcja|platn|sposób|sposob|gotówka|karta płatnicza|blik|przelew|reszta do|wydano|reszta)/i;
-
 function parseItems(lines: string[]): ReceiptItemParsed[] {
   const items: ReceiptItemParsed[] = [];
 
-  // Nazwa produktu musi zawierać co najmniej jedną literę (nie może być samymi cyframi/symbolami)
-  const HAS_LETTER_RE = /[a-ząćęłńóśźż]/i;
-
   for (const rawLine of lines) {
-    const line = cleanOcrLine(rawLine);
-    if (!line) continue;
-    const low = line.toLowerCase();
-    if (SKIP_LINE_RE.test(low)) continue;
-
-    // Próbuj format z "="
-    let m = line.match(ITEM_RE_WITH_EQ);
-    if (m && m.groups) {
-      const name = cleanOcrLine(m.groups.name);
-      if (!name || name.length < 2 || !HAS_LETTER_RE.test(name)) continue;
-      const qty = toAmount(m.groups.qty) || 1;
-      const price = toAmount(m.groups.price) || 0;
-      const total = toAmount(m.groups.total) || 0;
-      const needsReview = Math.abs(qty * price - total) > Math.max(0.01, total * 0.05);
-      items.push({
-        nazwa: name,
-        ilość: qty,
-        cena: price,
-        wartość: total,
-        kategoria: "inne",
-        pewność: needsReview ? "niska" : "wysoka",
-        surowyWiersz: line,
-        needsReview,
-      });
-      continue;
-    }
-
-    // Próbuj format bez "=" (qty price total)
-    m = line.match(ITEM_RE_WITHOUT_EQ);
-    if (m && m.groups) {
-      const name = cleanOcrLine(m.groups.name);
-      if (!name || name.length < 2 || !HAS_LETTER_RE.test(name)) continue;
-      const qty = toAmount(m.groups.qty) || 1;
-      const price = toAmount(m.groups.price) || 0;
-      const total = toAmount(m.groups.total) || 0;
-      if (qty <= 0 || price <= 0 || total <= 0) continue;
-      const needsReview = Math.abs(qty * price - total) > Math.max(0.01, total * 0.05);
-      items.push({
-        nazwa: name,
-        ilość: qty,
-        cena: price,
-        wartość: total,
-        kategoria: "inne",
-        pewność: needsReview ? "niska" : "wysoka",
-        surowyWiersz: line,
-        needsReview,
-      });
-      continue;
-    }
-
-    // Format tylko nazwa + wartość
-    m = line.match(ITEM_RE_TOTAL_ONLY);
-    if (m && m.groups) {
-      const name = cleanOcrLine(m.groups.name);
-      const total = toAmount(m.groups.total) || 0;
-      if (!name || name.length < 2 || !HAS_LETTER_RE.test(name)) continue;
-      if (/razem|suma|do zapł|total|należn/i.test(name.toLowerCase())) continue;
-      items.push({
-        nazwa: name,
-        ilość: 1,
-        cena: total,
-        wartość: total,
-        kategoria: "inne",
-        pewność: "średnia",
-        surowyWiersz: line,
-        needsReview: true,
-      });
-    }
+    const parsed = parseReceiptLine(rawLine);
+    if (!parsed) continue;
+    items.push({
+      nazwa: parsed.nazwa,
+      ilość: parsed.ilość,
+      jednostka: parsed.jednostka,
+      cena: parsed.cena,
+      wartość: parsed.wartość,
+      kategoria: "inne",
+      pewność: parsed.pewność,
+      surowyWiersz: parsed.surowyWiersz,
+      needsReview: parsed.needsReview,
+    });
   }
 
   return items;
