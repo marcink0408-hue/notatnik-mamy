@@ -95,7 +95,7 @@ function AppContent() {
           <aside className="hidden md:flex flex-shrink-0 border-r border-[#2a2a2a] w-64 bg-[#0a0a0a]">
             <Sidebar isOpen={true} onClose={() => {}} disableBackdrop />
           </aside>
-          <main className="flex-1 overflow-y-auto p-4 md:pl-0 min-h-0">
+          <main className="flex-1 overflow-y-auto p-4 md:pl-64 min-h-0">
             <MobileMenu isOpen={mobileMenuOpen} onClose={setMobileMenuOpen} />
             <SearchBar />
             <DataProvider>
