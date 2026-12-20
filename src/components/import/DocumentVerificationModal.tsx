@@ -135,9 +135,11 @@ export interface DocumentVerificationModalProps {
   aliases: ProductAlias[];
   onSave: (entry: any, docType: ImportDocumentType, aliasesToSave?: ProductAlias[]) => void;
   saving: boolean;
+  ocrSpaceStage?: string | null;
+  ocrSpaceStageText?: string;
 }
 
-export function DocumentVerificationModal({ isOpen, onClose, document, aliases, onSave, saving }: DocumentVerificationModalProps) {
+export function DocumentVerificationModal({ isOpen, onClose, document, aliases, onSave, saving, ocrSpaceStage, ocrSpaceStageText }: DocumentVerificationModalProps) {
   const { add } = useStore();
   const [initialized, setInitialized] = useState(false);
   const [showRawOcr, setShowRawOcr] = useState(false);
@@ -566,6 +568,17 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
           <div className="flex items-center gap-2 text-xs text-[#8a8a8a]">
             {document.file.name} · {(document.file.size / 1024).toFixed(1)} kB
           </div>
+          {document.ocrSpaceResponse && ocrSpaceStage && (
+            <div className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-xl p-3 mb-2">
+              <div className="flex items-center gap-2 mb-1">
+                <span className="text-xs font-bold text-[#e61e1e]">OCR.space</span>
+                <span className={`text-[10px] px-2 py-0.5 rounded ${ocrSpaceStage === "gotowe" ? "bg-[#1f2a1f]/40 text-[#22c55e]" : "bg-[#2a2a2a]/50 text-[#8a8a8a]"}`}>
+                  {ocrSpaceStage}
+                </span>
+              </div>
+              <div className="text-xs text-[#8a8a8a]">{ocrSpaceStageText || "Przetwarzanie…"}</div>
+            </div>
+          )}
         </div>
 
         <div className="flex-1 overflow-y-auto p-6 space-y-6">
