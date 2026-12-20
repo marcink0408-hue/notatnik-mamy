@@ -82,9 +82,9 @@ export function StorageBanner() {
           {mode === "unavailable" ? (
             <AlertCircle size={16} className="text-[#ef4444] shrink-0" />
           ) : (
-            <RefreshCw size={16} className="text-[#22c55e] animate-spin shrink-0" />
+            <RefreshCw size={16} className="text-[#22c55e] shrink-0" />
           )}
-          <span className="text-sm font-bold text-[#eaeaea] truncate leading-tight">
+          <span className="text-sm font-bold text-[#eaeaea] break-words max-w-none">
             {mode === "unavailable"
               ? "Baza online niedostępna: zapis nie jest wykonywany."
               : "Baza online ponownie dostępna – wykonaj synchronizację danych"}
@@ -104,7 +104,7 @@ export function StorageBanner() {
           )}
           {showSync && mode !== "unavailable" && (
             <Button variant="primary" size="sm" onClick={handleStartSync} disabled={syncing}>
-              <RefreshCw size={14} className="animate-spin" /> Synchronizuj dane
+              <RefreshCw size={14} className={syncing ? "animate-spin" : ""} /> Synchronizuj dane
             </Button>
           )}
           <Button variant="ghost" size="sm" onClick={handleExport}>
