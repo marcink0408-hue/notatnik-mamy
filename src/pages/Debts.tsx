@@ -14,6 +14,7 @@ import { ProgressBar } from "@/components/ui/ProgressBar";
 import { DeleteConfirm } from "@/components/ui/DeleteConfirm";
 import { ChangeLogView } from "@/components/ui/ChangeLogView";
 import { Plus, MinusCircle, Clock, CreditCard, FileText, ChevronRight } from "lucide-react";
+import FileUpload from "@/components/ui/FileUpload";
 
 type Installment = {
   id: string;

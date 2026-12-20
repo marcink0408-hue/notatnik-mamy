@@ -78,20 +78,20 @@ export function StorageBanner() {
   return (
     <div className="w-full border-b border-[#2a2a2a] bg-[#1a1a1a]">
       <div className="px-6 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 min-w-[0]">
           {mode === "unavailable" ? (
             <AlertCircle size={16} className="text-[#ef4444] shrink-0" />
           ) : (
             <RefreshCw size={16} className="text-[#22c55e] animate-spin shrink-0" />
           )}
-          <span className="text-sm font-bold text-[#eaeaea]">
+          <span className="text-sm font-bold text-[#eaeaea] truncate leading-tight">
             {mode === "unavailable"
               ? "Baza online niedostępna: zapis nie jest wykonywany."
               : "Baza online ponownie dostępna – wykonaj synchronizację danych"}
           </span>
-          {reason && <span className="text-xs text-[#8a8a8a]">({reason})</span>}
+          {reason && <span className="text-xs text-[#8a8a8a] shrink-0 whitespace-nowrap">({reason})</span>}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2 justify-end">
           {mode === "unavailable" && (
             <Button variant="ghost" size="sm" onClick={handleRetry} disabled={syncing}>
               {syncing ? <RefreshCw size={14} className="animate-spin" /> : <RefreshCw size={14} />} Ponów
