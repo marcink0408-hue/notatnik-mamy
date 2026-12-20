@@ -1,94 +1,206 @@
-﻿import { useMemo } from "react";
-import { useData } from "@/data/DataContext";
-import { formatPLN } from "@/utils/format";
+// Notatnik Mamy – Kalendarz (pages/Calendar.tsx).
+// Odczytuje dane wyłącznie ze wspólnego magazynu (useStore / @/lib/store).
+// Terminy rachunków, rat, końców gwarancji i umów.
+
+import { useMemo } from "react";
+import { useStore } from "@/lib/store";
+import { formatPLN, formatDatePL } from "@/utils/format";
 import { Card } from "@/components/ui/Card";
-import { ChartCard } from "@/components/ui/ChartCard";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Badge } from "@/components/ui/Badge";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line } from "recharts";
+import { Calendar as CalendarIcon, Clock, ShieldAlert, FileText, AlertCircle } from "lucide-react";
 
 export default function Calendar() {
-  const { expenses, incomes } = useData();
-  const safeExpenses = Array.isArray(expenses) ? expenses : [];
-  const safeIncomes = Array.isArray(incomes) ? incomes : [];
+  const { data } = useStore();
+  const templates = data.templates || [];
+  const obligations = data.obligations || [];
+  const warranties = data.warranties || [];
+  const transactions = data.transactions || [];
 
-  const byMonth = useMemo(() => {
-    const inc: Record<string, number> = {}; const exp: Record<string, number> = {};
-    safeIncomes.forEach(i => { const k = i.date.slice(0, 7); inc[k] = (inc[k] || 0) + i.amount; });
-    safeExpenses.forEach(e => { const k = e.date.slice(0, 7); exp[k] = (exp[k] || 0) + e.amount; });
-    const months = [...new Set([...Object.keys(inc), ...Object.keys(exp)])].sort();
-    return Array.from(months).map(m => ({ month: m, income: inc[m] || 0, expenses: exp[m] || 0 }));
-  }, [safeExpenses, safeIncomes]);
+  const today = new Date();
+  const todayStr = today.toISOString().slice(0, 10);
+
+  // Wszystkie nadchodzące terminy
+  const upcoming = useMemo(() => {
+    const items: Array<{ nazwa: string; data: string; kwota?: number; typ: "rachunek" | "rata" | "gwarancja" | "umowa"; opis?: string }> = [];
+
+    // Rachunki (templates) - dzień płatności w najbliższych 6 miesiącach
+    templates.forEach((t) => {
+      if (!t.aktywny) return;
+      for (let i = 0; i < 6; i++) {
+        const d = new Date(today.getFullYear(), today.getMonth() + i, t.dzieńPłatności);
+        if (d >= today) {
+          items.push({
+            nazwa: t.nazwa,
+            data: d.toISOString().slice(0, 10),
+            kwota: t.kwota,
+            typ: "rachunek",
+            opis: t.sprzedawca,
+          });
+          break;
+        }
+      }
+    });
+
+    // Raty (obligations harmonogram)
+    obligations.forEach((o) => {
+      o.harmonogram?.forEach((inst: any) => {
+        if (inst.status !== "zapłacona" && inst.data >= todayStr) {
+          items.push({
+            nazwa: o.nazwa + " – rata " + inst.numer,
+            data: inst.data,
+            kwota: inst.kwota,
+            typ: "rata",
+            opis: inst.status === "zaległa" ? "Zaległa" : "Oczekuje",
+          });
+        }
+      });
+    });
+
+    // Gwarancje (data wygaśnięcia)
+    warranties.forEach((w) => {
+      items.push({
+        nazwa: w.produkt + " – gwarancja",
+        data: w.dataWygaśnięcia,
+        typ: "gwarancja",
+        opis: w.sklep,
+      });
+    });
+
+    // Umowy (data końca)
+    obligations.forEach((o) => {
+      if (o.typ === "umowa") {
+        items.push({
+          nazwa: o.nazwa + " – koniec umowy",
+          data: o.dataKońca,
+          typ: "umowa",
+          opis: "Koniec umowy",
+        });
+      }
+    });
+
+    return items.sort((a, b) => a.data.localeCompare(b.data));
+  }, [templates, obligations, warranties, todayStr]);
+
+  // Grupowanie po dacie
+  const byDate = useMemo(() => {
+    const g: Record<string, typeof upcoming> = {};
+    upcoming.forEach((u) => {
+      if (!g[u.data]) g[u.data] = [];
+      g[u.data].push(u);
+    });
+    return Object.entries(g).sort((a, b) => a[0].localeCompare(b[0]));
+  }, [upcoming]);
+
+  const overdue = upcoming.filter((u) => u.data < todayStr);
+  const upcoming7 = upcoming.filter((u) => u.data >= todayStr && u.data <= new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h2 className="font-black text-2xl text-[#eaeaea]">Kalendarz</h2>
-          <p className="text-[#8a8a8a] text-sm">Przychody, wydatki i trendy w czasie</p>
+          <p className="text-[#8a8a8a] text-sm">Terminy rachunków, rat, końców gwarancji i umów</p>
         </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
         <div className="rounded-2xl border border-[#2a2a2a] bg-[#141414] p-6 text-center">
-          <div className="text-xs font-bold text-[#22c55e] uppercase">Przychody (wszechczas)</div>
-          <div className="text-3xl font-bold text-[#eaeaea]">{formatPLN(byMonth.reduce((a, b) => a + b.income, 0))}</div>
+          <div className="text-xs font-bold text-[#e61e1e] uppercase">Przeterminowane</div>
+          <div className="text-3xl font-bold text-[#eaeaea]">{overdue.length}</div>
         </div>
         <div className="rounded-2xl border border-[#2a2a2a] bg-[#141414] p-6 text-center">
-          <div className="text-xs font-bold text-[#ef4444] uppercase">Wydatki (wszechczas)</div>
-          <div className="text-3xl font-bold text-[#eaeaea]">{formatPLN(byMonth.reduce((a, b) => a + b.expenses, 0))}</div>
+          <div className="text-xs font-bold text-[#f59e0b] uppercase">W 7 dni</div>
+          <div className="text-3xl font-bold text-[#eaeaea]">{upcoming7.length}</div>
         </div>
         <div className="rounded-2xl border border-[#2a2a2a] bg-[#141414] p-6 text-center">
-          <div className="text-xs font-bold text-[#e61e1e] uppercase">Bilans (wszechczas)</div>
-          <div className="text-3xl font-bold text-[#eaeaea]">{formatPLN(byMonth.reduce((a, b) => a + b.income - b.expenses, 0))}</div>
+          <div className="text-xs font-bold text-[#eaeaea] uppercase">Wszystkie terminy</div>
+          <div className="text-3xl font-bold text-[#eaeaea]">{upcoming.length}</div>
         </div>
         <div className="rounded-2xl border border-[#2a2a2a] bg-[#141414] p-6 text-center">
-          <div className="text-xs font-bold text-[#f59e0b] uppercase">Średnia miesięczna</div>
-          <div className="text-3xl font-bold text-[#eaeaea]">{formatPLN(byMonth.length ? byMonth.reduce((a, b) => a + b.income - b.expenses, 0) / byMonth.length : 0)}</div>
+          <div className="text-xs font-bold text-[#fbbf24] uppercase">Następny termin</div>
+          <div className="text-3xl font-bold text-[#eaeaea]">{upcoming.length > 0 ? formatDatePL(upcoming[0].data) : "–"}</div>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div>
-          <Card header="Przychody vs wydatki">
+      {overdue.length > 0 && (
+        <Card header="Przeterminowane" className="border-[#ef4444]/50">
+          <div className="p-4 space-y-3">
+            {overdue.map((u) => (
+              <div key={u.data + u.nazwa} className="flex items-center justify-between p-3 rounded-xl border border-[#ef4444]/30 bg-[#2a1f1f]/40">
+                <div className="flex-1">
+                  <div className="font-bold text-[#eaeaea] text-sm">{u.nazwa}</div>
+                  <div className="text-xs text-[#8a8a8a]">{formatDatePL(u.data)} · {u.typ}</div>
+                  {u.opis && <div className="text-[10px] text-[#8a8a8a]">{u.opis}</div>}
+                </div>
+                <div className="text-right">
+                  <div className="font-bold text-[#ef4444]">{u.kwota ? formatPLN(u.kwota) : "–"}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <div className="lg:col-span-2">
+          <Card header="Nadchodzące terminy">
             <div className="p-4">
-              {byMonth.length ? (
-                <div className="h-72">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={byMonth}>
-                      <CartesianGrid vertical={false} />
-                      <XAxis dataKey="month" tick={{ fontSize: 10 }} />
-                      <YAxis tickFormatter={(v) => formatPLN(v).replace("PLN", "")} tick={{ fontSize: 10 }} />
-                      <Tooltip />
-                      <Bar name="Przychody" dataKey="income" fill="#22c55e" radius={[4, 4, 0, 0]} />
-                      <Bar name="Wydatki" dataKey="expenses" fill="#ef4444" radius={[4, 4, 0, 0]} />
-                    </BarChart>
-                  </ResponsiveContainer>
+              {byDate.length ? (
+                <div className="space-y-4">
+                  {byDate.map(([data, items]) => (
+                    <div key={data} className="space-y-2">
+                      <div className="px-4 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e]">
+                        <div className="font-bold text-[#eaeaea] text-sm">{formatDatePL(data)}</div>
+                      </div>
+                      {items.map((u) => (
+                        <div key={u.data + u.nazwa} className="flex items-center justify-between px-4 py-2 rounded-lg border border-[#2a2a2a]/50 bg-[#141414]">
+                          <div className="flex-1">
+                            <div className="text-sm text-[#eaeaea]">{u.nazwa}</div>
+                            <div className="text-xs text-[#8a8a8a]">{u.typ}{u.opis ? " · " + u.opis : ""}</div>
+                          </div>
+                          <div className="text-right">
+                            <div className="font-bold text-[#eaeaea]">{u.kwota ? formatPLN(u.kwota) : "–"}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ))}
                 </div>
               ) : (
-                <EmptyState icon={<Badge variant="default">-</Badge>} title="Brak danych" />
+                <EmptyState icon={<CalendarIcon size={32} strokeWidth={2} />} title="Brak terminów" description="Brak nadchodzących terminów rachunków, rat, gwarancji ani umów." />
               )}
             </div>
           </Card>
         </div>
+
         <div>
-          <Card header="Trend wydatków">
-            <div className="p-4">
-              {byMonth.length ? (
-                <div className="h-72">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <LineChart data={byMonth}>
-                      <CartesianGrid vertical={false} />
-                      <XAxis dataKey="month" tick={{ fontSize: 10 }} />
-                      <YAxis tickFormatter={(v) => formatPLN(v).replace("PLN", "")} tick={{ fontSize: 10 }} />
-                      <Tooltip />
-                      <Line type="monotone" dataKey="expenses" stroke="#ef4444" strokeWidth={3} dot />
-                    </LineChart>
-                  </ResponsiveContainer>
+          <Card header="Typy terminów">
+            <div className="p-4 space-y-4">
+              <div className="flex justify-between items-center p-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e]">
+                <div className="flex-1">
+                  <div className="font-bold text-[#eaeaea] text-sm">Rachunki cykliczne</div>
                 </div>
-              ) : (
-                <EmptyState icon={<Badge variant="default">-</Badge>} title="Brak danych" />
-              )}
+                <div className="text-right font-bold text-[#eaeaea]">{templates.filter((t: any) => t.aktywny).length}</div>
+              </div>
+              <div className="flex justify-between items-center p-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e]">
+                <div className="flex-1">
+                  <div className="font-bold text-[#eaeaea] text-sm">Raty kredytów</div>
+                </div>
+                <div className="text-right font-bold text-[#eaeaea]">{obligations.reduce((a: number, o: any) => a + o.harmonogram.filter((i: any) => i.status !== "zapłacona").length, 0)}</div>
+              </div>
+              <div className="flex justify-between items-center p-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e]">
+                <div className="flex-1">
+                  <div className="font-bold text-[#eaeaea] text-sm">Gwarancje</div>
+                </div>
+                <div className="text-right font-bold text-[#eaeaea]">{warranties.length}</div>
+              </div>
+              <div className="flex justify-between items-center p-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e]">
+                <div className="flex-1">
+                  <div className="font-bold text-[#eaeaea] text-sm">Umowy</div>
+                </div>
+                <div className="text-right font-bold text-[#eaeaea]">{obligations.filter((o: any) => o.typ === "umowa").length}</div>
+              </div>
             </div>
           </Card>
         </div>

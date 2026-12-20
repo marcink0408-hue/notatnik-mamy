@@ -3,23 +3,13 @@
 // Żadnych efektów ubocznych, żadnego podwajania kosztów.
 
 import type {
-  Transaction, Document, ReceiptItem, RecurringTemplate, Obligation, Warranty,
-  BudgetSnapshot, ProductAlias, ChangelogEntry, Direction, TransactionStatus,
-  InstallmentStatus,
+  Transaction, RecurringTemplate, Obligation, Warranty, ReceiptItem, ProductAlias, TransactionStatus,
 } from "./types";
 import { formatPLN } from "@/utils/format";
 
-const NOW_ISO = () => new Date().toISOString();
-
 const monthKey = (dateISO: string): string => dateISO.slice(0, 7); // YYYY-MM
 
-const isConfirmed = (status: TransactionStatus) => status === "potwierdzony";
-
-function addMonths(dateISO: string, n: number): string {
-  const d = new Date(dateISO + "T00:00:00");
-  d.setMonth(d.getMonth() + n);
-  return d.toISOString().slice(0, 7);
-}
+const isConfirmed = (status: TransactionStatus): boolean => status === "potwierdzony";
 
 function daysInMonth(year: number, month: number): number {
   return new Date(year, month, 0).getDate();
@@ -48,8 +38,6 @@ export function expandRecurring(
   let cursorY = fy;
   let cursorM = fm;
 
-  const paidTemplateIds = new Set(transactions.filter(t => t.templateId).map(t => t.templateId));
-
   for (const t of templates) {
     if (!t.aktywny) continue;
     let y = cursorY, m = cursorM;
@@ -60,7 +48,7 @@ export function expandRecurring(
         const jużZapłacone = transactions.some(tr =>
           tr.templateId === t.id && tr.status === "potwierdzony" && monthKey(tr.data) === mk
         );
-        if (!jużZapłacone && !paidTemplateIds.has(t.id)) {
+        if (!jużZapłacone) {
           out.push({
             id: `rec-${t.id}-${mk}`,
             templateId: t.id,
@@ -95,11 +83,6 @@ export function expandObligations(
 ): Array<{ id: string; obligationId: string; nazwa: string; kwota: number; data: string; numerRaty: number; źródło: "obligation" }> {
   const out: Array<{ id: string; obligationId: string; nazwa: string; kwota: number; data: string; numerRaty: number; źródło: "obligation" }> = [];
 
-  const [fy, fm] = fromMonth.split("-").map(Number);
-  const [ty, tm] = toMonth.split("-").map(Number);
-
-  const paidObligationIds = new Set(transactions.filter(t => t.obligationId).map(t => t.obligationId));
-
   for (const o of obligations) {
     for (const inst of o.harmonogram) {
       if (inst.status !== "oczekuje" && inst.status !== "zaległa") continue;
@@ -110,7 +93,7 @@ export function expandObligations(
         tr.obligationId === o.id && tr.status === "potwierdzony" && monthKey(tr.data) === mk
       );
       const powiązana = inst.powiązanaTransakcjaId ? transactions.find(t => t.id === inst.powiązanaTransakcjaId) : undefined;
-      if (jużZapłacona || powiązana || paidObligationIds.has(o.id)) continue;
+      if (jużZapłacona || powiązana) continue;
 
       out.push({
         id: `obl-${o.id}-${inst.numer}`,
@@ -134,28 +117,66 @@ export interface ReconcileMatch {
   nazwaŹródła: string;
 }
 
+const kwotaZbliżona = (a: number, b: number, tolerancjaRel = 0.1, tolerancjaAbs = 10): boolean => {
+  const diff = Math.abs(a - b);
+  return diff <= tolerancjaAbs || diff <= Math.max(a, b) * tolerancjaRel;
+};
+
 export function reconcile(
   transactions: Transaction[],
   templates: RecurringTemplate[],
   obligations: Obligation[]
 ): ReconcileMatch[] {
   const matches: ReconcileMatch[] = [];
+  const matchedTransactionIds = new Set<string>();
 
+  // Etap 1: dopasowanie po templateId / obligationId (transakcja już ma przypisane źródło)
   for (const t of transactions) {
     if (t.status !== "potwierdzony") continue;
     if (t.templateId) {
       const tmpl = templates.find(tm => tm.id === t.templateId);
       if (tmpl) {
         matches.push({ transakcja: t, powiązaneZ: "szablon", źródłoId: t.templateId, nazwaŹródła: tmpl.nazwa });
+        matchedTransactionIds.add(t.id);
       }
     }
     if (t.obligationId) {
       const obl = obligations.find(o => o.id === t.obligationId);
       if (obl) {
         matches.push({ transakcja: t, powiązaneZ: "obligation", źródłoId: t.obligationId, nazwaŹródła: obl.nazwa });
+        matchedTransactionIds.add(t.id);
       }
     }
   }
+
+  // Etap 2: dopasowanie transakcji bez przypisanego źródła do prognoz po okresie i zbliżonej kwocie
+  const recurring = expandRecurring(templates, transactions, "1900-01", "2100-12");
+  const obligationsExpanded = expandObligations(obligations, transactions, "1900-01", "2100-12");
+
+  const prognozy = [
+    ...recurring.map(r => ({ ...r, typ: "szablon" as const, źródłoId: r.templateId, nazwaŹródła: r.nazwa })),
+    ...obligationsExpanded.map(o => ({ ...o, typ: "obligation" as const, źródłoId: o.obligationId, nazwaŹródła: o.nazwa })),
+  ];
+
+  for (const t of transactions) {
+    if (t.status !== "potwierdzony") continue;
+    if (matchedTransactionIds.has(t.id)) continue;
+    if (t.templateId || t.obligationId) continue;
+
+    const mk = monthKey(t.data);
+    const kandydaci = prognozy.filter(p => p.data.slice(0, 7) === mk && kwotaZbliżona(p.kwota, t.kwota));
+    if (kandydaci.length > 0) {
+      const najlepszy = kandydaci[0];
+      matches.push({
+        transakcja: t,
+        powiązaneZ: najlepszy.typ,
+        źródłoId: najlepszy.źródłoId,
+        nazwaŹródła: najlepszy.nazwaŹródła,
+      });
+      matchedTransactionIds.add(t.id);
+    }
+  }
+
   return matches;
 }
 
@@ -182,7 +203,7 @@ export function computeBudget(
   }
 ): BudgetResult {
   const { transactions, templates, obligations } = data;
-  const confirmed = transactions.filter(isConfirmed);
+  const confirmed = transactions.filter(t => isConfirmed(t.status));
   const pominięte = transactions.filter(t => t.status !== "potwierdzony");
 
   const prognozowanePrzychody = confirmed
@@ -246,8 +267,8 @@ export function computeAnalysis(
     aliases: ProductAlias[];
   }
 ): AnalysisResult {
-  const { transactions, receiptItems, aliases } = data;
-  const confirmed = transactions.filter(isConfirmed);
+  const { transactions, receiptItems } = data;
+  const confirmed = transactions.filter(t => isConfirmed(t.status));
   const wydatki = confirmed.filter(t => t.kierunek === "wydatek");
   const przychody = confirmed.filter(t => t.kierunek === "przychód");
 

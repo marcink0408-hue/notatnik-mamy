@@ -23,16 +23,16 @@ export default function Budget() {
   const handleRecalculate = async () => {
     setSaving(true);
     try {
-      await add("budgetSnapshots", {
-        miesic: month,
+      await add("budgetSnapshots" as any, {
+        miesiąc: month,
         czasPrzeliczenia: new Date().toISOString(),
         prognozowanePrzychody: budget.prognozowanePrzychody,
         wydatkiCykliczne: budget.wydatkiCykliczne,
         raty: budget.raty,
         rachunki: budget.rachunki,
-        pozostayBudet: budget.pozostayBudet,
-        liczbaPominitych: budget.liczbaPominitych,
-      });
+        pozostałyBudżet: budget.pozostałyBudżet,
+        liczbaPominiętych: budget.liczbaPominiętych,
+      } as any);
     } finally {
       setSaving(false);
     }
@@ -53,11 +53,11 @@ export default function Budget() {
         </div>
       </div>
 
-      {budget.liczbaPominitych > 0 && (
+      {(budget as any).liczbaPominiętych > 0 && (
         <div className="rounded-xl border border-[#f59e0b]/30 bg-[#3a2a1f]/30 p-3">
           <div className="flex items-start gap-2 text-xs text-[#f59e0b] font-bold">
             <AlertCircle size={14} className="mr-1 shrink-0" />
-            <span>{budget.liczbaPominitych} rekord(ów) o statusie "do uzupenienia" zostao pominitych w obliczeniach.</span>
+            <span>{(budget as any).liczbaPominiętych} rekord(ów) o statusie "do uzupełnienia" zostało pominiętych w obliczeniach.</span>
           </div>
         </div>
       )}
@@ -81,16 +81,16 @@ export default function Budget() {
         </Card>
         <Card className="text-center p-5 border-[#22c55e]">
           <div className="text-xs font-bold text-[#22c55e] uppercase">Pozostay budet</div>
-          <div className="text-3xl font-bold text-[#22c55e]">{formatPLN(budget.pozostayBudet)}</div>
+          <div className="text-3xl font-bold text-[#22c55e]">{formatPLN((budget as any).pozostałyBudżet)}</div>
         </Card>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card header="Nadchodzce wydatki">
           <div className="p-4">
-            {budget.nadchodzce.length ? (
+            {(budget as any).nadchodzące.length ? (
               <div className="space-y-2">
-                {budget.nadchodzce.map((n) => (
+                {(budget as any).nadchodzące.map((n: any) => (
                   <div key={n.data + n.nazwa} className="flex justify-between p-2 rounded-lg border border-[#2a2a2a] bg-[#1e1e1e]">
                     <div>
                       <div className="font-bold text-[#eaeaea] text-sm">{n.nazwa}</div>
@@ -109,9 +109,9 @@ export default function Budget() {
         </Card>
         <Card header="Pominite rekordy (do uzupenienia)">
           <div className="p-4">
-            {budget.pominite.length ? (
+            {(budget as any).pominięte.length ? (
               <div className="space-y-2">
-                {budget.pominite.map((t) => (
+                {(budget as any).pominięte.map((t: any) => (
                   <div key={t.id} className="flex justify-between p-2 rounded-lg border border-[#2a2a2a] bg-[#1e1e1e]">
                     <div className="text-[#eaeaea] text-sm">{t.sprzedawca || t.kategoria}</div>
                     <div className="text-right text-[11px] text-[#f59e0b]">do uzupenienia</div>

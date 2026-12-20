@@ -14,7 +14,10 @@ export const NAV_ITEMS = [
   { path: "/dlugi", label: "Długi", icon: "minus-circle" },
   { path: "/analiza", label: "Analiza", icon: "bar-chart-2" },
   { path: "/kalendarz", label: "Kalendarz", icon: "calendar" },
+  { path: "/gwarancje", label: "Gwarancje", icon: "shield-alert" },
+  { path: "/umowy", label: "Umowy i kredyty", icon: "file-text" },
   { path: "/budzet", label: "Budżet", icon: "save" },
+  { path: "/budzet-historia", label: "Historia budżetu", icon: "clock" },
 ] as const;
 
 export type NavItem = (typeof NAV_ITEMS)[number];

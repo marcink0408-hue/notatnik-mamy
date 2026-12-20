@@ -12,7 +12,8 @@ import {
   Scan,
   Save,
   Archive,
-  Search,
+  ShieldAlert,
+  Clock,
 } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { NAV_ITEMS } from "@/config/appConfig";
@@ -30,7 +31,8 @@ const ICONS: Record<string, React.ReactNode> = {
   scan: <Scan size={20} />,
   save: <Save size={20} />,
   archive: <Archive size={20} />,
-  search: <Search size={20} />,
+  "shield-alert": <ShieldAlert size={20} />,
+  clock: <Clock size={20} />,
 };
 
 export default function Sidebar({ isOpen, onClose, disableBackdrop }: { isOpen: boolean; onClose: () => void; disableBackdrop?: boolean }) {

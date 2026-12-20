@@ -1,5 +1,9 @@
-﻿import { useState, useCallback, useMemo } from "react";
-import { useData } from "@/data/DataContext";
+// Notatnik Mamy – Wydatki (pages/Expenses.tsx).
+// Widok czyta i edytuje wyłącznie przez wspólny magazyn (useStore / @/lib/store).
+// Każdy wydatek to transakcja o kierunku "wydatek".
+
+import { useState, useCallback, useMemo } from "react";
+import { useStore } from "@/lib/store";
 import { formatPLN, formatDatePL } from "@/utils/format";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -7,89 +11,156 @@ import { Modal } from "@/components/ui/Modal";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { FileUpload } from "@/components/ui/FileUpload";
+import { DeleteConfirm } from "@/components/ui/DeleteConfirm";
+import { ChangeLogView } from "@/components/ui/ChangeLogView";
 import { Plus, CreditCard } from "lucide-react";
-import { dbService } from "@/services/database";
 
 const DEFAULT_CATEGORIES = ["Jedzenie", "Dom", "Transport", "Zdrowie", "Rozrywka", "Ubrania", "Rachunki", "Inne"];
+const PERIODS = ["miesiąc", "kwartał", "rok"] as const;
+const PAY_STATUS = ["opłacone", "nieopłacone"] as const;
 
 export default function Expenses() {
-  const { expenses, addRecord, updateRecord, removeRecord, categories } = useData();
+  const { data, add, set: setRecord, update, remove, getChangelogFor } = useStore();
+  const transactions = data.transactions || [];
+  const templates = data.templates || [];
+
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [catFilter, setCatFilter] = useState("");
-  const [form, setForm] = useState({ name: "", amount: 0, date: "", category: "Inne", description: "", store: "", fileId: "", fileName: "", fileType: "", fileSize: 0 });
-  const [preparedFile, setPreparedFile] = useState<{ file: File; dataUrl: string } | null>(null);
+  const [statusFilter, setStatusFilter] = useState("");
+  const [form, setForm] = useState({
+    sprzedawca: "",
+    kwota: 0,
+    data: "",
+    kategoria: "Inne",
+    opis: "",
+    kanał: "stacjonarny" as const,
+    cykliczny: false,
+    okres: "miesiąc" as const,
+    dzieńPłatności: 1,
+    statusOpłacenia: "nieopłacone" as const,
+  });
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [deleteName, setDeleteName] = useState("");
+  const [deleteRelated, setDeleteRelated] = useState({ count: 0, types: [] as string[] });
+  const [logId, setLogId] = useState<string | null>(null);
+  const [logTyp, setLogTyp] = useState("");
 
   const availableCats = useMemo(() => {
-    const catNames = categories.map(c => c.name);
+    const catNames = [...new Set(transactions.map((t) => t.kategoria))];
     return [...new Set([...DEFAULT_CATEGORIES, ...catNames])];
-  }, [categories]);
+  }, [transactions]);
 
-  const filtered = useMemo(() => expenses.filter(e => {
-    const matchSearch = search ? e.name.toLowerCase().includes(search.toLowerCase()) || (e.store || "").toLowerCase().includes(search.toLowerCase()) : true;
-    const matchCat = catFilter ? e.category === catFilter : true;
-    return matchSearch && matchCat;
-  }), [expenses, search, catFilter]);
+  const expenses = transactions.filter((t) => t.kierunek === "wydatek");
 
-  const handleFilePrepared = useCallback((file: File, dataUrl: string | null) => {
-    if (dataUrl) {
-      setPreparedFile({ file, dataUrl });
-    } else {
-      setPreparedFile(null);
-    }
-  }, []);
+  const filtered = useMemo(() => {
+    return expenses.filter((e) => {
+      const matchSearch = search
+        ? (e.sprzedawca || "").toLowerCase().includes(search.toLowerCase()) ||
+          (e.kategoria || "").toLowerCase().includes(search.toLowerCase()) ||
+          (e.opis || "").toLowerCase().includes(search.toLowerCase())
+        : true;
+      const matchCat = catFilter ? e.kategoria === catFilter : true;
+      const matchStatus = statusFilter ? e.statusOpłacenia === statusFilter : true;
+      return matchSearch && matchCat && matchStatus;
+    });
+  }, [expenses, search, catFilter, statusFilter]);
 
   const handleSave = useCallback(async () => {
     const missing: string[] = [];
-    if (!form.name) missing.push("nazwę");
-    if (!form.amount) missing.push("kwotę");
-    if (!form.date) missing.push("datę");
+    if (!form.sprzedawca) missing.push("sprzedawcę");
+    if (!form.kwota) missing.push("kwotę");
+    if (!form.data) missing.push("datę");
     if (missing.length) return alert("Uzupełnij wymagane pola: " + missing.join(", ") + ".");
 
-    let fileId = form.fileId;
-
-    if (preparedFile && !fileId) {
-      try {
-        const newFileId = Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
-        await dbService.setFile(newFileId, preparedFile.file.name, preparedFile.file.type, preparedFile.file.size, preparedFile.dataUrl);
-        fileId = newFileId;
-      } catch (err) {
-        alert("Nie udało się załączyć pliku, ale wydatek zostanie zapisany bez załącznika: " + (err as Error).message);
-      }
-    }
-
-    const entry = {
-      name: form.name,
-      amount: form.amount,
-      date: form.date,
-      category: form.category,
-      description: form.description,
-      store: form.store,
-      fileId,
-      fileName: preparedFile?.file.name || form.fileName,
-      fileType: preparedFile?.file.type || form.fileType,
-      fileSize: preparedFile?.file.size || form.fileSize,
+    const entry: any = {
+      data: form.data,
+      kwota: form.kwota,
+      kierunek: "wydatek" as const,
+      kategoria: form.kategoria,
+      sprzedawca: form.sprzedawca,
+      kanał: form.kanał,
+      status: "potwierdzony" as const,
+      opis: form.opis,
     };
+    if (form.cykliczny) {
+      entry.templateId = undefined;
+      entry.cyklOkres = form.okres;
+      entry.cyklDzieńPłatności = form.dzieńPłatności;
+      entry.statusOpłacenia = form.statusOpłacenia;
+      await add("templates", {
+        nazwa: form.sprzedawca,
+        kwota: form.kwota,
+        okres: form.okres,
+        dzieńPłatności: form.dzieńPłatności,
+        kategoria: form.kategoria,
+        sprzedawca: form.sprzedawca,
+        aktywny: true,
+      } as any);
+    } else {
+      entry.statusOpłacenia = form.statusOpłacenia;
+    }
 
     if (editingId) {
-      updateRecord("expenses", editingId, entry).then(() => setOpen(false)).catch(() => {});
+      await update("transactions", editingId, entry as any);
     } else {
-      addRecord("expenses", entry).then(() => setOpen(false)).catch(() => {});
+      await add("transactions", entry as any);
     }
-  }, [form, editingId, addRecord, updateRecord, preparedFile]);
+    setOpen(false);
+  }, [form, editingId, add, update]);
 
   const handleEdit = (e: any) => {
-    setForm({ name: e.name, amount: e.amount, date: e.date, category: e.category, description: e.description || "", store: e.store || "", fileId: e.fileId || "", fileName: e.fileName || "", fileType: e.fileType || "", fileSize: e.fileSize || 0 });
+    setForm({
+      sprzedawca: e.sprzedawca || "",
+      kwota: e.kwota,
+      data: e.data,
+      kategoria: e.kategoria,
+      opis: e.opis || "",
+      kanał: e.kanał || "stacjonarny",
+      cykliczny: !!e.templateId,
+      okres: e.cyklOkres || "miesiąc",
+      dzieńPłatności: e.cyklDzieńPłatności || 1,
+      statusOpłacenia: e.statusOpłacenia || "nieopłacone",
+    });
     setEditingId(e.id);
-    setPreparedFile(null);
     setOpen(true);
   };
 
-  const handleDelete = (id: string) => {
-    if (!confirm("Na pewno usunąć wydatek?")) return;
-    removeRecord("expenses", id).catch(() => {});
+  const handleDelete = (id: string, name: string) => {
+    const receiptItems = data.receiptItems || [];
+    const relatedItems = receiptItems.filter((i) => i.transactionId === id);
+    setDeleteId(id);
+    setDeleteName(name);
+    setDeleteRelated({
+      count: relatedItems.length,
+      types: relatedItems.length ? ["pozycje paragonu"] : [],
+    });
+    setOpen(false);
+  };
+
+  const handleDeleteConfirmed = async (option: "detach" | "cascade" | "cancel") => {
+    if (!deleteId) return;
+    if (option === "cancel") {
+      setDeleteId(null);
+      return;
+    }
+    if (option === "cascade") {
+      const receiptItems = data.receiptItems || [];
+      const relatedItems = receiptItems.filter((i) => i.transactionId === deleteId);
+      for (const item of relatedItems) {
+        await remove("receiptItems", item.id);
+      }
+    }
+    await remove("transactions", deleteId);
+    setDeleteId(null);
+    setDeleteName("");
+    setDeleteRelated({ count: 0, types: [] });
+  };
+
+  const handleShowLog = (id: string) => {
+    setLogId(id);
+    setLogTyp("transakcja");
   };
 
   return (
@@ -97,9 +168,9 @@ export default function Expenses() {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h2 className="font-black text-2xl text-[#eaeaea]">Wydatki</h2>
-          <p className="text-[#8a8a8a] text-sm">Pełna obsługa wydatków: dodawanie, edycja, usuwanie, kategorie, dokumenty</p>
+          <p className="text-[#8a8a8a] text-sm">Pełna obsługa wydatków: dodawanie, edycja, usuwanie, kategorie</p>
         </div>
-        <Button variant="primary" onClick={() => { setForm({ name: "", amount: 0, date: "", category: "Inne", description: "", store: "", fileId: "", fileName: "", fileType: "", fileSize: 0 }); setEditingId(null); setPreparedFile(null); setOpen(true); }}>
+        <Button variant="primary" onClick={() => { setForm({ sprzedawca: "", kwota: 0, data: "", kategoria: "Inne", opis: "", kanał: "stacjonarny" }); setEditingId(null); setOpen(true); }}>
           <Plus size={20} /> Dodaj wydatek
         </Button>
       </div>
@@ -107,29 +178,42 @@ export default function Expenses() {
       <Card>
         <div className="p-4">
           <div className="flex gap-3 mb-6">
-            <Input label="Szukaj wydatków" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Nazwa lub sklep…" className="flex-1" />
+            <Input label="Szukaj wydatków" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Sprzedawca, kategoria lub opis…" className="flex-1" />
             <select value={catFilter} onChange={(e) => setCatFilter(e.target.value)} className="w-full px-4 py-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] font-bold outline-none focus:border-[#e61e1e]">
               <option value="">Wszystkie kategorie</option>
-              {availableCats.map(c => <option key={c} value={c}>{c}</option>)}
+              {availableCats.map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="w-full px-4 py-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] font-bold outline-none focus:border-[#e61e1e]">
+              <option value="">Wszystkie</option>
+              <option value="opłacone">Opłacone</option>
+              <option value="nieopłacone">Nieopłacone</option>
             </select>
           </div>
           {filtered.length ? (
             <div className="space-y-2">
-              {filtered.map(e => (
+              {filtered.map((e) => (
                 <div key={e.id} className="flex items-center justify-between p-3 rounded-xl border border-[#2a2a2a] bg-[#141414]">
                   <div className="flex-1">
-                    <div className="font-bold text-[#eaeaea] text-sm">{e.name}</div>
-                    <div className="text-xs text-[#8a8a8a]">{formatDatePL(e.date)} {e.store ? " · " + e.store : ""}</div>
+                    <div className="font-bold text-[#eaeaea] text-sm">{e.sprzedawca || e.kategoria}</div>
+                    <div className="text-xs text-[#8a8a8a]">{formatDatePL(e.data)} {e.sprzedawca ? " · " + e.sprzedawca : ""}</div>
                     <div className="mt-1 flex items-center gap-1">
-                      <Badge variant="expense">{e.category}</Badge>
-                      {e.fileId && <Badge variant="document">Dokument</Badge>}
+                      <Badge variant="expense">{e.kategoria}</Badge>
+                      {e.cyklOkres && (
+                        <span className="px-2 py-0.5 rounded border border-[#f59e0b]/50 text-[#fbbf24] text-[10px] font-bold">cykliczny ({e.cyklOkres})</span>
+                      )}
+                      <button onClick={(ev) => { ev.stopPropagation(); handleShowLog(e.id); }} className="text-[10px] text-[#8a8a8a] underline hover:text-white">Historia</button>
                     </div>
                   </div>
                   <div className="text-right">
-                    <div className="font-bold text-[#ef4444]">-{formatPLN(e.amount)}</div>
+                    <div className={`font-bold ${e.statusOpłacenia === "opłacone" ? "text-[#22c55e]" : "text-[#ef4444]"}`}>
+                      -{formatPLN(e.kwota)}
+                    </div>
                     <div className="flex gap-1 mt-1">
-                      <Button variant="ghost" size="sm" onClick={() => handleEdit(e)}>Edytuj</Button>
-                      <Button variant="danger" size="sm" onClick={() => handleDelete(e.id)}>Usuń</Button>
+                      <Badge variant={e.statusOpłacenia === "opłacone" ? "default" : "expense"} className="text-[10px]">{e.statusOpłacenia}</Badge>
+                      <Button variant="ghost" size="sm" onClick={(ev) => { ev.stopPropagation(); handleEdit(e); }}>Edytuj</Button>
+                      <Button variant="danger" size="sm" onClick={(ev) => { ev.stopPropagation(); handleDelete(e.id, e.sprzedawca || e.kategoria); }}>Usuń</Button>
                     </div>
                   </div>
                 </div>
@@ -143,30 +227,46 @@ export default function Expenses() {
 
       <Modal isOpen={open} onClose={() => setOpen(false)} title={editingId ? "Edytuj wydatek" : "Nowy wydatek"}>
         <div className="space-y-4">
-          <Input label="Nazwa" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+          <Input label="Sprzedawca" value={form.sprzedawca} onChange={(e) => setForm({ ...form, sprzedawca: e.target.value })} />
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Input label="Kwota (PLN)" type="number" value={form.amount} onChange={(e) => setForm({ ...form, amount: parseFloat(e.target.value) || 0 })} />
-            <Input label="Data" type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
+            <Input label="Kwota (PLN)" type="number" value={form.kwota} onChange={(e) => setForm({ ...form, kwota: parseFloat(e.target.value) || 0 })} />
+            <Input label="Data" type="date" value={form.data} onChange={(e) => setForm({ ...form, data: e.target.value })} />
           </div>
-          <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="w-full px-4 py-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] font-bold outline-none focus:border-[#e61e1e]">
-            {availableCats.map(c => <option key={c} value={c}>{c}</option>)}
+          <select value={form.kategoria} onChange={(e) => setForm({ ...form, kategoria: e.target.value })} className="w-full px-4 py-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] font-bold outline-none focus:border-[#e61e1e]">
+            {availableCats.map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
           </select>
-          <Input label="Sklep (opcjonalnie)" value={form.store} onChange={(e) => setForm({ ...form, store: e.target.value })} />
-          <Input label="Opis (opcjonalnie)" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={3} />
-          <div className="pt-2">
-            <FileUpload accept="image/*,application/pdf" label="Paragon / dokument" onFilePrepared={handleFilePrepared} selectedFile={preparedFile ? preparedFile.file : null} onRemove={() => { setPreparedFile(null); setForm({ ...form, fileId: "", fileName: "", fileType: "", fileSize: 0 }); }} />
+          <Input label="Opis (opcjonalnie)" value={form.opis} onChange={(e) => setForm({ ...form, opis: e.target.value })} />
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input type="checkbox" checked={form.cykliczny} onChange={(e) => setForm({ ...form, cykliczny: e.target.checked })} className="rounded border-[#2a2a2a] bg-[#1e1e1e] text-[#e61e1e] focus:ring-[#e61e1e]"/> Cykliczny
+            </label>
+            <select value={form.okres} onChange={(e) => setForm({ ...form, okres: e.target.value })} disabled={!form.cykliczny} className="w-full px-4 py-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] font-bold outline-none focus:border-[#e61e1e]">
+              {PERIODS.map((p) => <option key={p} value={p}>{p}</option>)}
+            </select>
+            <Input label="Dzień płatności" type="number" min="1" max="31" value={form.dzieńPłatności} onChange={(e) => setForm({ ...form, dzieńPłatności: parseInt(e.target.value) || 1 })} disabled={!form.cykliczny} />
           </div>
-          {preparedFile && (
-            <div className="mt-2 p-2 rounded-lg border border-[#2a2a2a] bg-[#1e1e1e] text-xs text-[#8a8a8a]">
-              {preparedFile.file.name} ({(preparedFile.file.size / 1024).toFixed(1)} kB) gotowy do przesłania
-            </div>
-          )}
+          <select value={form.statusOpłacenia} onChange={(e) => setForm({ ...form, statusOpłacenia: e.target.value })} className="w-full px-4 py-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] font-bold outline-none focus:border-[#e61e1e]">
+            {PAY_STATUS.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setOpen(false)}>Anuluj</Button>
             <Button variant="primary" onClick={handleSave}>{editingId ? "Zapisz zmiany" : "Dodaj wydatek"}</Button>
           </div>
         </div>
       </Modal>
+
+      <DeleteConfirm
+        isOpen={!!deleteId}
+        onClose={() => { setDeleteId(null); setDeleteName(""); setDeleteRelated({ count: 0, types: [] }); }}
+        onDelete={handleDeleteConfirmed}
+        recordName={deleteName}
+        relatedCount={deleteRelated.count}
+        relatedTypes={deleteRelated.types}
+      />
+
+      <ChangeLogView isOpen={!!logId} onClose={() => setLogId(null)} rekordId={logId || ""} _typ={logTyp} />
     </div>
   );
 }

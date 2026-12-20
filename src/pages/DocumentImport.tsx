@@ -1,253 +1,217 @@
-import { useState, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
-import { useData } from "@/data/DataContext";
+// Notatnik Mamy – Import dokumentów (pages/DocumentImport.tsx).
+// Widok czyta i zapisuje wyłącznie przez wspólny magazyn (useStore / @/lib/store).
+// Jeden punkt wejścia dla importu – wszystkie zakładki czytają z magazynu.
+
+import { useState, useCallback, useMemo, useEffect } from "react";
+import { useStore } from "@/lib/store";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ProgressBar } from "@/components/ui/ProgressBar";
-import { FileDropZone } from "@/components/import/FileDropZone";
-import { VerificationForm } from "@/components/import/VerificationForm";
-import { recognizeFile, classifyDocument, parseReceipt, type DocumentCategory, type OcrPageResult } from "@/services/ocr";
-import { FileText, Scan, AlertCircle, CheckCircle2, Loader2, ArrowRight, Badge } from "lucide-react";
+import { DocumentTypeSelector, ImportDocumentType } from "@/components/import/DocumentTypeSelector";
+import { MultiFileDropZone } from "@/components/import/MultiFileDropZone";
+import { DocumentVerificationModal, PendingDocument } from "@/components/import/DocumentVerificationModal";
+import { recognizeFile } from "@/services/ocr";
+import { parseReceiptDocument, parseInvoiceDocument, parsePayslipDocument, parseWarrantyDocument, parseContractDocument, parseLoanDocument, parseOnlinePurchaseDocument } from "@/lib/parsers";
+import { Badge } from "@/components/ui/Badge";
+import type { ProductAlias } from "@/lib/types";
+import { FileText, Scan, AlertCircle, CheckCircle2, Loader2, ArrowRight } from "lucide-react";
 
-type ProcessStatus = "idle" | "reading" | "recognizing" | "ready" | "error";
+const RECOGNIZE_SECTIONS: Record<ImportDocumentType, { path: string; label: string }> = {
+  "Paragon sklepowy": { path: "/paragony", label: "Paragony i dokumenty" },
+  "Faktura/rachunek": { path: "/rachunki", label: "Rachunki" },
+  "Pasek wypłaty": { path: "/przychody", label: "Przychody" },
+  "Gwarancja/dowód zakupu": { path: "/paragony?tab=documents", label: "Paragony i dokumenty" },
+  "Umowa": { path: "/paragony?tab=documents", label: "Paragony i dokumenty" },
+  "Kredyt/harmonogram rat": { path: "/dlugi", label: "Długi" },
+  "Zakup internetowy": { path: "/paragony?tab=documents", label: "Paragony i dokumenty" },
+};
 
-const RECOGNIZE_SECTIONS: Record<DocumentCategory, { path: string; label: string }> = {
-  Wydatek: { path: "/wydatki", label: "Wydatki" },
-  Paragon: { path: "/paragony", label: "Paragony i dokumenty" },
-  Dokument: { path: "/paragony?tab=documents", label: "Paragony i dokumenty (Dokumenty)" },
-  Rachunek: { path: "/rachunki", label: "Rachunki" },
-  Przychód: { path: "/przychody", label: "Przychody" },
-  Oszczędność: { path: "/oszczednosci", label: "Oszczędności" },
-  Dług: { path: "/dlugi", label: "Długi" },
+const PARSERS: Record<ImportDocumentType, (text: string) => ReturnType<typeof parseReceiptDocument>> = {
+  "Paragon sklepowy": parseReceiptDocument,
+  "Faktura/rachunek": parseInvoiceDocument,
+  "Pasek wypłaty": parsePayslipDocument,
+  "Gwarancja/dowód zakupu": parseWarrantyDocument,
+  "Umowa": parseContractDocument,
+  "Kredyt/harmonogram rat": parseLoanDocument,
+  "Zakup internetowy": parseOnlinePurchaseDocument,
 };
 
 export default function DocumentImport() {
-  const { addRecord, setFileRecord } = useData();
-  const navigate = useNavigate();
+  const { add } = useStore();
 
-  const [file, setFile] = useState<File | null>(null);
-  const [dataUrl, setDataUrl] = useState<string | null>(null);
-  const [status, setStatus] = useState<ProcessStatus>("idle");
-  const [statusText, setStatusText] = useState("Wybierz lub przeciągnij plik do importu.");
-  const [progress, setProgress] = useState(0);
-  const [ocrResult, setOcrResult] = useState<OcrPageResult | null>(null);
-  const [parsed, setParsed] = useState<any>(null);
-  const [rawText, setRawText] = useState("");
-  const [category, setCategory] = useState<DocumentCategory | null>(null);
+  const [docType, setDocType] = useState<ImportDocumentType | null>(null);
+  const [files, setFiles] = useState<Array<{ file: File; dataUrl: string | null; error: string | null }>>([]);
+  const [pending, setPending] = useState<PendingDocument[]>([]);
+  const [processing, setProcessing] = useState(false);
+  const [currentIndex, setCurrentIndex] = useState(0);
   const [verificationOpen, setVerificationOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [keepAttachment, setKeepAttachment] = useState(true);
+  const [status, setStatus] = useState<"idle" | "reading" | "recognizing" | "ready" | "error">("idle");
+  const [statusText, setStatusText] = useState("Wybierz typ dokumentu, a następnie dodaj plik(i).");
+  const [progress, setProgress] = useState(0);
   const [lastSaved, setLastSaved] = useState<{ path: string; label: string } | null>(null);
+  const [aliases, setAliases] = useState<ProductAlias[]>([]);
 
-  const onFilePrepared = useCallback((f: File | null, url: string | null, error: string | null) => {
-    setFile(f || null);
-    setDataUrl(url || null);
-    if (error) {
+  const { data } = useStore();
+  useEffect(() => {
+    setAliases(data.aliases || []);
+  }, [data.aliases]);
+
+  const onFilesPrepared = useCallback((prepared: Array<{ file: File; dataUrl: string | null; error: string | null }>) => {
+    setFiles((prev) => [...prev, ...prepared.filter(f => !f.error)]);
+    const errors = prepared.filter(f => f.error);
+    if (errors.length > 0) {
       setStatus("error");
-      setStatusText(error);
-    } else {
-      setStatus("idle");
-      setStatusText(f ? "Plik gotowy. Wybierz sposób rozpoznania." : "Wybierz lub przeciągnij plik do importu.");
-      setOcrResult(null);
-      setParsed(null);
-      setRawText("");
-      setCategory(null);
+      setStatusText(errors.map(e => e.error).join(" · "));
     }
   }, []);
 
-  const handleRemoveFile = useCallback(() => {
-    setFile(null);
-    setDataUrl(null);
-    setStatus("idle");
-    setStatusText("Wybierz lub przeciągnij plik do importu.");
-    setOcrResult(null);
-    setParsed(null);
-    setRawText("");
-    setCategory(null);
+  const onRemoveFile = useCallback((index: number) => {
+    setFiles((prev) => prev.filter((_, i) => i !== index));
+    setPending((p) => p.filter((d) => d.index !== index));
   }, []);
 
-  const buildEntry = useCallback((cat: DocumentCategory, fields: Record<string, any>, fid: string): any => {
-    const baseFile = {
-      fileId: fid || "",
-      fileName: file?.name || "",
-      fileType: file?.type || "",
-      fileSize: file?.size || 0,
-    };
-    switch (cat) {
-      case "Wydatek":
-        return {
-          name: fields.name || "",
-          amount: Number(fields.amount) || 0,
-          date: fields.date || "",
-          category: fields.expenseCategory || "Inne",
-          description: fields.description || "",
-          store: fields.store || "",
-          ...baseFile,
-        };
-      case "Paragon":
-        return {
-          store: fields.store || "",
-          date: fields.date || "",
-          total: Number(fields.total) || 0,
-          category: fields.receiptCategory || "Inne",
-          items: fields.items || "",
-          description: fields.description || "",
-          ...baseFile,
-        };
-      case "Dokument":
-        return {
-          name: fields.name || "",
-          type: fields.docType || "Inne",
-          date: fields.date || "",
-          amount: fields.amount ? Number(fields.amount) : undefined,
-          category: fields.docCategory || "Inne",
-          warrantyEnd: fields.warrantyEnd || "",
-          description: fields.description || "",
-          ...baseFile,
-        };
-      case "Rachunek":
-        return {
-          type: fields.billType || "Prąd",
-          supplier: fields.supplier || "",
-          amount: Number(fields.amount) || 0,
-          date: fields.date || "",
-          periodFrom: fields.periodFrom || "",
-          periodTo: fields.periodTo || "",
-          paymentDueDate: fields.paymentDueDate || "",
-          category: fields.billCategory || "Rachunki i media",
-          description: fields.description || "",
-          ...baseFile,
-        };
-      case "Przychód":
-        return {
-          source: fields.source || "Wynagrodzenie",
-          amount: Number(fields.amount) || 0,
-          date: fields.date || "",
-          category: fields.incomeCategory || "Wynagrodzenie",
-          description: fields.description || "",
-          ...baseFile,
-        };
-      case "Oszczędność":
-        return {
-          name: fields.name || "",
-          targetAmount: Number(fields.targetAmount) || 0,
-          savedAmount: Number(fields.savedAmount) || 0,
-          targetDate: fields.targetDate || undefined,
-          ...baseFile,
-        };
-      case "Dług":
-        return {
-          name: fields.name || "",
-          creditor: fields.creditor || "",
-          totalAmount: Number(fields.totalAmount) || 0,
-          remainingAmount: Number(fields.remainingAmount) || 0,
-          startDate: fields.startDate || undefined,
-          plannedEndDate: fields.plannedEndDate || undefined,
-          description: fields.description || "",
-          payments: [],
-          installments: [],
-          ...baseFile,
-        };
+  const handleRecognize = useCallback(async () => {
+    if (!docType) {
+      setStatus("error");
+      setStatusText("Najpierw wybierz typ dokumentu.");
+      return;
     }
-    return {};
-  }, [file]);
-  const handleSaveFromImport = useCallback(
-    ({ category: cat, fields, keepAttachment: keep }: { category: DocumentCategory; fields: Record<string, any>; keepAttachment: boolean }) => {
-      setSaving(true);
-      const collection: string = (() => {
-        switch (cat) {
-          case "Wydatek": return "expenses";
-          case "Paragon": return "receipts";
-          case "Dokument": return "documents";
-          case "Rachunek": return "media";
-          case "Przychód": return "income";
-          case "Oszczędność": return "goals";
-          case "Dług": return "debts";
-        }
-      })();
+    const imageFiles = files.filter(f => f.dataUrl && !f.error);
+    if (imageFiles.length === 0) {
+      setStatus("error");
+      setStatusText("Brak plików do rozpoznania.");
+      return;
+    }
 
-      const finish = (fid: string) => {
-        const entry = buildEntry(cat, fields, fid);
-        addRecord(collection, entry)
-          .then(() => {
-            setSaving(false);
-            setVerificationOpen(false);
-            setLastSaved(RECOGNIZE_SECTIONS[cat]);
-            setFile(null);
-            setDataUrl(null);
-            setOcrResult(null);
-            setParsed(null);
-            setRawText("");
-            setCategory(null);
-            setStatus("idle");
-            setStatusText("Rekord został zapisany. Możesz zaimportować kolejny dokument.");
-          })
-          .catch((err) => {
-            setSaving(false);
-            alert("Błąd zapisu rekordu: " + (err instanceof Error ? err.message : err));
-          });
-      };
+    setProcessing(true);
+    setStatus("recognizing");
+    setPending([]);
+    setCurrentIndex(0);
 
-      if (keep && file && dataUrl) {
-        const newFileId = Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
-        setFileRecord(newFileId, file.name, file.type, file.size, dataUrl)
-          .then(() => finish(newFileId))
-          .catch((err) => {
-            alert("Nie udało się załączyć pliku, ale rekord zostanie zapisany bez załącznika: " + (err instanceof Error ? err.message : err));
-            finish("");
-          });
-      } else {
-        finish("");
-      }
-    },
-    [file, dataUrl, addRecord, setFileRecord, buildEntry]
-  );
+    const parser = PARSERS[docType];
+    const newPending: PendingDocument[] = [];
 
-  const handleRecognize = useCallback(
-    (mode: "ocr" | "pdf") => {
-      if (!file) return;
-      setStatus("recognizing");
-      setProgress(0);
-      setStatusText(mode === "ocr" ? "Rozpoznawanie tekstu (OCR)…" : "Odczyt PDF…");
-      recognizeFile(file, {
-        lang: "pol",
-        forceOcr: mode === "ocr",
-        onProgress: (p) => {
-          setProgress(p.progress);
-          if (p.status === "recognizing text") setStatusText("Rozpoznawanie tekstu…");
-          else if (p.status === "loading...") setStatusText("Ładowanie modelu językowego…");
-        },
-      })
-        .then((result) => {
-          setRawText(result.text);
-          setOcrResult(result);
-          const classification = classifyDocument(result.text);
-          setCategory(classification.category);
-          let parsed: any = null;
-          if (classification.category === "Paragon") {
-            parsed = parseReceipt(result.text);
-            setParsed(parsed);
-          }
-          setStatus("ready");
-          setStatusText(result.source === "text-layer" ? "Odczytano warstwę tekstową PDF." : "Rozpoznanie zakończone. Sprawdź dane i zatwierdź.");
-          setVerificationOpen(true);
-        })
-        .catch((err) => {
-          setStatus("error");
-          setStatusText(err instanceof Error ? err.message : "Błąd odczytu dokumentu.");
-          setProgress(0);
+    for (let i = 0; i < imageFiles.length; i++) {
+      const f = imageFiles[i];
+      setCurrentIndex(i);
+      setProgress(Math.round((i / imageFiles.length) * 100));
+      setStatusText(`Rozpoznawanie pliku ${i + 1} z ${imageFiles.length} (${f.file.name})…`);
+
+      try {
+        const result = await recognizeFile(f.file, {
+          lang: "pol",
+          forceOcr: false,
+          onProgress: (p) => {
+            setProgress(Math.round(((i + p.progress / 100) / imageFiles.length) * 100));
+            if (p.status === "loading...") setStatusText(`Ładowanie modelu OCR (plik ${i + 1} z ${imageFiles.length})…`);
+            else if (p.status === "recognizing text") setStatusText(`OCR pliku ${i + 1} z ${imageFiles.length}…`);
+          },
         });
-    },
-    [file]
-  );
+
+        const parsed = parser(result.text);
+
+        newPending.push({
+          index: i,
+          file: f.file,
+          dataUrl: f.dataUrl || null,
+          docType,
+          ocrText: result.text,
+          parserResult: parsed,
+          status: "pending",
+        });
+      } catch (err: any) {
+        newPending.push({
+          index: i,
+          file: f.file,
+          dataUrl: f.dataUrl || null,
+          docType,
+          ocrText: "",
+          parserResult: { typ: docType, pola: {}, wymagająUwagi: ["Błąd odczytu: " + (err?.message || "nieznany błąd")], surowyTekst: "" },
+          status: "error",
+          error: err?.message || "Błąd odczytu dokumentu",
+        });
+      }
+    }
+
+    setPending(newPending);
+    setProcessing(false);
+    setStatus("ready");
+    setProgress(100);
+    setStatusText(`Rozpoznano ${newPending.length} plik(i). Zweryfikuj dane przed zapisaniem.`);
+    setVerificationOpen(true);
+  }, [docType, files]);
+
+  const handleSaveDocument = useCallback(async (entry: any, docType: ImportDocumentType, aliasesToSave?: Partial<ProductAlias>[]) => {
+    setSaving(true);
+    try {
+      let collection: string;
+      switch (docType) {
+        case "Paragon sklepowy": collection = "documents"; break;
+        case "Faktura/rachunek": collection = "transactions"; break;
+        case "Pasek wypłaty": collection = "transactions"; break;
+        case "Gwarancja/dowód zakupu": collection = "documents"; break;
+        case "Umowa": collection = "documents"; break;
+        case "Kredyt/harmonogram rat": collection = "obligations"; break;
+        case "Zakup internetowy": collection = "documents"; break;
+      }
+
+      // Komunikat o tym co zostanie wyłączone z obliczeń
+      if (entry.status === "do_uzupelnienia" && entry._wymagaUzupełnienia) {
+        setStatusText(`Rekord zapisany jako „do uzupełnienia”. Brakujące pola: ${entry._wymagaUzupełnienia.join(", ")} – wyłączony z budżetu i analizy.`);
+      }
+
+      // Nie zapisuj 내부 pól walidacji w bazie
+      const { _wymagaUzupełnienia, _komunikatWalidacji, ...entryCzysty } = entry;
+
+      await add(collection as any, entryCzysty);
+
+      // Zapisz aliasy (poprawki OCR) jeśli użytkownik wyraził zgodę
+      if (aliasesToSave && aliasesToSave.length > 0) {
+        for (const a of aliasesToSave) {
+          await add("aliases", a);
+        }
+      }
+
+      const completedIndex = pending.findIndex(p => p.index === currentIndex);
+      setPending((prev) => {
+        const next = [...prev];
+        if (completedIndex >= 0) next[completedIndex] = { ...next[completedIndex], status: "verified" };
+        return next;
+      });
+
+      const allVerified = pending.every(p => p.status === "verified" || p.status === "error");
+      if (allVerified && pending.length > 0) {
+        setSaving(false);
+        setVerificationOpen(false);
+        setLastSaved(RECOGNIZE_SECTIONS[docType]);
+        setFiles([]);
+        setPending([]);
+        setDocType(null);
+        setStatus("idle");
+        setStatusText("Wszystkie dokumenty zostały zapisane.");
+      } else {
+        setSaving(false);
+        const nextPending = pending.find((p, idx) => idx > currentIndex && p.status === "pending");
+        if (nextPending) {
+          setCurrentIndex(nextPending.index);
+          setVerificationOpen(true);
+        }
+      }
+    } catch (err: any) {
+      setSaving(false);
+      alert("Błąd zapisu: " + (err?.message || "nieznany błąd"));
+    }
+  }, [add, pending, currentIndex]);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h2 className="font-black text-2xl text-[#eaeaea]">Import dokumentów</h2>
           <p className="text-[#8a8a8a] text-sm">
-            Wczytaj zdjęcie lub PDF, rozpoznaj treść (OCR lub warstwa tekstowa) i zapisz rekord w wybranej sekcji.
+            Wybierz typ dokumentu, dodaj plik(i) (JPG, PNG, WEBP, PDF), rozpoznaj treść lokalnie (OCR / PDF) i zweryfikuj przed zapisaniem.
           </p>
         </div>
       </div>
@@ -260,27 +224,20 @@ export default function DocumentImport() {
                 <AlertCircle size={16} className="text-[#ef4444] shrink-0" />
                 <span className="text-sm text-[#ef4444] font-bold">{statusText}</span>
               </div>
-              {file && (
-                <button onClick={handleRemoveFile} className="text-[10px] text-[#e61e1e] underline mt-1">
-                  Wybierz inny plik
-                </button>
-              )}
             </div>
           )}
-          {status === "ready" && ocrResult && (
+          {status === "ready" && pending.length > 0 && (
             <div className="p-3 rounded-xl border border-[#22c55e]/30 bg-[#1f2a1f]/30">
               <div className="flex items-start gap-2 mb-2">
                 <CheckCircle2 size={16} className="text-[#22c55e] shrink-0" />
                 <span className="text-sm font-bold text-[#22c55e]">{statusText}</span>
               </div>
               <div className="text-xs text-[#8a8a8a]">
-                {ocrResult.pages} strona(e) · źródło:{" "}
-                {ocrResult.source === "text-layer" ? "warstwa tekstowa PDF" : "OCR (polski)"} · propozycja kategorii:{" "}
-                <Badge variant="accent">{category}</Badge>
+                Typ: <Badge variant="default">{docType || "—"}</Badge> · {pending.length} plik(i) do weryfikacji
               </div>
             </div>
           )}
-          {(status === "reading" || status === "recognizing") && (
+          {(status === "reading" || status === "recognizing" || processing) && (
             <div className="p-3 rounded-xl border border-[#e61e1e]/30 bg-[#2a1f1f]/40">
               <div className="flex items-start gap-2 mb-2">
                 <Loader2 size={16} className="text-[#e61e1e] animate-spin shrink-0" />
@@ -289,53 +246,57 @@ export default function DocumentImport() {
               <ProgressBar value={progress} />
             </div>
           )}
-          {status === "idle" && !file && (
-            <EmptyState icon={<Scan size={32} strokeWidth={2} />} title="Brak pliku do rozpoznania" description="Wybierz plik z dysku lub przeciągnij go do strefy poniżej." />
+          {status === "idle" && !docType && !files.length && (
+            <EmptyState icon={<Scan size={32} strokeWidth={2} />} title="Brak pliku do rozpoznania" description="Najpierw wybierz typ dokumentu, a następnie dodaj plik(i)." />
           )}
-          <FileDropZone onFilePrepared={onFilePrepared} onRemove={handleRemoveFile} file={file} dataUrl={dataUrl} />
 
-          {file && status !== "recognizing" && status !== "error" && (
+          <DocumentTypeSelector selectedType={docType} onTypeChange={setDocType} />
+
+          {!docType ? (
+            <div className="p-3 rounded-lg border border-[#2a2a2a]/30 bg-[#1e1e1e]/50 text-xs text-[#8a8a8a]">
+              Wybierz typ dokumentu powyżej, aby móc dodać pliki.
+            </div>
+          ) : (
+            <MultiFileDropZone
+              disabled={processing}
+              onFilesPrepared={onFilesPrepared}
+              onRemoveFile={onRemoveFile}
+              files={files}
+            />
+          )}
+
+          {files.length > 0 && docType && !processing && !verificationOpen && (
             <div className="flex gap-2">
-              <Button variant="primary" onClick={() => handleRecognize("ocr")} disabled={status === "recognizing"}>
-                <Scan size={18} className="mr-2" /> Rozpoznaj OCR
-              </Button>
-              <Button
-                variant="outline"
-                onClick={() => handleRecognize("pdf")}
-                disabled={status === "recognizing" || file.type !== "application/pdf"}
-              >
-                <FileText size={18} className="mr-2" /> Rozpoznaj PDF
+              <Button variant="primary" onClick={handleRecognize} disabled={processing}>
+                <Scan size={18} className="mr-2" /> Rozpoznaj wszystkie pliki
               </Button>
             </div>
           )}
         </div>
       </Card>
+
       {lastSaved && (
         <div className="p-4 rounded-xl border border-[#22c55e]/30 bg-[#1f2a1f]/30 flex items-center justify-between">
           <div>
             <div className="text-[#22c55e] font-bold text-sm">Zapisano do sekcji {lastSaved.label}</div>
-            <div className="text-[11px] text-[#8a8a8a]">Dane z załącznika trafiły do wybranej kolekcji w Firebase.</div>
+            <div className="text-[11px] text-[#8a8a8a]">Dane z załączników trafiły do wybranej kolekcji w Firebase.</div>
           </div>
-          <Button variant="ghost" size="sm" onClick={() => navigate(lastSaved.path)}>
-            Przejdź do sekcji <ArrowRight size={16} />
+          <Button variant="ghost" size="sm" onClick={() => setLastSaved(null)}>
+            OK
           </Button>
         </div>
       )}
 
-      <VerificationForm
-        isOpen={verificationOpen}
-        onClose={() => setVerificationOpen(false)}
-        category={category}
-        parsed={parsed}
-        rawText={rawText}
-        file={file}
-        dataUrl={dataUrl}
-        keepAttachment={keepAttachment}
-        onCategoryChange={setCategory}
-        onKeepAttachmentChange={setKeepAttachment}
-        onSave={handleSaveFromImport}
-        saving={saving}
-      />
+      {verificationOpen && pending.length > 0 && (
+        <DocumentVerificationModal
+          isOpen={verificationOpen}
+          onClose={() => setVerificationOpen(false)}
+          document={pending[currentIndex]}
+          aliases={aliases}
+          onSave={handleSaveDocument}
+          saving={saving}
+        />
+      )}
     </div>
   );
 }

@@ -3,7 +3,7 @@
 // Źródłem danych jest db.ts (Firebase Realtime Database lub localStorage).
 
 import { createContext, useContext, useEffect, useState, useCallback, ReactNode, useMemo, createElement } from "react";
-import { dbService, type StorageMode, type EntityKind, subscribeToasts, successToast, errorToast, currentMode, setStorageMode } from "./db";
+import { dbService, type StorageMode, type EntityKind, subscribeToasts, successToast, errorToast, currentMode, setStorageMode, exportAllData, exportAllDataOnline, importJsonDataLocal, importJsonDataOnline, validateImportSchema, checkFirebaseAvailability, COLLECTIONS } from "./db";
 import type {
   Transaction, Document, ReceiptItem, RecurringTemplate, Obligation, Warranty,
   BudgetSnapshot, ProductAlias, ChangelogEntry, StoredEntity,
@@ -41,6 +41,9 @@ type Ctx = {
   getOnce: <T extends StoredEntity>(kind: EntityKind, id: string) => Promise<T | null>;
   removeRelated: (kind: EntityKind, id: string, relatedKinds: EntityKind[]) => Promise<{ removed: number; kept: number }>;
   getChangelogFor: (rekordId: string) => ChangelogEntry[];
+  exportAll: () => Promise<Record<string, any[]>>;
+  importAll: (data: Record<string, any[]>, confirm: boolean) => Promise<{ valid: boolean; counts: Record<string, number>; errors: string[] }>;
+  requestSync: () => Promise<void>;
 };
 
 const StoreContext = createContext<Ctx | undefined>(undefined);
@@ -113,12 +116,69 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return data.changelog.filter((c) => c.rekordId === rekordId);
   }, [data.changelog]);
 
+  const exportAll = useCallback(async (): Promise<Record<string, any[]>> => {
+    const availability = checkFirebaseAvailability();
+    if (availability.available) {
+      return exportAllDataOnline();
+    }
+    return exportAllData();
+  }, []);
+
+  const importAll = useCallback(async (data: Record<string, any[]>, confirm: boolean): Promise<{ valid: boolean; counts: Record<string, number>; errors: string[] }> => {
+    if (!confirm) {
+      return { valid: false, counts: {}, errors: ["Synchronizacja wymaga potwierdzenia"] };
+    }
+    const schema = validateImportSchema(data);
+    if (!schema.valid) {
+      return schema;
+    }
+    const availability = checkFirebaseAvailability();
+    for (const kind of Object.keys(data) as EntityKind[]) {
+      const items = data[kind];
+      if (availability.available) {
+        await importJsonDataOnline(kind, items);
+      } else {
+        importJsonDataLocal(kind, items);
+      }
+    }
+    successToast("Zaimportowano dane");
+    return { valid: true, counts: schema.counts, errors: [] };
+  }, []);
+
+  const requestSync = useCallback(async (): Promise<void> => {
+    const availability = checkFirebaseAvailability();
+    if (!availability.available) {
+      errorToast("Baza online niedostępna");
+      return;
+    }
+    const onlineData = await exportAllDataOnline();
+    const localData = exportAllData();
+    let totalDiff = 0;
+    for (const kind of Object.keys(COLLECTIONS) as EntityKind[]) {
+      totalDiff += Math.abs((onlineData[kind] || []).length - (localData[kind] || []).length);
+    }
+    if (totalDiff === 0) {
+      successToast("Dane są zsynchronizowane");
+      return;
+    }
+    // Prośba o potwierdzenie synchronizacji
+    const confirmed = window.confirm(
+      `Znaleziono ${totalDiff} różnic w danych. Czy nadpisać dane online danymi lokalnymi?`
+    );
+    if (!confirmed) return;
+    for (const kind of Object.keys(COLLECTIONS) as EntityKind[]) {
+      await importJsonDataOnline(kind, localData[kind] || []);
+    }
+    successToast("Synchronizacja zakończona");
+  }, []);
+
   const contextValue = useMemo(() => ({
     data, loading, storageMode, setStorageMode: setStorageModeState,
     firebaseAvailable: true, firebaseReason: null,
     toasts,
     add, set: setRecord, update: updateRecord, remove: removeRecord,
     getOnce: getRecord, removeRelated, getChangelogFor,
+    exportAll, importAll, requestSync,
   }), [data, loading, storageMode, toasts, add, setRecord, updateRecord, removeRecord, getRecord, removeRelated, getChangelogFor]);
 
   return createElement(StoreContext.Provider, { value: contextValue }, children);

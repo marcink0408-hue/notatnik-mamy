@@ -20,11 +20,13 @@ import type {
   ChangelogAction,
 } from "./types";
 
+export type { EntityKind };
+
 export type StorageMode = "online" | "local" | "unavailable";
 
 const NOW = () => new Date().toISOString();
 
-const COLLECTIONS: Record<EntityKind, string> = {
+export const COLLECTIONS: Record<EntityKind, string> = {
   transactions: "transactions",
   documents: "documents",
   receiptItems: "receiptItems",
@@ -275,7 +277,12 @@ export class DbService {
       const newRef = push(ref(db, collectionPath(kind)));
       id = newRef.key!;
       const record = makeRecord(id, data);
-      await set(newRef, record);
+      try {
+        await set(newRef, record);
+      } catch (e: any) {
+        if (e?.code === "permission_denied") setFirebaseError("permission_denied");
+        throw e;
+      }
     }
     await this.addChangelog(kind, id, kind, "utworzono", `Utworzono rekord ${id}`);
     successToast("Zapisano rekord");
@@ -298,7 +305,12 @@ export class DbService {
         lsWrite(kind, [...items, makeRecord(id, data)]);
       }
     } else {
-      await update(ref(db, recordPath(kind, id)), record);
+      try {
+        await update(ref(db, recordPath(kind, id)), record);
+      } catch (e: any) {
+        if (e?.code === "permission_denied") setFirebaseError("permission_denied");
+        throw e;
+      }
     }
     await this.addChangelog(kind, id, kind, "zaktualizowano", `Zaktualizowano rekord ${id}`);
     successToast("Zapisano zmiany");
@@ -317,7 +329,12 @@ export class DbService {
       const items = lsRead<any>(kind);
       lsWrite(kind, items.filter((i) => i.id !== id));
     } else {
-      await remove(ref(db, recordPath(kind, id)));
+      try {
+        await remove(ref(db, recordPath(kind, id)));
+      } catch (e: any) {
+        if (e?.code === "permission_denied") setFirebaseError("permission_denied");
+        throw e;
+      }
     }
     await this.addChangelog(kind, id, kind, "usunieto", `Usunięto rekord ${id}`);
     successToast("Usunięto rekord");
@@ -358,10 +375,29 @@ export class DbService {
 export const dbService = new DbService();
 
 // ---------- Eksport/import JSON ----------
-export function exportAllDataLocal(): Record<string, any[]> {
+export function exportAllData(): Record<string, any[]> {
   const out: Record<string, any[]> = {};
   for (const kind of Object.keys(COLLECTIONS) as EntityKind[]) {
     out[kind] = currentMode() === "local" ? lsRead(kind) : [];
+  }
+  return out;
+}
+
+export async function exportAllDataOnline(): Promise<Record<string, any[]>> {
+  const out: Record<string, any[]> = {};
+  for (const kind of Object.keys(COLLECTIONS) as EntityKind[]) {
+    const availability = checkFirebaseAvailability();
+    if (!availability.available) {
+      out[kind] = [];
+      continue;
+    }
+    try {
+      const snapshot = await get(ref(db, collectionPath(kind)));
+      const data = snapshot.val() ?? {};
+      out[kind] = Object.entries(data).map(([key, val]: any) => ({ id: key, ...val }));
+    } catch {
+      out[kind] = [];
+    }
   }
   return out;
 }
@@ -370,4 +406,36 @@ export function importJsonDataLocal(kind: EntityKind, items: any[]): void {
   if (currentMode() === "local") {
     lsWrite(kind, items.map((it, i) => makeRecord(it.id || Date.now().toString(36) + i, it)));
   }
+}
+
+export async function importJsonDataOnline(kind: EntityKind, items: any[]): Promise<void> {
+  const availability = checkFirebaseAvailability();
+  if (!availability.available) throw new Error(firebaseErrorReason || "Baza online niedostępna");
+  const path = collectionPath(kind);
+  await set(ref(db, path), {});
+  for (const it of items) {
+    await set(ref(db, `${path}/${it.id || Date.now().toString(36)}`), it);
+  }
+}
+
+// Walidacja schematu danych importowanych
+export function validateImportSchema(data: any): { valid: boolean; counts: Record<string, number>; errors: string[] } {
+  const errors: string[] = [];
+  const counts: Record<string, number> = {};
+  const expectedKinds: EntityKind[] = Object.keys(COLLECTIONS) as EntityKind[];
+
+  for (const kind of expectedKinds) {
+    const arr = data[kind];
+    if (arr === undefined) {
+      errors.push(`Brak kolekcji: ${kind}`);
+      counts[kind] = 0;
+    } else if (!Array.isArray(arr)) {
+      errors.push(`Kolekcja ${kind} nie jest tablicą`);
+      counts[kind] = 0;
+    } else {
+      counts[kind] = arr.length;
+    }
+  }
+
+  return { valid: errors.length === 0, counts, errors };
 }

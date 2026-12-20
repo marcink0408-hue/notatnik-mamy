@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { HashRouter, Routes, Route, Navigate } from "react-router-dom";
 import { DataProvider } from "@/data/DataContext";
-import { StoreProvider } from "@/lib/store";
+import { StoreProvider, useStore } from "@/lib/store";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { StorageBanner } from "@/components/StorageBanner";
 import { Toast } from "@/components/Toast";
@@ -21,9 +21,38 @@ import Settings from "@/pages/Settings";
 import Budget from "@/pages/Budget";
 import BudgetHistory from "@/pages/BudgetHistory";
 import Archive from "@/pages/Archive";
+import { Button } from "@/components/ui/Button";
+import { RefreshCw } from "lucide-react";
+import { validateImportSchema } from "@/lib/db";
 
 export default function App() {
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+
+  const { exportAll, importAll } = useStore();
+
+  useEffect(() => {
+    const handleSync = () => {
+      setSyncOpen(true);
+    };
+    window.addEventListener("notatnik:sync-requested", handleSync);
+    return () => window.removeEventListener("notatnik:sync-requested", handleSync);
+  }, []);
+
+  const handleSyncConfirm = useCallback(async () => {
+    setSyncing(true);
+    const data = await exportAll();
+    const result = await importAll(data, true);
+    setSyncing(false);
+    setSyncOpen(false);
+    if (result.valid) {
+      window.location.reload();
+    }
+  }, [exportAll, importAll]);
+
+  const handleSyncCancel = useCallback(() => {
+    setSyncOpen(false);
+  }, []);
 
   return (
     <StoreProvider>
@@ -43,24 +72,15 @@ export default function App() {
                   <p className="text-[10px] text-[#8a8a8a] font-bold uppercase">Domowy panel finansowy</p>
                 </div>
               </div>
-              <SearchBar />
             </div>
           </header>
 
           <div className="flex flex-1 overflow-hidden">
             <div className="hidden md:flex border-r border-[#2a2a2a]">
-              <Sidebar isOpen={true} onClose={() => setSidebarOpen(false)} disableBackdrop />
+              <Sidebar isOpen={true} onClose={() => {}} disableBackdrop />
             </div>
             <div className="flex-1 overflow-y-auto p-4 md:pl-0">
-              <div className="md:hidden p-4">
-                <button
-                  onClick={() => setSidebarOpen((o) => !o)}
-                  className="p-2.5 rounded-lg text-[#eaeaea] hover:bg-[#1e1e1e]"
-                  aria-label="Menu"
-                >
-                  {sidebarOpen ? "✕" : "☰"}
-                </button>
-              </div>
+              <SearchBar />
               <DataProvider>
                 <Routes>
                   <Route path="/" element={<ErrorBoundary><Dashboard /></ErrorBoundary>} />
@@ -73,6 +93,8 @@ export default function App() {
                   <Route path="/dlugi" element={<ErrorBoundary><Debts /></ErrorBoundary>} />
                   <Route path="/analiza" element={<ErrorBoundary><Analysis /></ErrorBoundary>} />
                   <Route path="/kalendarz" element={<ErrorBoundary><Calendar /></ErrorBoundary>} />
+                  <Route path="/gwarancje" element={<ErrorBoundary><Archive /></ErrorBoundary>} />
+                  <Route path="/umowy" element={<ErrorBoundary><Debts /></ErrorBoundary>} />
                   <Route path="/ustawienia" element={<ErrorBoundary><Settings /></ErrorBoundary>} />
                   <Route path="/budzet" element={<ErrorBoundary><Budget /></ErrorBoundary>} />
                   <Route path="/budzet-historia" element={<ErrorBoundary><BudgetHistory /></ErrorBoundary>} />
@@ -83,24 +105,22 @@ export default function App() {
             </div>
           </div>
 
-          {sidebarOpen && (
-            <>
-              <div className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm md:hidden" onClick={() => setSidebarOpen(false)} />
-              <aside className="fixed inset-y-0 left-0 z-50 w-64 bg-[#0a0a0a] border-r border-[#2a2a2a] shadow-2xl transform transition-transform duration-300 md:hidden">
-                <div className="p-6 border-b border-[#2a2a2a]">
-                  <div className="flex items-center gap-3 mb-4">
-                    <div className="w-8 h-8 rounded bg-[#e61e1e] flex items-center justify-center">
-                      <span className="text-white font-bold text-xs">N</span>
-                    </div>
-                    <span className="font-bold text-[#eaeaea] text-sm">NOTATNIK</span>
-                  </div>
-                  <button onClick={() => setSidebarOpen(false)} className="text-[#8a8a8a] hover:text-white text-2xl font-bold">
-                    ✕
-                  </button>
+          {syncOpen && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center">
+              <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={handleSyncCancel} />
+              <div className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-xl p-6 max-w-lg w-full shadow-2xl">
+                <h3 className="text-[#eaeaea] font-bold text-lg mb-2">Synchronizacja danych</h3>
+                <p className="text-[#8a8a8a] text-sm mb-4">
+                  Eksportuj dane lokalne i zsynchronizuj z bazą online. Operacja nadpisze dane online.
+                </p>
+                <div className="flex justify-end gap-2">
+                  <Button variant="ghost" onClick={handleSyncCancel}>Anuluj</Button>
+                  <Button variant="primary" onClick={handleSyncConfirm} disabled={syncing}>
+                    {syncing ? <RefreshCw size={14} className="animate-spin" /> : <RefreshCw size={14} />} Synchronizuj
+                  </Button>
                 </div>
-                <Sidebar isOpen={true} onClose={() => setSidebarOpen(false)} disableBackdrop />
-              </aside>
-            </>
+              </div>
+            </div>
           )}
         </div>
       </HashRouter>

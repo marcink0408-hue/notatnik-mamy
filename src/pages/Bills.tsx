@@ -1,6 +1,9 @@
-import { useState, useCallback } from "react";
-import { useRealtime } from "@/hooks/useRealtime";
-import { dbService, type AppMedia } from "@/services/database";
+// Notatnik Mamy – Rachunki (pages/Bills.tsx).
+// Widok czyta i edytuje wyłącznie przez wspólny magazyn (useStore / @/lib/store).
+// Rachunki to RecurringTemplate z kolekcji templates.
+
+import { useState, useCallback, useMemo } from "react";
+import { useStore } from "@/lib/store";
 import { formatPLN, formatDatePL } from "@/utils/format";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -8,93 +11,127 @@ import { Modal } from "@/components/ui/Modal";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { FileUpload } from "@/components/ui/FileUpload";
-import { Plus, Receipt } from "lucide-react";
+import { DeleteConfirm } from "@/components/ui/DeleteConfirm";
+import { ChangeLogView } from "@/components/ui/ChangeLogView";
+import { Plus, Receipt, Clock, CreditCard } from "lucide-react";
+import type { RecurringTemplate } from "@/lib/types";
 
 const TYPES = ["Prąd", "Gaz", "Woda", "Ogrzewanie", "Internet", "Telefon", "Inne"];
 
 export default function Bills() {
-  const bills = useRealtime<AppMedia>("media");
+  const { data, add, update, remove } = useStore();
+  const templates = data.templates || [];
+  const transactions = data.transactions || [];
+
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [form, setForm] = useState({ type: "Prąd", supplier: "", amount: 0, date: "", periodFrom: "", periodTo: "", paymentDueDate: "", category: "Rachunki i media", description: "", fileId: "", fileName: "", fileType: "", fileSize: 0 });
-  const [preparedFile, setPreparedFile] = useState<{ file: File; dataUrl: string } | null>(null);
+  const [form, setForm] = useState({
+    typ: "Prąd",
+    sprzedawca: "",
+    kwota: 0,
+    okres: "miesiąc" as const,
+    dzieńPłatności: 1,
+    kategoria: "Rachunki i media",
+    opis: "",
+    kanał: "stacjonarny" as const,
+  });
+  const [deleteId, setDeleteId] = useState<string | null>(null);
+  const [deleteName, setDeleteName] = useState("");
+  const [logId, setLogId] = useState<string | null>(null);
+  const [logTyp, setLogTyp] = useState("");
 
-  const handleFilePrepared = useCallback((file: File, dataUrl: string | null) => {
-    if (dataUrl) {
-      setPreparedFile({ file, dataUrl });
-    } else {
-      setPreparedFile(null);
-    }
-  }, []);
+  const bills = templates.filter((t) => t.kategoria === "Rachunki i media" || t.kategoria === "Rachunki");
 
+  const filtered = useMemo(() => {
+    return bills.filter((m) =>
+      m.nazwa?.toLowerCase().includes(search.toLowerCase()) ||
+      (m.opis || "").toLowerCase().includes(search.toLowerCase()) ||
+      (m.sprzedawca || "").toLowerCase().includes(search.toLowerCase())
+    );
+  }, [bills, search]);
+
+  const total = bills.reduce((acc, b) => acc + b.kwota, 0);
+
+  const isPaidThisMonth = (template: RecurringTemplate): boolean => {
+    const now = new Date();
+    const monthKey = now.toISOString().slice(0, 7);
+    return transactions.some(
+      (t) =>
+        t.templateId === template.id &&
+        t.status === "potwierdzony" &&
+        t.data.slice(0, 7) === monthKey
+    );
+  };
 
   const handleSave = useCallback(async () => {
     const missing: string[] = [];
-    if (!form.amount) missing.push("kwotę");
-    if (!form.date) missing.push("datę");
+    if (!form.kwota) missing.push("kwotę");
     if (missing.length) return alert("Uzupełnij wymagane pola: " + missing.join(", ") + ".");
 
-    let fileId = form.fileId;
-
-    if (preparedFile) {
-      try {
-        const newFileId = Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
-        await dbService.setFile(newFileId, preparedFile.file.name, preparedFile.file.type, preparedFile.file.size, preparedFile.dataUrl);
-        fileId = newFileId;
-      } catch (err) {
-        alert("Nie udało się załączyć pliku, ale rachunek zostanie zapisany bez załącznika: " + (err as Error).message);
-      }
-    }
-
-    const entry = {
-      type: form.type,
-      supplier: form.supplier,
-      amount: form.amount,
-      date: form.date,
-      periodFrom: form.periodFrom,
-      periodTo: form.periodTo,
-      paymentDueDate: form.paymentDueDate,
-      category: form.category,
-      description: form.description,
-      fileId,
-      fileName: preparedFile?.file.name || form.fileName,
-      fileType: preparedFile?.file.type || form.fileType,
-      fileSize: preparedFile?.file.size || form.fileSize,
+    const entry: Partial<RecurringTemplate> = {
+      nazwa: form.typ,
+      kwota: form.kwota,
+      okres: form.okres,
+      dzieńPłatności: form.dzieńPłatności,
+      kategoria: form.kategoria,
+      sprzedawca: form.sprzedawca || form.typ,
+      aktywny: true,
     };
 
     if (editingId) {
-      dbService.set("media", editingId, entry).then(() => setOpen(false)).catch(() => {});
+      await update("templates", editingId, entry);
     } else {
-      dbService.add("media", entry).then(() => setOpen(false)).catch(() => {});
+      await add("templates", entry as any);
     }
-  }, [form, editingId, preparedFile]);
+    setOpen(false);
+  }, [form, editingId, add, update]);
 
-  const handleEdit = (m: AppMedia) => {
-    setForm({ type: m.type, supplier: m.supplier || "", amount: m.amount, date: m.date, periodFrom: m.periodFrom || "", periodTo: m.periodTo || "", paymentDueDate: m.paymentDueDate || "", category: m.category, description: m.description || "", fileId: m.fileId || "", fileName: m.fileName || "", fileType: m.fileType || "", fileSize: m.fileSize || 0 });
+  const handleEdit = (m: RecurringTemplate) => {
+    setForm({
+      typ: m.nazwa,
+      sprzedawca: m.sprzedawca || "",
+      kwota: m.kwota,
+      okres: m.okres,
+      dzieńPłatności: m.dzieńPłatności,
+      kategoria: m.kategoria || "Rachunki i media",
+      opis: "",
+      kanał: "stacjonarny",
+    });
     setEditingId(m.id);
-    setPreparedFile(null);
     setOpen(true);
   };
 
-  const handleDelete = (id: string) => {
-    if (!confirm("Na pewno usunąć rachunek?")) return;
-    dbService.remove("media", id).catch(() => {});
+  const handleDelete = (id: string, name: string) => {
+    setDeleteId(id);
+    setDeleteName(name);
+    setOpen(false);
   };
 
-  const filtered = bills.data.filter((m) => m.type.toLowerCase().includes(search.toLowerCase()) || (m.description || "").toLowerCase().includes(search.toLowerCase()) || (m.supplier || "").toLowerCase().includes(search.toLowerCase()));
-  const total = bills.data.reduce((acc, m) => acc + m.amount, 0);
+  const handleDeleteConfirmed = async (option: "detach" | "cascade" | "cancel") => {
+    if (!deleteId) return;
+    if (option === "cancel") {
+      setDeleteId(null);
+      return;
+    }
+    await remove("templates", deleteId);
+    setDeleteId(null);
+    setDeleteName("");
+  };
 
+  const handleShowLog = (id: string) => {
+    setLogId(id);
+    setLogTyp("template");
+  };
 
   return (
     <div className="space-y-6">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h2 className="font-black text-2xl text-[#eaeaea]">Rachunki</h2>
-          <p className="text-[#8a8a8a] text-sm">Prąd, gaz, woda, ogrzewanie, internet i więcej – historia i terminy</p>
+          <p className="text-[#8a8a8a] text-sm">Prąd, gaz, woda, ogrzewanie, internet i więcej – szablony cykliczne</p>
         </div>
-        <Button variant="primary" onClick={() => { setForm({ type: "Prąd", supplier: "", amount: 0, date: "", periodFrom: "", periodTo: "", paymentDueDate: "", category: "Rachunki i media", description: "", fileId: "", fileName: "", fileType: "", fileSize: 0 }); setEditingId(null); setPreparedFile(null); setOpen(true); }}>
+        <Button variant="primary" onClick={() => { setForm({ typ: "Prąd", sprzedawca: "", kwota: 0, okres: "miesiąc", dzieńPłatności: 1, kategoria: "Rachunki i media", opis: "", kanał: "stacjonarny" }); setEditingId(null); setOpen(true); }}>
           <Plus size={20} /> Dodaj rachunek
         </Button>
       </div>
@@ -102,7 +139,7 @@ export default function Bills() {
       <div className="bg-[#141414] rounded-xl border border-[#2a2a2a] p-4 mb-4">
         <div className="text-right">
           <div className="font-bold text-2xl text-[#e61e1e]">{formatPLN(total)}</div>
-          <div className="text-xs text-[#8a8a8a]">Łącznie rachunki</div>
+          <div className="text-xs text-[#8a8a8a]">Łącznie rachunki (miesiąc)</div>
         </div>
       </div>
 
@@ -116,25 +153,30 @@ export default function Bills() {
                   <tr className="bg-[#1e1e1e]">
                     <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Typ</th>
                     <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Dostawca</th>
-                    <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Data</th>
-                    <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Termin płatności</th>
+                    <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Okres</th>
+                    <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Dzień płatności</th>
                     <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Kwota</th>
-                    <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Opis</th>
+                    <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Status</th>
                     <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Akcje</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map((m) => (
-                    <tr key={m.id} className="border-b border-[#2a2a2a]/50 hover:bg-[#1e1e1e]/50">
-                      <td className="px-4 py-3 text-xs text-[#eaeaea] font-bold">{m.type}</td>
-                      <td className="px-4 py-3 text-xs text-[#eaeaea]">{m.supplier || "-"}</td>
-                      <td className="px-4 py-3 text-xs text-[#eaeaea]">{formatDatePL(m.date)}</td>
-                      <td className="px-4 py-3 text-xs text-[#8a8a8a]">{m.paymentDueDate || "-"}</td>
-                      <td className="px-4 py-3 text-xs font-bold text-[#e61e1e]">{formatPLN(m.amount)}</td>
-                      <td className="px-4 py-3 text-xs text-[#8a8a8a]">{m.description || "-"}</td>
-                      <td className="px-4 py-3"><div className="flex gap-1"><Button variant="ghost" size="sm" onClick={() => handleEdit(m)}>Edytuj</Button><Button variant="danger" size="sm" onClick={() => handleDelete(m.id)}>Usuń</Button></div></td>
-                    </tr>
-                  ))}
+                  {filtered.map((m) => {
+                    const paid = isPaidThisMonth(m);
+                    return (
+                      <tr key={m.id} className="border-b border-[#2a2a2a]/50 hover:bg-[#1e1e1e]/50">
+                        <td className="px-4 py-3 text-xs text-[#eaeaea] font-bold">{m.nazwa}</td>
+                        <td className="px-4 py-3 text-xs text-[#eaeaea]">{m.sprzedawca || "-"}</td>
+                        <td className="px-4 py-3 text-xs text-[#eaeaea]">{m.okres}</td>
+                        <td className="px-4 py-3 text-xs text-[#eaeaea]">{m.dzieńPłatności}</td>
+                        <td className="px-4 py-3 text-xs font-bold text-[#e61e1e]">{formatPLN(m.kwota)}</td>
+                        <td className="px-4 py-3 text-xs">
+                          <Badge variant={paid ? "default" : "expense"} className="text-[10px]">{paid ? "Opłacony" : "Nieopłacony"}</Badge>
+                        </td>
+                        <td className="px-4 py-3"><div className="flex gap-1"><Button variant="ghost" size="sm" onClick={(ev) => { ev.stopPropagation(); handleEdit(m); }}>Edytuj</Button><Button variant="danger" size="sm" onClick={(ev) => { ev.stopPropagation(); handleDelete(m.id, m.nazwa); }}>Usuń</Button><button onClick={(ev) => { ev.stopPropagation(); handleShowLog(m.id); }} className="text-[10px] text-[#8a8a8a] underline hover:text-white ml-2">Historia</button></div></td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -147,39 +189,43 @@ export default function Bills() {
       <Modal isOpen={open} onClose={() => setOpen(false)} title={editingId ? "Edytuj rachunek" : "Nowy rachunek mediów"}>
         <div className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <select value={form.type} onChange={(e) => setForm({ ...form, type: e.target.value })} className="w-full px-4 py-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] font-bold outline-none focus:border-[#e61e1e]">
-              {TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+            <select value={form.typ} onChange={(e) => setForm({ ...form, typ: e.target.value })} className="w-full px-4 py-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] font-bold outline-none focus:border-[#e61e1e]">
+              {TYPES.map((t) => (
+                <option key={t} value={t}>{t}</option>
+              ))}
             </select>
-            <Input label="Dostawca" value={form.supplier} onChange={(e) => setForm({ ...form, supplier: e.target.value })} />
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Input label="Kwota (PLN)" type="number" value={form.amount} onChange={(e) => setForm({ ...form, amount: parseFloat(e.target.value) || 0 })} />
-            <Input label="Data wystawienia" type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} />
+            <Input label="Dostawca" value={form.sprzedawca} onChange={(e) => setForm({ ...form, sprzedawca: e.target.value })} />
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <Input label="Okres od" type="date" value={form.periodFrom} onChange={(e) => setForm({ ...form, periodFrom: e.target.value })} />
-            <Input label="Okres do" type="date" value={form.periodTo} onChange={(e) => setForm({ ...form, periodTo: e.target.value })} />
-            <Input label="Termin płatności" type="date" value={form.paymentDueDate} onChange={(e) => setForm({ ...form, paymentDueDate: e.target.value })} />
+            <Input label="Kwota (PLN)" type="number" value={form.kwota} onChange={(e) => setForm({ ...form, kwota: parseFloat(e.target.value) || 0 })} />
+            <select value={form.okres} onChange={(e) => setForm({ ...form, okres: e.target.value })} className="w-full px-4 py-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] font-bold outline-none focus:border-[#e61e1e]">
+              <option value="miesiąc">miesiąc</option>
+              <option value="kwartał">kwartał</option>
+              <option value="rok">rok</option>
+            </select>
+            <Input label="Dzień płatności" type="number" min="1" max="31" value={form.dzieńPłatności} onChange={(e) => setForm({ ...form, dzieńPłatności: parseInt(e.target.value) || 1 })} />
           </div>
-          <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="w-full px-4 py-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] font-bold outline-none focus:border-[#e61e1e]">
+          <select value={form.kategoria} onChange={(e) => setForm({ ...form, kategoria: e.target.value })} className="w-full px-4 py-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] font-bold outline-none focus:border-[#e61e1e]">
             <option value="Rachunki i media">Rachunki i media</option>
             <option value="Inne">Inne</option>
           </select>
-          <Input label="Opis" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-          <div className="pt-2">
-            <FileUpload accept=".pdf,.jpg,.jpeg,.png" label="Załącznik (opcjonalnie)" onFilePrepared={handleFilePrepared} selectedFile={preparedFile ? preparedFile.file : null} onRemove={() => { setPreparedFile(null); setForm({ ...form, fileId: "", fileName: "", fileType: "", fileSize: 0 }); }} />
-          </div>
-          {preparedFile && (
-            <div className="mt-2 p-2 rounded-lg border border-[#2a2a2a] bg-[#1e1e1e] text-xs text-[#8a8a8a]">
-              {preparedFile.file.name} ({(preparedFile.file.size / 1024).toFixed(1)} kB) gotowy do przesłania
-            </div>
-          )}
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setOpen(false)}>Anuluj</Button>
             <Button variant="primary" onClick={handleSave}>{editingId ? "Zapisz zmiany" : "Zapisz rachunek"}</Button>
           </div>
         </div>
       </Modal>
+
+      <DeleteConfirm
+        isOpen={!!deleteId}
+        onClose={() => { setDeleteId(null); setDeleteName(""); }}
+        onDelete={handleDeleteConfirmed}
+        recordName={deleteName}
+        relatedCount={0}
+        relatedTypes={[]}
+      />
+
+      <ChangeLogView isOpen={!!logId} onClose={() => setLogId(null)} rekordId={logId || ""} _typ={logTyp} />
     </div>
   );
 }

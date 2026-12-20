@@ -10,12 +10,13 @@ import {
   setFirebaseError,
 } from "@/lib/db";
 import { Button } from "@/components/ui/Button";
-import { AlertCircle, RefreshCw, Database, Download, Upload } from "lucide-react";
+import { AlertCircle, RefreshCw, Database, Download } from "lucide-react";
 
 export function StorageBanner() {
   const [mode, setMode] = useState<"online" | "local" | "unavailable">("online");
   const [reason, setReason] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
+  const [showSync, setShowSync] = useState(false);
 
   useEffect(() => {
     const avail = checkFirebaseAvailability();
@@ -24,23 +25,32 @@ export function StorageBanner() {
       setReason(avail.reason || "Baza online niedostępna");
       setFirebaseError(avail.reason || "Baza online niedostępna");
     } else {
-      setMode(currentMode());
+      const current = currentMode();
+      if (current === "online") {
+        // Baza wróciła online - proponuj synchronizację jeśli był tryb lokalny
+        setShowSync(true);
+      }
+      setMode(current);
     }
   }, []);
 
   const handleUseLocal = useCallback(() => {
     setMode("local");
     setStorageMode("local");
+    setShowSync(false);
   }, []);
 
-  const handleRetry = useCallback(() => {
+  const handleRetry = useCallback(async () => {
+    setSyncing(true);
     const avail = checkFirebaseAvailability();
     if (avail.available) {
       setMode("online");
       setStorageMode("online");
       setReason(null);
       setFirebaseError(null);
+      setShowSync(true);
     }
+    setSyncing(false);
   }, []);
 
   const handleExport = useCallback(() => {
@@ -57,7 +67,13 @@ export function StorageBanner() {
     URL.revokeObjectURL(url);
   }, [mode]);
 
-  if (mode === "online") return null;
+  const handleStartSync = useCallback(() => {
+    setShowSync(false);
+    // Synchronizacja jest obsługiwana przez rodzica (App.tsx) lub przez zdarzenie
+    window.dispatchEvent(new CustomEvent("notatnik:sync-requested"));
+  }, []);
+
+  if (mode === "online" && !showSync) return null;
 
   return (
     <div className="w-full border-b border-[#2a2a2a] bg-[#1a1a1a]">
@@ -66,12 +82,12 @@ export function StorageBanner() {
           {mode === "unavailable" ? (
             <AlertCircle size={16} className="text-[#ef4444] shrink-0" />
           ) : (
-            <Database size={16} className="text-[#f59e0b] shrink-0" />
+            <RefreshCw size={16} className="text-[#22c55e] animate-spin shrink-0" />
           )}
           <span className="text-sm font-bold text-[#eaeaea]">
             {mode === "unavailable"
               ? "Baza online niedostępna: zapis nie jest wykonywany."
-              : "Tryb lokalny: dane zapisane tylko w tej przeglądarce, nie w bazie online"}
+              : "Baza online ponownie dostępna – wykonaj synchronizację danych"}
           </span>
           {reason && <span className="text-xs text-[#8a8a8a]">({reason})</span>}
         </div>
@@ -81,9 +97,16 @@ export function StorageBanner() {
               {syncing ? <RefreshCw size={14} className="animate-spin" /> : <RefreshCw size={14} />} Ponów
             </Button>
           )}
-          <Button variant="ghost" size="sm" onClick={handleUseLocal}>
-            Pracuj lokalnie
-          </Button>
+          {mode === "unavailable" && (
+            <Button variant="ghost" size="sm" onClick={handleUseLocal}>
+              Pracuj lokalnie
+            </Button>
+          )}
+          {showSync && mode !== "unavailable" && (
+            <Button variant="primary" size="sm" onClick={handleStartSync} disabled={syncing}>
+              <RefreshCw size={14} className="animate-spin" /> Synchronizuj dane
+            </Button>
+          )}
           <Button variant="ghost" size="sm" onClick={handleExport}>
             <Download size={14} /> Eksportuj dane
           </Button>
