@@ -1,18 +1,19 @@
-import { useState, useCallback, useEffect } from "react";
+// Notatnik Mamy – okno weryfikacji dokumentu (przebudowane).
+import { useState, useCallback, useEffect, useMemo } from "react";
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
-import { AlertCircle, CheckCircle2, Loader2, RotateCcw, Image as ImgIcon, FileText } from "lucide-react";
-import { formatPLN } from "@/utils/format";
+import { AlertCircle, CheckCircle2, RotateCcw, Image as ImgIcon, FileText, ChevronDown, ChevronUp, Trash2, Edit2, Save as SaveIcon } from "lucide-react";
+import { parseAmountPL } from "@/utils/format";
 import type { ParsedField, ParserResult } from "@/lib/parsers/base";
 import type { ImportDocumentType } from "./DocumentTypeSelector";
 import { useStore } from "@/lib/store";
 import type { ProductAlias, TransactionStatus } from "@/lib/types";
 import { applyAlias, createAlias } from "@/lib/aliases";
-import { validateDocument, REQUIRED_BY_TYPE } from "@/lib/validation";
+import { validateDocument } from "@/lib/validation";
 import { redactText, redactRecord } from "@/lib/redact";
+import { parseReceiptDocumentAdvanced, type ReceiptItemParsed } from "@/lib/parsers/receiptParser";
 
 export interface PendingDocument {
   index: number;
@@ -25,163 +26,87 @@ export interface PendingDocument {
   error?: string;
 }
 
-type FieldEditorProps = {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  pewność?: "wysoka" | "średnia" | "niska";
-  wymagaUwagi?: boolean;
-  type?: string;
-  rows?: number;
-  selectOptions?: string[];
-  selectValue?: string;
-};
+const EXPENSE_CATEGORIES = ["Spożywcze", "Chemia i kosmetyki", "Elektronika", "Odzież", "Paliwo", "Leki", "Opłaty mieszkaniowe", "Media", "Rozrywka", "Inne"];
 
-function FieldEditor({ label, value, onChange, pewność, wymagaUwagi, type, rows, selectOptions }: FieldEditorProps) {
-  const needsReview = pewność === "niska" || wymagaUwagi || value === "";
+interface ReceiptProductRowProps {
+  item: ReceiptItemParsed;
+  index: number;
+  onUpdate: (index: number, updates: ReceiptItemParsed) => void;
+  onRemove: (index: number) => void;
+  categories: string[];
+}
+
+function ReceiptProductRow({ item, index, onUpdate, onRemove, categories }: ReceiptProductRowProps) {
+  const [editing, setEditing] = useState(false);
+  const [nazwa, setNazwa] = useState(item.nazwa);
+  const [ilość, setIlość] = useState(String(item.ilość));
+  const [cena, setCena] = useState(String(item.cena));
+  const [wartość, setWartość] = useState(String(item.wartość));
+  const [kategoria, setKategoria] = useState(item.kategoria);
+
+  const handleSave = () => {
+    const nIlość = parseAmountPL(ilość) ?? 1;
+    const nCena = parseAmountPL(cena) ?? 0;
+    const nWartość = parseAmountPL(wartość) ?? 0;
+    onUpdate(index, { nazwa, ilość: nIlość, cena: nCena, wartość: nWartość, kategoria, needsReview: false });
+    setEditing(false);
+  };
+
   return (
-    <div className="space-y-1">
-      <div className="flex items-center gap-2">
-        <label className="text-xs font-bold text-[#8a8a8a] uppercase tracking-wide">{label}</label>
-        {needsReview && (
-          <span className="text-[10px] px-1.5 py-0.5 rounded border border-[#f59e0b]/50 text-[#fbbf24] bg-[#3a2a1f]/40">
-            <AlertCircle size={10} className="mr-1" /> sprawdź
-          </span>
-        )}
-        {!needsReview && (
-          <span className="text-[10px] px-1.5 py-0.5 rounded border border-[#22c55e]/50 text-[#22c55e] bg-[#1f2a1f]/40">
-            <CheckCircle2 size={10} className="mr-1" /> odczytane
-          </span>
+    <div className="border border-[#2a2a2a] rounded-xl bg-[#1e1e1e] p-3 mb-2 flex flex-col md:flex-row md:items-center gap-2">
+      <div className="flex-1 min-w-0">
+        {editing ? (
+          <input value={nazwa} onChange={(e) => setNazwa(e.target.value)} className="w-full px-2 py-1.5 text-sm text-[#eaeaea] bg-[#2a2a2a] border border-[#e61e1e] rounded focus:outline-none" autoFocus />
+        ) : (
+          <div className="flex items-center gap-2">
+            <span className="font-bold text-[#eaeaea] text-sm truncate">{item.nazwa}</span>
+            {item.needsReview && <span className="text-[10px] text-[#f59e0b]">do sprawdzenia</span>}
+          </div>
         )}
       </div>
-      {selectOptions ? (
-        <select
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className={`w-full px-4 py-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] font-bold outline-none focus:border-[#e61e1e] ${needsReview ? "border-[#f59e0b] bg-[#3a2a1f]/40" : ""}`}
-        >
-          {selectOptions.map((o) => (
-            <option key={o} value={o}>{o}</option>
-          ))}
-        </select>
-      ) : (
-        <textarea
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          rows={rows || 1}
-          className={`w-full px-4 py-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] font-bold outline-none focus:border-[#e61e1e] ${needsReview ? "border-[#f59e0b] bg-[#3a2a1f]/40" : ""} ${rows ? "h-24" : ""}`}
-        />
-      )}
+      <div className="w-full md:w-20">
+        {editing ? (
+          <input value={ilość} onChange={(e) => setIlość(e.target.value)} className="w-full px-2 py-1.5 text-sm text-[#eaeaea] bg-[#2a2a2a] border border-[#e61e1e] rounded focus:outline-none" />
+        ) : (
+          <span className="text-sm text-[#8a8a8a] block">{item.ilość}</span>
+        )}
+      </div>
+      <div className="w-full md:w-24">
+        {editing ? (
+          <input value={cena} onChange={(e) => setCena(e.target.value)} className="w-full px-2 py-1.5 text-sm text-[#eaeaea] bg-[#2a2a2a] border border-[#e61e1e] rounded focus:outline-none" />
+        ) : (
+          <span className="text-sm text-[#8a8a8a] block">{item.cena.toFixed(2)} zł</span>
+        )}
+      </div>
+      <div className="w-full md:w-24">
+        {editing ? (
+          <input value={wartość} onChange={(e) => setWartość(e.target.value)} className="w-full px-2 py-1.5 text-sm text-[#eaeaea] bg-[#2a2a2a] border border-[#e61e1e] rounded focus:outline-none" />
+        ) : (
+          <span className="text-sm font-bold text-[#eaeaea] block">{item.wartość.toFixed(2)} zł</span>
+        )}
+      </div>
+      <div className="w-full md:w-28">
+        {editing ? (
+          <select value={kategoria} onChange={(e) => setKategoria(e.target.value)} className="w-full px-2 py-1.5 text-sm text-[#eaeaea] bg-[#2a2a2a] border border-[#e61e1e] rounded focus:outline-none">{categories.map((c) => <option key={c} value={c}>{c}</option>)}</select>
+        ) : (
+          <span className="text-sm text-[#8a8a8a] block">{item.kategoria}</span>
+        )}
+      </div>
+      <div className="w-full md:w-16 flex items-center justify-end gap-1">
+        {!editing ? (
+          <>
+            <button onClick={() => setEditing(true)} className="p-1.5 text-[#8a8a8a] hover:text-white" title="Edytuj"><Edit2 size={14} /></button>
+            <button onClick={() => onRemove(index)} className="p-1.5 text-[#8a8a8a] hover:text-[#ef4444]" title="Usuń"><Trash2 size={14} /></button>
+          </>
+        ) : (
+          <>
+            <button onClick={handleSave} className="p-1.5 text-[#22c55e] hover:text-white" title="Zapisz"><SaveIcon size={14} /></button>
+            <button onClick={() => setEditing(false)} className="p-1.5 text-[#8a8a8a] hover:text-white" title="Anuluj"><RotateCcw size={14} /></button>
+          </>
+        )}
+      </div>
     </div>
   );
-}
-
-const EXPENSE_CATEGORIES = ["Spożywcze", "Chemia i kosmetyki", "Elektronika", "Odzież", "Paliwo", "Leki", "Opłaty mieszkaniowe", "Media", "Rozrywka", "Inne"];
-const DOCUMENT_TYPES = ["Zakup i gwarancja", "Sprzęt AGD", "Sprzęt RTV", "Dokumenty domowe", "Dokumenty samochodowe", "Dokumenty rodzinne", "Dokumenty medyczne", "Umowy", "Inne"];
-const BILL_TYPES = ["Prąd", "Gaz", "Woda", "Ogrzewanie", "Internet", "Telefon", "Inne"];
-const INCOME_SOURCES = ["Wynagrodzenie", "Dodatkowe dochody", "Świadczenia", "Inne przychody"];
-
-function fieldValue(p: ParsedField | null | undefined): string {
-  if (!p || p.value == null) return "";
-  return String(p.value);
-}
-
-function fieldNeedsReview(p: ParsedField | null | undefined): boolean {
-  if (!p) return true;
-  return p.pewność === "niska";
-}
-
-function initValuesForType(docType: ImportDocumentType, pr: ParserResult): Record<string, string> {
-  const p = (key: string) => pr.pola[key];
-  const base: Record<string, string> = { name: "", date: "", description: "", docCategory: "Inne", docType: "Inne" };
-
-  switch (docType) {
-    case "Paragon sklepowy":
-      return {
-        ...base,
-        store: fieldValue(p("sprzedawca")) || "",
-        date: fieldValue(p("data")) || "",
-        total: fieldValue(p("kwota")) || "",
-        nip: fieldValue(p("nip")) || "",
-        numerDokumentu: fieldValue(p("numerDokumentu")) || "",
-        receiptCategory: "Inne",
-        items: itemsToText(p("pozycje")),
-        description: pr.surowyTekst || "",
-      };
-    case "Faktura/rachunek":
-      return {
-        ...base,
-        billType: "Prąd",
-        supplier: fieldValue(p("dostawca")) || fieldValue(p("sprzedawca")) || "",
-        date: fieldValue(p("data")) || "",
-        amount: fieldValue(p("kwota")) || "",
-        nip: fieldValue(p("nip")) || "",
-        numerDokumentu: fieldValue(p("numerDokumentu")) || "",
-        terminPłatności: fieldValue(p("terminPłatności")) || "",
-        billCategory: "Rachunki i media",
-        description: pr.surowyTekst || "",
-      };
-    case "Pasek wypłaty":
-      return {
-        ...base,
-        pracodawca: fieldValue(p("pracodawca")) || "",
-        date: fieldValue(p("data")) || "",
-        amount: fieldValue(p("kwota")) || "",
-        kwotaNetto: fieldValue(p("kwotaNetto")) || "",
-        incomeCategory: "Wynagrodzenie",
-        description: pr.surowyTekst || "",
-      };
-    case "Gwarancja/dowód zakupu":
-      return {
-        ...base,
-        produkt: fieldValue(p("produkt")) || "",
-        sklep: fieldValue(p("sklep")) || "",
-        dateZakupu: fieldValue(p("dataZakupu")) || "",
-        okresMiesięcy: fieldValue(p("okresMiesięcy")) || "",
-        description: pr.surowyTekst || "",
-      };
-    case "Umowa":
-      return {
-        ...base,
-        nazwa: fieldValue(p("nazwa")) || "",
-        date: fieldValue(p("data")) || "",
-        dataKońca: fieldValue(p("dataKońca")) || "",
-        description: pr.surowyTekst || "",
-      };
-    case "Kredyt/harmonogram rat":
-      return {
-        ...base,
-        nazwa: fieldValue(p("nazwa")) || "",
-        kwotaRaty: fieldValue(p("kwotaRaty")) || "",
-        liczbaRat: fieldValue(p("liczbaRat")) || "",
-        date: fieldValue(p("data")) || "",
-        oprocentowanie: fieldValue(p("oprocentowanie")) || "",
-        description: pr.surowyTekst || "",
-      };
-    case "Zakup internetowy":
-      return {
-        ...base,
-        nazwa: fieldValue(p("nazwa")) || "",
-        sklep: fieldValue(p("sklep")) || "",
-        date: fieldValue(p("data")) || "",
-        kwota: fieldValue(p("kwota")) || "",
-        numerZamówienia: fieldValue(p("numerZamówienia")) || "",
-        description: pr.surowyTekst || "",
-      };
-  }
-  return base;
-}
-
-function itemsToText(p: ParsedField | null | undefined): string {
-  if (!p || !p.value || !Array.isArray(p.value)) return "";
-  const items = p.value as Array<{ nazwa?: string; name?: string; ilość?: number; quantity?: number; cena?: number; unitPrice?: number; kategoria?: string }>;
-  return items
-    .map((it) => {
-      const q = it.ilość ?? it.quantity ?? "";
-      const pr = it.cena ?? it.unitPrice ?? "";
-      return `- ${it.nazwa ?? it.name ?? ""} ${q} × ${pr}`;
-    })
-    .join("\n");
 }
 
 export interface DocumentVerificationModalProps {
@@ -189,50 +114,112 @@ export interface DocumentVerificationModalProps {
   onClose: () => void;
   document: PendingDocument;
   aliases: ProductAlias[];
-  onSave: (entry: any, docType: ImportDocumentType, aliasesToSave?: Partial<ProductAlias>[]) => void;
+  onSave: (entry: any, docType: ImportDocumentType, aliasesToSave?: ProductAlias[]) => void;
   saving: boolean;
 }
 
 export function DocumentVerificationModal({ isOpen, onClose, document, aliases, onSave, saving }: DocumentVerificationModalProps) {
   const { add } = useStore();
-  const [values, setValues] = useState<Record<string, string>>({});
   const [initialized, setInitialized] = useState(false);
+  const [showRawOcr, setShowRawOcr] = useState(false);
   const [rememberCorrection, setRememberCorrection] = useState(true);
+  const [newItemNazwa, setNewItemNazwa] = useState("");
+  const [newItemIlość, setNewItemIlość] = useState("1");
+  const [newItemCena, setNewItemCena] = useState("");
+  const [newItemWartość, setNewItemWartość] = useState("");
+  const [newItemKategoria, setNewItemKategoria] = useState("Inne");
+
+  const [form, setForm] = useState<{ [key: string]: any }>({});
+  const [items, setItems] = useState<ReceiptItemParsed[]>([]);
 
   useEffect(() => {
     if (isOpen && document && !initialized) {
-      const base = initValuesForType(document.docType, document.parserResult);
-
-      // Stosuj zapamiętane aliasy do pól name/store/produkt
-      const applyTo = (key: string, tekst: string) => {
-        if (!tekst) return tekst;
-        const matched = applyAlias(tekst, aliases);
-        if (matched.automatycznie) {
-          setValues((v) => ({ ...v, [key]: matched.nazwa, [key + "_auto"]: "true" }));
-          return matched.nazwa;
-        }
-        return tekst;
+      const pr = document.parserResult as any;
+      const base: { [key: string]: any } = {
+        store: "", date: "", total: "", nip: "", numerDokumentu: "",
+        receiptCategory: "Inne", description: "", płatność: "",
       };
 
-      const withAliases: Record<string, string> = { ...base };
-      if (base.store) withAliases.store = applyTo("store", base.store);
-      if (base.produkt) withAliases.produkt = applyTo("produkt", base.produkt);
-      if (base.nazwa) withAliases.nazwa = applyTo("nazwa", base.nazwa);
-      if (base.supplier) withAliases.supplier = applyTo("supplier", base.supplier);
-      if (base.pracodawca) withAliases.pracodawca = applyTo("pracodawca", base.pracodawca);
-      if (base.sklep) withAliases.sklep = applyTo("sklep", base.sklep);
+      if (document.docType === "Paragon sklepowy" && pr.pola) {
+        const pola = pr.pola;
+        const get = (key: string) => pola[key];
+        const fv = (p: ParsedField | null | undefined) => (p && p.value != null ? String(p.value) : "");
 
-      setValues(withAliases);
+        base.store = fv(get("sklep")) || "";
+        base.date = fv(get("data")) || "";
+        base.total = fv(get("suma")) || "";
+        base.nip = fv(get("nip")) || "";
+        base.numerDokumentu = fv(get("numerDokumentu")) || "";
+        base.płatność = fv(get("płatność")) || "";
+
+        const applyTo = (tekst: string) => {
+          if (!tekst) return tekst;
+          const matched = applyAlias(tekst, aliases);
+          return matched.automatycznie ? matched.nazwa : tekst;
+        };
+        base.store = applyTo(base.store);
+
+        const advanced = pr.pola.items?.value;
+        if (advanced && Array.isArray(advanced)) {
+          setItems(advanced.map((it: any) => ({
+            nazwa: it.nazwa || "",
+            ilość: it.ilość ?? 1,
+            cena: it.cena ?? 0,
+            wartość: it.wartość ?? 0,
+            kategoria: it.kategoria || "Inne",
+            pewność: it.pewność || "średnia",
+            surowyWiersz: it.surowyWiersz || "",
+            needsReview: it.pewność === "niska",
+          })));
+        }
+      }
+
+      setForm(base);
       setInitialized(true);
     }
   }, [isOpen, document, aliases, initialized]);
 
-  const setField = useCallback((key: string, value: string) => {
-    setValues((v) => ({ ...v, [key]: value, [key + "_auto"]: undefined }));
+  const setField = useCallback((key: string, value: any) => {
+    setForm((v) => ({ ...v, [key]: value }));
   }, []);
 
+  const addItem = useCallback(() => {
+    const nIlość = parseAmountPL(newItemIlość) ?? 1;
+    const nCena = parseAmountPL(newItemCena) ?? 0;
+    const nWartość = parseAmountPL(newItemWartość) ?? 0;
+    if (!newItemNazwa.trim() && nWartość === 0) return;
+    const it: ReceiptItemParsed = {
+      nazwa: newItemNazwa.trim() || "Nieznany produkt",
+      ilość: nIlość,
+      cena: nCena,
+      wartość: nWartość,
+      kategoria: newItemKategoria,
+      pewność: "niska",
+      surowyWiersz: "dodane ręcznie",
+      needsReview: true,
+    };
+    setItems((prev) => [...prev, it]);
+    setNewItemNazwa("");
+    setNewItemIlość("1");
+    setNewItemCena("");
+    setNewItemWartość("");
+  }, [newItemNazwa, newItemIlość, newItemCena, newItemWartość, newItemKategoria]);
+
+  const updateItem = useCallback((index: number, updates: ReceiptItemParsed) => {
+    setItems((prev) => prev.map((it, i) => i === index ? { ...it, ...updates } : it));
+  }, []);
+
+  const removeItem = useCallback((index: number) => {
+    setItems((prev) => prev.filter((_, i) => i !== index));
+  }, []);
+
+  const sumaPozycji = useMemo(() => items.reduce((a, it) => a + it.wartość, 0), [items]);
+  const sumaParagonu = parseAmountPL(form.total) ?? 0;
+  const diff = Math.abs(sumaPozycji - sumaParagonu);
+  const sumaZgodna = diff <= Math.max(0.02, sumaParagonu * 0.02);
+
   const handleSave = useCallback(() => {
-    const aliasesToSave: Partial<ProductAlias>[] = [];
+    const aliasesToSave: ProductAlias[] = [];
     if (rememberCorrection) {
       const addAliasIfChanged = (rozpoznany: string, poprawiona: string, kategoria: string, sprzedawca?: string) => {
         if (!rozpoznany || !poprawiona) return;
@@ -242,355 +229,194 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
           aliasesToSave.push(createAlias(rozpoznany, poprawiona, kategoria, sprzedawca, false));
         }
       };
-
-      const docType = document.docType;
-      if (docType === "Paragon sklepowy" && values.store) {
-        addAliasIfChanged(values.store, values.store, values.receiptCategory || "Inne");
-      }
-      if (docType === "Faktura/rachunek" && values.supplier) {
-        addAliasIfChanged(values.supplier, values.supplier, values.billCategory || "Inne");
-      }
-      if (docType === "Pasek wypłaty" && values.pracodawca) {
-        addAliasIfChanged(values.pracodawca, values.pracodawca, "Wynagrodzenie");
-      }
-      if (docType === "Gwarancja/dowód zakupu" && values.produkt && values.sklep) {
-        addAliasIfChanged(values.produkt, values.produkt, values.docCategory || "Inne", values.sklep);
-      }
-      if (docType === "Umowa" && values.nazwa) {
-        addAliasIfChanged(values.nazwa, values.nazwa, values.docType || "Inne");
-      }
-      if (docType === "Kredyt/harmonogram rat" && values.nazwa) {
-        addAliasIfChanged(values.nazwa, values.nazwa, "Inne");
-      }
-      if (docType === "Zakup internetowy" && values.nazwa && values.sklep) {
-        addAliasIfChanged(values.nazwa, values.nazwa, "Inne", values.sklep);
-      }
+      if (form.store) addAliasIfChanged(form.store, form.store, form.receiptCategory || "Inne");
     }
 
-    const entry = buildEntryFromFields(document.docType, values);
+    const status: TransactionStatus = sumaZgodna && form.store && form.date && form.total ? "potwierdzony" : "do_uzupelnienia";
 
-    // Walidacja wymaganych pól per typ dokumentu
-    const walidacja = validateDocument(document.docType as any, entry);
-    const status: TransactionStatus = walidacja.poprawne ? "potwierdzony" : "do_uzupelnienia";
-
-    // Redakcja surowych danych OCR – nigdy nie zapisuj pełnego tekstu w bazie
-    const polaRozpoznane = entry.polaRozpoznane || {};
-    if (polaRozpoznane.surowyTekst) {
-      polaRozpoznane.surowyTekst = redactText(polaRozpoznane.surowyTekst);
-    }
-    const entryZRedakcja = {
-      ...entry,
+    const entry = {
+      typ: "Paragon sklepowy",
+      nazwaPliku: form.store || document.file.name,
+      rok: form.date ? parseInt(form.date.slice(0, 4), 10) : new Date().getFullYear(),
+      miesiąc: form.date ? parseInt(form.date.slice(5, 7), 10) : new Date().getMonth() + 1,
+      sprzedawca: form.store,
+      kategoria: form.receiptCategory || "Inne",
+      polaRozpoznane: {
+        store: form.store,
+        date: form.date,
+        total: form.total,
+        nip: form.nip,
+        numerDokumentu: form.numerDokumentu,
+        płatność: form.płatność,
+        items: items.map((it) => ({ nazwa: it.nazwa, ilość: it.ilość, cena: it.cena, wartość: it.wartość, kategoria: it.kategoria, pewność: it.pewność })),
+        sumaPozycji,
+        sumaParagonu,
+        sumaZgodna,
+        description: form.description,
+        surowyTekst: document.ocrText,
+      },
+      ocrConfidence: undefined,
       status,
-      polaRozpoznane: redactRecord(polaRozpoznane),
     };
 
-    // Dodaj informację o tym co zostanie wyłączone z obliczeń
+    const walidacja = validateDocument("Paragon sklepowy" as any, entry);
     if (!walidacja.poprawne) {
-      entryZRedakcja._wymagaUzupełnienia = walidacja.brakujące;
-      entryZRedakcja._komunikatWalidacji = walidacja.komunikat;
+      entry._wymagaUzupełnienia = walidacja.brakujące;
+      entry._komunikatWalidacji = walidacja.komunikat;
     }
 
-    onSave(entryZRedakcja, document.docType, aliasesToSave.length > 0 ? aliasesToSave : undefined);
-  }, [document.docType, values, onSave, rememberCorrection, document, add]);
+    if (entry.polaRozpoznane.surowyTekst) {
+      entry.polaRozpoznane.surowyTekst = redactText(entry.polaRozpoznane.surowyTekst);
+    }
+    entry.polaRozpoznane = redactRecord(entry.polaRozpoznane);
+
+    onSave(entry, document.docType, aliasesToSave.length > 0 ? aliasesToSave : undefined);
+  }, [form, items, sumaPozycji, sumaParagonu, sumaZgodna, rememberCorrection, document, onSave]);
 
   const isImage = document.dataUrl && document.file.type.startsWith("image/");
   const isPdf = document.dataUrl && document.file.type === "application/pdf";
 
   return (
     <Modal isOpen={isOpen} onClose={onClose} title={`Weryfikacja: ${document.file.name}`}>
-      <div className="flex flex-col lg:flex-row gap-6 h-[80vh]">
-        <div className="lg:w-1/3 flex flex-col gap-3">
-          <div className="flex items-center gap-2 mb-2">
-            <span className="text-xs font-bold text-[#8a8a8a] uppercase">Podgląd dokumentu</span>
-            <span className="text-[10px] text-[#8a8a8a]">{document.file.name}</span>
-          </div>
-          <div className="flex-1 rounded-xl border-2 border-[#2a2a2a] bg-[#1e1e1e] flex items-center justify-center overflow-hidden relative">
-            {isImage && document.dataUrl && (
-              <img src={document.dataUrl} alt="Podgląd" className="max-w-full max-h-full object-contain" />
-            )}
-            {isPdf && document.dataUrl && (
-              <embed src={document.dataUrl} type="application/pdf" className="w-full h-full object-contain" />
-            )}
-            {!document.dataUrl && (
-              <div className="p-4 text-center">
-                {(isImage ? <ImgIcon size={32} className="text-[#8a8a8a] mx-auto mb-2" /> : <FileText size={32} className="text-[#8a8a8a] mx-auto mb-2" />)}
-                <div className="text-xs text-[#8a8a8a]">Brak podglądu</div>
-              </div>
-            )}
-          </div>
-          <div className="text-xs text-[#8a8a8a] font-bold">{document.file.size > 0 ? ((document.file.size / 1024).toFixed(1) + " kB") : ""}</div>
-        </div>
-
-        <div className="flex-1 overflow-y-auto space-y-4">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-bold text-[#8a8a8a] uppercase">Typ dokumentu</span>
+      <div className="flex flex-col h-full">
+        <div className="bg-[#1e1e1e] border-b border-[#2a2a2a] px-6 py-4 flex items-center justify-between shrink-0">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-bold text-[#8a8a8a] uppercase">Dokument {document.index + 1}</span>
             <Badge variant="default">{document.docType}</Badge>
           </div>
+          <div className="flex items-center gap-2 text-xs text-[#8a8a8a]">
+            {document.file.name} · {(document.file.size / 1024).toFixed(1)} kB
+          </div>
+        </div>
 
-          {document.docType === "Paragon sklepowy" && (
-            <Card header="Paragon sklepowy" className="mb-4">
-              <div className="p-4 space-y-3">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <FieldEditor label="Sklep" key="store" value={values.store || ""} onChange={v => setField("store", v)} />
-                  <FieldEditor label="Data" key="date" type="date" value={values.date || ""} onChange={v => setField("date", v)} />
-                </div>
-                <FieldEditor label="Suma (PLN)" key="total" type="number" value={values.total || ""} onChange={v => setField("total", v)} />
-                <FieldEditor label="NIP" key="nip" value={values.nip || ""} onChange={v => setField("nip", v)} />
-                <FieldEditor label="Numer dokumentu" key="numerDokumentu" value={values.numerDokumentu || ""} onChange={v => setField("numerDokumentu", v)} />
-                <FieldEditor label="Kategoria" key="receiptCategory" selectOptions={EXPENSE_CATEGORIES} selectValue="Inne" value={values.receiptCategory || "Inne"} onChange={v => setField("receiptCategory", v)} />
-                <FieldEditor label="Produkty (pozycje)" key="items" rows={6} value={values.items || ""} onChange={v => setField("items", v)} />
-                <FieldEditor label="Opis" key="description" rows={3} value={values.description || ""} onChange={v => setField("description", v)} />
+        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div className="lg:col-span-4 flex flex-col gap-4">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-[#8a8a8a] uppercase">Podgląd dokumentu</span>
               </div>
-            </Card>
-          )}
-
-          {document.docType === "Faktura/rachunek" && (
-            <Card header="Faktura / rachunek" className="mb-4">
-              <div className="p-4 space-y-3">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <FieldEditor label="Typ" key="billType" selectOptions={BILL_TYPES} selectValue="Prąd" value={values.billType || "Prąd"} onChange={v => setField("billType", v)} />
-                  <FieldEditor label="Dostawca" key="supplier" value={values.supplier || ""} onChange={v => setField("supplier", v)} />
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <FieldEditor label="Kwota (PLN)" key="amount" type="number" value={values.amount || ""} onChange={v => setField("amount", v)} />
-                  <FieldEditor label="Data wystawienia" key="date" type="date" value={values.date || ""} onChange={v => setField("date", v)} />
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <FieldEditor label="NIP" key="nip" value={values.nip || ""} onChange={v => setField("nip", v)} />
-                  <FieldEditor label="Numer dokumentu" key="numerDokumentu" value={values.numerDokumentu || ""} onChange={v => setField("numerDokumentu", v)} />
-                  <FieldEditor label="Termin płatności" key="terminPłatności" type="date" value={values.terminPłatności || ""} onChange={v => setField("terminPłatności", v)} />
-                </div>
-                <FieldEditor label="Kategoria" key="billCategory" selectOptions={["Rachunki i media", "Inne"]} selectValue="Rachunki i media" value={values.billCategory || "Rachunki i media"} onChange={v => setField("billCategory", v)} />
-                <FieldEditor label="Opis" key="description" rows={3} value={values.description || ""} onChange={v => setField("description", v)} />
-              </div>
-            </Card>
-          )}
-
-          {document.docType === "Pasek wypłaty" && (
-            <Card header="Pasek wypłaty" className="mb-4">
-              <div className="p-4 space-y-3">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <FieldEditor label="Pracodawca" key="pracodawca" value={values.pracodawca || ""} onChange={v => setField("pracodawca", v)} />
-                  <FieldEditor label="Data" key="date" type="date" value={values.date || ""} onChange={v => setField("date", v)} />
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <FieldEditor label="Kwota (PLN)" key="amount" type="number" value={values.amount || ""} onChange={v => setField("amount", v)} />
-                  <FieldEditor label="Kwota netto (PLN)" key="kwotaNetto" type="number" value={values.kwotaNetto || ""} onChange={v => setField("kwotaNetto", v)} />
-                </div>
-                <FieldEditor label="Kategoria" key="incomeCategory" selectOptions={INCOME_SOURCES} selectValue="Wynagrodzenie" value={values.incomeCategory || "Wynagrodzenie"} onChange={v => setField("incomeCategory", v)} />
-                <FieldEditor label="Opis" key="description" rows={3} value={values.description || ""} onChange={v => setField("description", v)} />
-              </div>
-            </Card>
-          )}
-
-          {document.docType === "Gwarancja/dowód zakupu" && (
-            <Card header="Gwarancja / dowód zakupu" className="mb-4">
-              <div className="p-4 space-y-3">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <FieldEditor label="Produkt" key="produkt" value={values.produkt || ""} onChange={v => setField("produkt", v)} />
-                  <FieldEditor label="Sklep" key="sklep" value={values.sklep || ""} onChange={v => setField("sklep", v)} />
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <FieldEditor label="Data zakupu" key="dateZakupu" type="date" value={values.dateZakupu || ""} onChange={v => setField("dateZakupu", v)} />
-                  <FieldEditor label="Okres (miesiące)" key="okresMiesięcy" type="number" value={values.okresMiesięcy || ""} onChange={v => setField("okresMiesięcy", v)} />
-                </div>
-                <FieldEditor label="Kategoria" key="docCategory" selectOptions={DOCUMENT_TYPES} selectValue="Inne" value={values.docCategory || "Inne"} onChange={v => setField("docCategory", v)} />
-                <FieldEditor label="Opis" key="description" rows={3} value={values.description || ""} onChange={v => setField("description", v)} />
-              </div>
-            </Card>
-          )}
-
-          {document.docType === "Umowa" && (
-            <Card header="Umowa" className="mb-4">
-              <div className="p-4 space-y-3">
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <FieldEditor label="Nazwa umowy" key="nazwa" value={values.nazwa || ""} onChange={v => setField("nazwa", v)} />
-                  <FieldEditor label="Typ" key="docType" selectOptions={DOCUMENT_TYPES} selectValue="Inne" value={values.docType || "Inne"} onChange={v => setField("docType", v)} />
-                  <FieldEditor label="Data wystawienia" key="date" type="date" value={values.date || ""} onChange={v => setField("date", v)} />
-                </div>
-                <FieldEditor label="Data końca umowy" key="dataKońca" type="date" value={values.dataKońca || ""} onChange={v => setField("dataKońca", v)} />
-                <FieldEditor label="Opis" key="description" rows={3} value={values.description || ""} onChange={v => setField("description", v)} />
-              </div>
-            </Card>
-          )}
-
-          {document.docType === "Kredyt/harmonogram rat" && (
-            <Card header="Kredyt / harmonogram rat" className="mb-4">
-              <div className="p-4 space-y-3">
-                <FieldEditor label="Nazwa zobowiązania" key="nazwa" value={values.nazwa || ""} onChange={v => setField("nazwa", v)} />
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <FieldEditor label="Kwota raty (PLN)" key="kwotaRaty" type="number" value={values.kwotaRaty || ""} onChange={v => setField("kwotaRaty", v)} />
-                  <FieldEditor label="Liczba rat" key="liczbaRat" type="number" value={values.liczbaRat || ""} onChange={v => setField("liczbaRat", v)} />
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <FieldEditor label="Data" key="date" type="date" value={values.date || ""} onChange={v => setField("date", v)} />
-                  <FieldEditor label="Oprocentowanie (%)" key="oprocentowanie" type="text" value={values.oprocentowanie || ""} onChange={v => setField("oprocentowanie", v)} />
-                </div>
-                <FieldEditor label="Opis" key="description" rows={3} value={values.description || ""} onChange={v => setField("description", v)} />
-              </div>
-            </Card>
-          )}
-
-          {document.docType === "Zakup internetowy" && (
-            <Card header="Zakup internetowy" className="mb-4">
-              <div className="p-4 space-y-3">
-                <FieldEditor label="Nazwa produktu" key="nazwa" value={values.nazwa || ""} onChange={v => setField("nazwa", v)} />
-                <FieldEditor label="Sklep" key="sklep" value={values.sklep || ""} onChange={v => setField("sklep", v)} />
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  <FieldEditor label="Data" key="date" type="date" value={values.date || ""} onChange={v => setField("date", v)} />
-                  <FieldEditor label="Kwota (PLN)" key="kwota" type="number" value={values.kwota || ""} onChange={v => setField("kwota", v)} />
-                </div>
-                <FieldEditor label="Numer zamówienia" key="numerZamówienia" value={values.numerZamówienia || ""} onChange={v => setField("numerZamówienia", v)} />
-                <FieldEditor label="Opis" key="description" rows={3} value={values.description || ""} onChange={v => setField("description", v)} />
-              </div>
-            </Card>
-          )}
-
-          {document.parserResult.wymagająUwagi.length > 0 && (
-            <Card header="Pola wymagające uwagi" className="mb-4 border-[#f59e0b]/30 bg-[#3a2a1f]/30">
-              <div className="p-3 space-y-1">
-                {document.parserResult.wymagająUwagi.map((pole, i) => (
-                  <div key={i} className="text-xs text-[#f59e0b]">
-                    <AlertCircle size={12} className="mr-1 inline" /> {pole}
+              <div className="flex-1 rounded-xl border-2 border-[#2a2a2a] bg-[#1e1e1e] flex items-center justify-center overflow-hidden relative min-h-[300px]">
+                {isImage && document.dataUrl && <img src={document.dataUrl} alt="Podgląd" className="max-w-full max-h-full object-contain" />}
+                {isPdf && document.dataUrl && <embed src={document.dataUrl} type="application/pdf" className="w-full h-full object-contain" />}
+                {!document.dataUrl && (
+                  <div className="p-6 text-center">
+                    {isImage ? <ImgIcon size={32} className="text-[#8a8a8a] mx-auto mb-2" /> : <FileText size={32} className="text-[#8a8a8a] mx-auto mb-2" />}
+                    <div className="text-xs text-[#8a8a8a]">Brak podglądu</div>
                   </div>
-                ))}
+                )}
               </div>
-            </Card>
-          )}
-
-          <details className="group">
-            <summary className="cursor-pointer text-xs font-bold text-[#8a8a8a] underline">Pokaż surowy odczyt OCR / tekst PDF</summary>
-            <div className="mt-2 p-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-xs text-[#8a8a8a] max-h-60 overflow-y-auto font-mono">
-              {document.ocrText}
             </div>
-          </details>
 
-          <div className="flex items-center justify-between gap-2 pt-4 border-t border-[#2a2a2a]/50 pt-4">
-            <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={rememberCorrection}
-                onChange={(e) => setRememberCorrection(e.target.checked)}
-                className="rounded border-[#2a2a2a] bg-[#1e1e1e] text-[#e61e1e] focus:ring-[#e61e1e]"
-              />
-              Zapamiętaj tę poprawkę dla kolejnych importów
-            </label>
-            <div className="flex gap-2">
-              <Button variant="ghost" onClick={onClose}>Anuluj</Button>
-              <Button variant="primary" onClick={handleSave} disabled={saving}>
-                {saving ? "Zapisywanie…" : "Zatwierdź i zapisz"}
-              </Button>
+            <div className="lg:col-span-8 flex flex-col gap-4">
+              <Card header="Dane paragonu" className="flex-1">
+                <div className="p-4 space-y-3">
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-[#8a8a8a] uppercase">Sklep</label>
+                      <input value={form.store || ""} onChange={(e) => setField("store", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] focus:border-[#e61e1e] outline-none" />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-[#8a8a8a] uppercase">Data</label>
+                      <input type="date" value={form.date || ""} onChange={(e) => setField("date", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] focus:border-[#e61e1e] outline-none" />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-[#8a8a8a] uppercase">Suma (PLN)</label>
+                      <input type="text" value={form.total || ""} onChange={(e) => setField("total", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] focus:border-[#e61e1e] outline-none" />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-[#8a8a8a] uppercase">NIP</label>
+                      <input value={form.nip || ""} onChange={(e) => setField("nip", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] focus:border-[#e61e1e] outline-none" />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-[#8a8a8a] uppercase">Numer dokumentu</label>
+                      <input value={form.numerDokumentu || ""} onChange={(e) => setField("numerDokumentu", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] focus:border-[#e61e1e] outline-none" />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-bold text-[#8a8a8a] uppercase">Płatność</label>
+                      <input value={form.płatność || ""} onChange={(e) => setField("płatność", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] focus:border-[#e61e1e] outline-none" />
+                    </div>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-[#8a8a8a] uppercase">Kategoria</label>
+                    <select value={form.receiptCategory || "Inne"} onChange={(e) => setField("receiptCategory", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] focus:border-[#e61e1e] outline-none">{EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</select>
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-xs font-bold text-[#8a8a8a] uppercase">Opis</label>
+                    <textarea value={form.description || ""} onChange={(e) => setField("description", e.target.value)} rows={2} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] focus:border-[#e61e1e] outline-none" />
+                  </div>
+                </div>
+              </Card>
+              <Card header="Produkty paragonu" className="flex-1">
+                <div className="p-4 space-y-4">
+                  <div className="p-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e]">
+                    <div className="flex items-center justify-between mb-1">
+                      <span className="text-xs font-bold text-[#8a8a8a] uppercase">Suma pozycji</span>
+                      <span className={sumaZgodna ? "text-[#22c55e] font-bold" : "text-[#ef4444] font-bold"}>{sumaPozycji.toFixed(2)} zł</span>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-[#8a8a8a] uppercase">Suma paragonu</span>
+                      <span className="text-sm text-[#eaeaea]">{sumaParagonu.toFixed(2)} zł</span>
+                    </div>
+                    {!sumaZgodna && (
+                      <div className="mt-2 p-2 rounded border border-[#ef4444]/30 bg-[#2a1f1f]/40 text-xs text-[#ef4444]">
+                        <AlertCircle size={12} className="mr-1 inline" /> Suma pozycji nie zgadza się z sumą paragonu. Sprawdź rozpoznane produkty.
+                      </div>
+                    )}
+                    {sumaZgodna && (
+                      <div className="mt-2 p-2 rounded border border-[#22c55e]/30 bg-[#1f2a1f]/40 text-xs text-[#22c55e]">
+                        <CheckCircle2 size={12} className="mr-1 inline" /> Suma pozycji zgadza się z sumą paragonu.
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="max-h-64 overflow-y-auto border border-[#2a2a2a] rounded-xl bg-[#1e1e1e]">
+                    {items.length === 0 ? (
+                      <div className="p-4 text-center text-xs text-[#8a8a8a]">Brak rozpoznanych pozycji. Dodaj je ręcznie poniżej.</div>
+                    ) : (
+                      items.map((it, i) => (
+                        <ReceiptProductRow key={i} item={it} index={i} onUpdate={updateItem} onRemove={removeItem} categories={EXPENSE_CATEGORIES} />
+                      ))
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-5 gap-2">
+                    <input placeholder="Nazwa produktu" value={newItemNazwa} onChange={(e) => setNewItemNazwa(e.target.value)} className="px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] focus:border-[#e61e1e] outline-none text-sm" />
+                    <input placeholder="Ilość" value={newItemIlość} onChange={(e) => setNewItemIlość(e.target.value)} className="px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] focus:border-[#e61e1e] outline-none text-sm" />
+                    <input placeholder="Cena j." value={newItemCena} onChange={(e) => setNewItemCena(e.target.value)} className="px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] focus:border-[#e61e1e] outline-none text-sm" />
+                    <input placeholder="Wartość" value={newItemWartość} onChange={(e) => setNewItemWartość(e.target.value)} className="px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] focus:border-[#e61e1e] outline-none text-sm" />
+                    <button onClick={addItem} className="bg-[#e61e1e] text-white px-4 py-2 rounded-xl font-bold hover:bg-[#b91515] text-sm">Dodaj</button>
+                  </div>
+                </div>
+              </Card>
+
+              <div className="group">
+                <div className="cursor-pointer flex items-center gap-2 text-xs font-bold text-[#8a8a8a] underline py-1" onClick={() => setShowRawOcr(!showRawOcr)}>
+                  {showRawOcr ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+                  Pokaż surowy odczyt OCR / tekst PDF
+                </div>
+                {showRawOcr && (
+                  <div className="mt-3 p-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-xs text-[#8a8a8a] max-h-64 overflow-y-auto font-mono">{document.ocrText}</div>
+                )}
+              </div>
             </div>
           </div>
         </div>
+        <div className="bg-[#141414] border-t border-[#2a2a2a] px-6 py-4 shrink-0 flex items-center justify-between gap-2">
+      <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
+        <input type="checkbox" checked={rememberCorrection} onChange={(e) => setRememberCorrection(e.target.checked)} className="rounded border-[#2a2a2a] bg-[#1e1e1e] text-[#e61e1e] focus:ring-[#e61e1e]" /> Zapamiętaj poprawki dla kolejnych importów
+      </label>
+      <div className="flex gap-2">
+        <Button variant="ghost" onClick={onClose}>Anuluj</Button>
+        <Button variant="primary" onClick={handleSave} disabled={saving}>
+          {saving ? "Zapisywanie" : "Zapisz dokument"}
+        </Button>
       </div>
-    </Modal>
+    </div>
+        </div>
+  </Modal>
   );
-}
-
-function buildEntryFromFields(docType: ImportDocumentType, v: Record<string, string>): any {
-  const rok = v.date ? parseInt(v.date.slice(0, 4), 10) : new Date().getFullYear();
-  const miesiąc = v.date ? parseInt(v.date.slice(5, 7), 10) : new Date().getMonth() + 1;
-
-  switch (docType) {
-    case "Paragon sklepowy":
-      return {
-        typ: "Paragon sklepowy",
-        nazwaPliku: v.store || "Paragon",
-        rok, miesiąc,
-        sprzedawca: v.store,
-        kategoria: v.receiptCategory || "Inne",
-        polaRozpoznane: {
-          total: v.total,
-          items: v.items,
-          date: v.date,
-          nip: v.nip,
-          numerDokumentu: v.numerDokumentu,
-          description: v.description,
-        },
-        ocrConfidence: undefined,
-      };
-    case "Faktura/rachunek":
-      return {
-        data: v.date,
-        kwota: Number(v.amount) || 0,
-        kierunek: "wydatek",
-        kategoria: v.billCategory || "Rachunki i media",
-        sprzedawca: v.supplier || v.billType || "",
-        kanał: "stacjonarny",
-        status: "potwierdzony",
-        opis: v.description || "",
-      };
-    case "Pasek wypłaty":
-      return {
-        data: v.date,
-        kwota: Number(v.amount) || 0,
-        kierunek: "przychód",
-        kategoria: "Wynagrodzenie",
-        sprzedawca: v.pracodawca || "Wynagrodzenie",
-        kanał: "stacjonarny",
-        status: "potwierdzony",
-        opis: v.description || "",
-      };
-    case "Gwarancja/dowód zakupu":
-      return {
-        typ: "Gwarancja/dowód zakupu",
-        nazwaPliku: v.produkt || "Gwarancja",
-        rok, miesiąc,
-        sprzedawca: v.sklep,
-        kategoria: v.docCategory || "Inne",
-        polaRozpoznane: {
-          produkt: v.produkt,
-          dataZakupu: v.dateZakupu,
-          okresMiesięcy: v.okresMiesięcy,
-          sklep: v.sklep,
-          description: v.description,
-        },
-        ocrConfidence: undefined,
-      };
-    case "Umowa":
-      return {
-        typ: "Umowa",
-        nazwaPliku: v.nazwa || "Umowa",
-        rok, miesiąc,
-        sprzedawca: "",
-        kategoria: v.docType || "Inne",
-        polaRozpoznane: {
-          nazwa: v.nazwa,
-          data: v.date,
-          dataKońca: v.dataKońca,
-          description: v.description,
-        },
-        ocrConfidence: undefined,
-      };
-    case "Kredyt/harmonogram rat":
-      return {
-        nazwa: v.nazwa,
-        typ: "kredyt",
-        kwotaRaty: Number(v.kwotaRaty) || 0,
-        liczbaRat: parseInt(v.liczbaRat) || 1,
-        pozostałeRat: parseInt(v.liczbaRat) || 1,
-        dataKońca: v.date || "",
-        saldo: Number(v.kwotaRaty) || 0,
-        opis: v.description || "",
-        harmonogram: [],
-      };
-    case "Zakup internetowy":
-      return {
-        typ: "Zakup internetowy",
-        nazwaPliku: v.nazwa || "Zakup internetowy",
-        rok, miesiąc,
-        sprzedawca: v.sklep,
-        kategoria: "Inne",
-        polaRozpoznane: {
-          nazwa: v.nazwa,
-          data: v.date,
-          kwota: v.kwota,
-          numerZamówienia: v.numerZamówienia,
-          description: v.description,
-        },
-        ocrConfidence: undefined,
-      };
-  }
-  return {};
 }

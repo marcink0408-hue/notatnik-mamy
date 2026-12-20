@@ -31,6 +31,12 @@ export interface OcrPageResult {
   pages: number;
   source: "ocr" | "text-layer";
   lang: string;
+  variant?: string;
+  orientation?: number;
+  words?: any[];
+  blocks?: any[];
+  lines?: any[];
+  paragraphs?: any[];
 }
 
 export interface ReceiptItem {
@@ -137,15 +143,272 @@ export async function preprocessCanvasElement(
   return canvas;
 }
 
+function toCanvas(el: HTMLImageElement | HTMLCanvasElement): HTMLCanvasElement {
+  if (el instanceof HTMLCanvasElement) return el;
+  const c = document.createElement("canvas");
+  c.width = el.naturalWidth || el.width || 800;
+  c.height = el.naturalHeight || el.height || 600;
+  const ctx = c.getContext("2d");
+  if (!ctx) return c;
+  ctx.drawImage(el, 0, 0);
+  return c;
+}
+
+function getPixels(canvas: HTMLCanvasElement): ImageData {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("Brak kontekstu canvas");
+  return ctx.getImageData(0, 0, canvas.width, canvas.height);
+}
+
+function putPixels(canvas: HTMLCanvasElement, imgData: ImageData): void {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.putImageData(imgData, 0, 0);
+}
+
+function threshold(canvas: HTMLCanvasElement, thresh: number = 140): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = canvas.width;
+  c.height = canvas.height;
+  const ctx = c.getContext("2d");
+  if (!ctx) return canvas;
+  ctx.drawImage(canvas, 0, 0);
+  const imgData = getPixels(c);
+  const data = imgData.data;
+  for (let i = 0; i < data.length; i += 4) {
+    const gray = (data[i] + data[i + 1] + data[i + 2]) / 3;
+    const v = gray > thresh ? 255 : 0;
+    data[i] = v;
+    data[i + 1] = v;
+    data[i + 2] = v;
+  }
+  putPixels(c, imgData);
+  return c;
+}
+
+function denoise(canvas: HTMLCanvasElement): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = canvas.width;
+  c.height = canvas.height;
+  const ctx = c.getContext("2d");
+  if (!ctx) return canvas;
+  ctx.drawImage(canvas, 0, 0);
+  const src = getPixels(c);
+  const dst = ctx.createImageData(canvas.width, canvas.height);
+  const w = canvas.width;
+  const h = canvas.height;
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const window: number[] = [];
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          const i = ((y + dy) * w + (x + dx)) * 4;
+          window.push((dataValue(src, i) + dataValue(src, i + 1) + dataValue(src, i + 2)) / 3);
+        }
+      }
+      window.sort((a, b) => a - b);
+      const median = window[4];
+      const idx = (y * w + x) * 4;
+      dst.data[idx] = median;
+      dst.data[idx + 1] = median;
+      dst.data[idx + 2] = median;
+      dst.data[idx + 3] = src.data[idx + 3];
+    }
+  }
+  for (let i = 0; i < src.data.length; i++) {
+    if (i % 4 === 3) dst.data[i] = src.data[i];
+    else if (dst.data[i] === 0) dst.data[i] = src.data[i];
+  }
+  ctx.putImageData(dst, 0, 0);
+  return c;
+}
+
+function dataValue(data: Uint8ClampedArray, i: number): number {
+  return i >= 0 && i < data.length ? data[i] : 0;
+}
+
+function sharpen(canvas: HTMLCanvasElement): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = canvas.width;
+  c.height = canvas.height;
+  const ctx = c.getContext("2d");
+  if (!ctx) return canvas;
+  ctx.drawImage(canvas, 0, 0);
+  const src = getPixels(c);
+  const dst = ctx.createImageData(canvas.width, canvas.height);
+  const w = canvas.width;
+  const h = canvas.height;
+  const kernel = [0, -1, 0, -1, 5, -1, 0, -1, 0];
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      for (let ch = 0; ch < 3; ch++) {
+        let val = 0;
+        for (let ky = -1; ky <= 1; ky++) {
+          for (let kx = -1; kx <= 1; kx++) {
+            const i = ((y + ky) * w + (x + kx)) * 4 + ch;
+            val += src.data[i] * kernel[(ky + 1) * 3 + (kx + 1)];
+          }
+        }
+        const idx = (y * w + x) * 4 + ch;
+        dst.data[idx] = Math.min(255, Math.max(0, val));
+      }
+      dst.data[(y * w + x) * 4 + 3] = src.data[(y * w + x) * 4 + 3];
+    }
+  }
+  for (let i = 0; i < src.data.length; i += 4) {
+    dst.data[i + 3] = src.data[i + 3];
+  }
+  ctx.putImageData(dst, 0, 0);
+  return c;
+}
+
+export interface ImageVariant {
+  name: string;
+  canvas: HTMLCanvasElement;
+  score: number;
+}
+
+export function generateImageVariants(canvas: HTMLCanvasElement): ImageVariant[] {
+  const variants: ImageVariant[] = [];
+  const base = toGrayscaleContrast(canvas, 1.25);
+  variants.push({ name: "szarość+kontrast", canvas: base, score: 1 });
+  const denoised = denoise(base);
+  variants.push({ name: "szumy+kontrast", canvas: denoised, score: 1 });
+  const sharpened = sharpen(denoised);
+  variants.push({ name: "ostry+szumy+kontrast", canvas: sharpened, score: 2 });
+  variants.push({ name: "progowanie 150", canvas: threshold(sharpened, 150), score: 2 });
+  variants.push({ name: "progowanie 110", canvas: threshold(sharpened, 110), score: 1 });
+  variants.push({ name: "wysoki kontrast", canvas: toGrayscaleContrast(canvas, 1.8), score: 1 });
+  return variants;
+}
+
+export function scoreVariant(canvas: HTMLCanvasElement): number {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return 0;
+  const imgData = getPixels(canvas);
+  const data = imgData.data;
+  const w = canvas.width;
+  const h = canvas.height;
+  let dark = 0;
+  let bright = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const gray = (data[i] + data[i + 1] + data[i + 2]) / 3;
+    if (gray < 100) dark++;
+    else if (gray > 200) bright++;
+  }
+  const total = w * h;
+  const darkRatio = dark / total;
+  const brightRatio = bright / total;
+  let score = 0;
+  if (darkRatio > 0.05 && darkRatio < 0.45) score += 2;
+  if (brightRatio > 0.3 && brightRatio < 0.85) score += 2;
+  if (Math.abs(darkRatio - brightRatio) < 0.6) score += 1;
+  return score;
+}
+
+export function rotateCanvas(canvas: HTMLCanvasElement, degrees: number): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  const deg = ((degrees % 360) + 360) % 360;
+  if (deg === 90 || deg === 270) {
+    c.width = canvas.height;
+    c.height = canvas.width;
+  } else {
+    c.width = canvas.width;
+    c.height = canvas.height;
+  }
+  const ctx = c.getContext("2d");
+  if (!ctx) return c;
+  if (deg === 90) {
+    ctx.translate(canvas.height, 0);
+    ctx.rotate((Math.PI / 180) * 90);
+  } else if (deg === 180) {
+    ctx.translate(canvas.width, canvas.height);
+    ctx.rotate((Math.PI / 180) * 180);
+  } else if (deg === 270) {
+    ctx.translate(0, canvas.width);
+    ctx.rotate((Math.PI / 180) * 270);
+  }
+  ctx.drawImage(canvas, 0, 0);
+  return c;
+}
+
+export function detectOrientation(canvas: HTMLCanvasElement): number {
+  const w = canvas.width;
+  const h = canvas.height;
+  if (w < h) return 0;
+  if (w > h * 1.6) return 90;
+  return 0;
+}
+
+export async function prepareOcrCanvas(
+  file: File
+): Promise<{ canvas: HTMLCanvasElement; variant: string; orientation: number }> {
+  const img = await loadImageElement(file);
+  let canvas = toCanvas(img);
+  const orientation = detectOrientation(canvas);
+  if (orientation !== 0) {
+    canvas = rotateCanvas(canvas, orientation);
+  }
+  const scaled = await preprocessCanvasElement(canvas, { maxWidth: 1800, minWidth: 1000, contrast: 1.3 });
+  canvas = scaled;
+  const variants = generateImageVariants(canvas);
+  let best = variants[0];
+  let bestScore = scoreVariant(best.canvas);
+  for (const v of variants) {
+    const s = scoreVariant(v.canvas);
+    if (s > bestScore) {
+      bestScore = s;
+      best = v;
+    }
+  }
+  return { canvas: best.canvas, variant: best.name, orientation };
+}
+
+function toGrayscaleContrast(canvas: HTMLCanvasElement, contrast: number = 1.3): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = canvas.width;
+  c.height = canvas.height;
+  const ctx = c.getContext("2d");
+  if (!ctx) return canvas;
+  ctx.drawImage(canvas, 0, 0);
+  const imgData = getPixels(c);
+  const data = imgData.data;
+  for (let i = 0; i < data.length; i += 4) {
+    const r = data[i];
+    const g = data[i + 1];
+    const b = data[i + 2];
+    let gray = 0.299 * r + 0.587 * g + 0.114 * b;
+    gray = 128 + (gray - 128) * contrast;
+    if (gray < 0) gray = 0;
+    if (gray > 255) gray = 255;
+    const v = Math.round(gray);
+    data[i] = v;
+    data[i + 1] = v;
+    data[i + 2] = v;
+  }
+  putPixels(c, imgData);
+  return c;
+}
+
 export async function recognizeImage(
   input: File | HTMLCanvasElement | HTMLImageElement,
   options: OcrOptions = {}
-): Promise<OcrPageResult> {
-  const lang = options.lang || DEFAULT_LANG;
-  const canvas =
-    input instanceof HTMLCanvasElement
-      ? input
-      : await preprocessCanvasElement(input, {});
+): Promise<OcrPageResult & { variant?: string; orientation?: number }> {
+  const lang = options.lang || "pol+eng";
+  let canvas: HTMLCanvasElement;
+  let variant = "";
+  let orientation = 0;
+
+  if (input instanceof File) {
+    const prepared = await prepareOcrCanvas(input);
+    canvas = prepared.canvas;
+    variant = prepared.variant;
+    orientation = prepared.orientation;
+  } else if (input instanceof HTMLCanvasElement) {
+    canvas = input;
+  } else {
+    canvas = await preprocessCanvasElement(input, {});
+  }
 
   const result = await Tesseract.recognize(canvas, lang, {
     logger: (m: any) => {
@@ -164,6 +427,9 @@ export async function recognizeImage(
     pages: 1,
     source: "ocr",
     lang,
+    variant,
+    orientation,
+    ...(result.data as any),
   };
 }
 
@@ -190,7 +456,8 @@ export async function extractPdfText(file: File): Promise<{
   return { text: parts.join("\n\n"), pages: doc.numPages, hasTextLayer: hasText };
 }
 
-export async function recognizePdf(file: File, options: OcrOptions = {}): Promise<OcrPageResult> {
+export async function recognizePdf(file: File, options: OcrOptions = {}): Promise<OcrPageResult & { variant?: string; orientation?: number }> {
+  const lang = options.lang || "pol+eng";
   let textLayer: { text: string; pages: number; hasTextLayer: boolean } = {
     text: "",
     pages: 0,
@@ -207,7 +474,7 @@ export async function recognizePdf(file: File, options: OcrOptions = {}): Promis
       text: textLayer.text,
       pages: textLayer.pages,
       source: "text-layer",
-      lang: options.lang || DEFAULT_LANG,
+      lang,
     };
   }
 
@@ -226,12 +493,12 @@ export async function recognizePdf(file: File, options: OcrOptions = {}): Promis
     if (!ctx) throw new Error("Nie można utworzyć kontekstu canvas dla strony PDF.");
     await page.render({ canvasContext: ctx, viewport }).promise;
 
-    const processed = await preprocessCanvasElement(canvas, {});
+    const processed = await preprocessCanvasElement(canvas, { maxWidth: 1800, minWidth: 1000, contrast: 1.3 });
     options.onProgress?.({
       status: "recognizing text",
       progress: Math.round(((i - 1) / total) * 100),
     });
-    const result = await Tesseract.recognize(processed, options.lang || DEFAULT_LANG);
+    const result = await Tesseract.recognize(processed, lang);
     parts.push(`--- Strona ${i} ---\n${result.data.text || ""}`);
     options.onProgress?.({
       status: "recognizing text",
@@ -244,7 +511,7 @@ export async function recognizePdf(file: File, options: OcrOptions = {}): Promis
     text: parts.join("\n\n"),
     pages: total,
     source: "ocr",
-    lang: options.lang || DEFAULT_LANG,
+    lang,
   };
 }
 
