@@ -39,7 +39,9 @@ jobs:
           VITE_OWNER_EMAIL: ${{ secrets.VITE_OWNER_EMAIL }}
         run: npm run build
       - name: Authenticate to Firebase with service account
-        if: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        if: ${{ env.FIREBASE_SERVICE_ACCOUNT != '' }}
         uses: google-github-actions/auth@v2
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
