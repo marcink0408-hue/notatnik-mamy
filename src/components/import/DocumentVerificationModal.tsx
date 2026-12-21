@@ -802,6 +802,7 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
             </div>
           </div>
         </div>
+      </div>
     </Modal>
   );
 }
