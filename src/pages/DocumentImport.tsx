@@ -17,7 +17,6 @@ import {
   sendToOcrSpace,
   extractAllResultsText,
   type OcrSpaceResponse,
-  type ImageOptimizationProgress,
   OcrSpaceError,
 } from "@/lib/ocr";
 import type { ParserResult } from "@/lib/parsers/base";
@@ -122,7 +121,7 @@ export default function DocumentImport() {
         maxLongSide: 1800,
         onProgress: (p) => reportProgress(p.message, p.percent),
       });
-      uploadName = file.name.replace(/\\.[^.]+$/, "") + ".jpg";
+      uploadName = file.name.replace(/\.[^.]+$/, "") + ".jpg";
       uploadBlob = new Blob([uploadBlob], { type: "image/jpeg" });
     } else if (file.type === "application/pdf") {
       reportProgress("przygotowanie wielostronicowego PDF", 15);

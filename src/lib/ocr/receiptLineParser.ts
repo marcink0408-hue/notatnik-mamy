@@ -28,7 +28,10 @@ export interface ParsedReceiptLine {
 const JEDNOSTKI_RE = /\b(kg|szt|sztuki|szt\.|sztuk|l|litr|litry|ml|mililitr|mililitry|szt)\b/i;
 
 const SUMA_SKIP_RE =
-  /^(razem|suma|do zapł|do zapłac|total|należn|podatek|vat|gotów|karta|blik|nip|data|godzina|nr|numer|kasjer|kasa|fiskal|reszta|zwrot|bon|paragon|terminal|transakcja|platn|sposób|sposob|gotówka|karta płatnicza|blik|przelew|reszta do|wydano|reszta|kwota)/i;
+  /^(razem|suma|do zapł|do zapłac|total|należn|podatek|vat|gotów|karta|blik|nip|data|godzina|nr|numer|kasjer|kasa|fiskal|reszta|zwrot|bon|paragon|terminal|transakcja|platn|sposób|sposob|gotówka|karta płatnicza|blik|przelew|reszta do|wydano|reszta|kwota|regon|krs|adres|ul\.?|ulica|al\.?|aleja|pl\.?|plac|os\.?|osiedle|kod pocztowy|sprzedaż opodatkowana|stawka vat|podatek vat|identyfikator|nr transakcji|nr terminala|nr kasy|nr wydruku)/i;
+
+const TECHNICAL_LINE_RE =
+  /(?:\\b\\d{2}-\\d{3}\\b|\\bNIP\\s*[:.]?\\s*\\d{8,}\\b|\\bREGON\\s*[:.]?\\s*\\d+|\\bterminal\\s*(?:nr|numer|id)?\\s*[:#-]?\\s*[A-Z0-9-]{4,}|\\b(?:transakcja|transaction|kod transakcji)\\s*[:#-]?\\s*[A-Z0-9-]{5,}|\\b(?:fiskalny|paragon fiskalny|nr dokumentu|numer dokumentu)\\s*[:#-]?\\s*[A-Z0-9/-]{4,})/i;
 
 const HAS_LETTER_RE = /[a-ząćęłńóśźż]/i;
 
@@ -43,6 +46,8 @@ function cleanLine(line: string): string {
 function isSkipLine(line: string): boolean {
   const low = line.toLowerCase();
   if (SUMA_SKIP_RE.test(low)) return true;
+  if (TECHNICAL_LINE_RE.test(low)) return true;
+  if (/^(?:ul\\.?|ulica|al\\.?|aleja|pl\\.?|plac|os\\.?|osiedle)\\s+/.test(low)) return true;
   // Linie wyłącznie cyfrowe / daty / godziny / NIP
   if (/^\d{1,2}[.\/-]\d{1,2}[.\/-]\d{2,4}/.test(low)) return true;
   if (/^\d{1,2}:\d{2}/.test(low)) return true;
