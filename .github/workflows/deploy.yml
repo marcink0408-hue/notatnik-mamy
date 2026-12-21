@@ -38,23 +38,33 @@ jobs:
           VITE_FIREBASE_APP_ID: ${{ secrets.VITE_FIREBASE_APP_ID }}
           VITE_OWNER_EMAIL: ${{ secrets.VITE_OWNER_EMAIL }}
         run: npm run build
+      - name: Authenticate to Firebase with service account
+        if: ${{ secrets.FIREBASE_SERVICE_ACCOUNT != '' }}
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
       - name: Configure and deploy secure OCR Cloud Function
         id: deploy-ocr
         continue-on-error: true
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           OCR_SPACE_API_KEY: ${{ secrets.VITE_OCR_SPACE_API_KEY }}
-        if: ${{ env.FIREBASE_TOKEN != '' && env.OCR_SPACE_API_KEY != '' }}
+        if: ${{ (env.FIREBASE_SERVICE_ACCOUNT != '' || env.FIREBASE_TOKEN != '') && env.OCR_SPACE_API_KEY != '' }}
         run: |
           npm install --global firebase-tools
           npm install --prefix functions
           printf '%s' "$OCR_SPACE_API_KEY" > "$RUNNER_TEMP/ocr-space-key"
-          firebase functions:secrets:set OCR_SPACE_API_KEY --data-file "$RUNNER_TEMP/ocr-space-key" --project notatnik-mamy --token "$FIREBASE_TOKEN" --force
+          FIREBASE_AUTH_ARGS=()
+          if [ -n "$FIREBASE_TOKEN" ]; then
+            FIREBASE_AUTH_ARGS+=(--token "$FIREBASE_TOKEN")
+          fi
+          firebase functions:secrets:set OCR_SPACE_API_KEY --data-file "$RUNNER_TEMP/ocr-space-key" --project notatnik-mamy --force "${FIREBASE_AUTH_ARGS[@]}"
           rm -f "$RUNNER_TEMP/ocr-space-key"
-          firebase deploy --only functions:ocrSpace --project notatnik-mamy --token "$FIREBASE_TOKEN"
+          firebase deploy --only functions:ocrSpace --project notatnik-mamy "${FIREBASE_AUTH_ARGS[@]}"
       - name: Explain OCR deployment status
-        if: ${{ always() && (env.FIREBASE_TOKEN == '' || env.OCR_SPACE_API_KEY == '' || steps.deploy-ocr.outcome == 'failure') }}
-        run: echo "::warning::OCR Cloud Function deployment was skipped or failed. Configure FIREBASE_TOKEN and the existing VITE_OCR_SPACE_API_KEY secret, then rerun this workflow. The OCR key is not exposed in the public Vite build."
+        if: ${{ always() && ((env.FIREBASE_TOKEN == '' && env.FIREBASE_SERVICE_ACCOUNT == '') || env.OCR_SPACE_API_KEY == '' || steps.deploy-ocr.outcome == 'failure') }}
+        run: echo "::warning::OCR Cloud Function deployment was skipped or failed. Configure FIREBASE_SERVICE_ACCOUNT (recommended) or FIREBASE_TOKEN, plus the existing VITE_OCR_SPACE_API_KEY secret, then rerun this workflow. The OCR key is not exposed in the public Vite build."
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
