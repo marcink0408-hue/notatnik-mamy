@@ -45,7 +45,7 @@ jobs:
         if: ${{ env.FIREBASE_TOKEN != '' && env.OCR_SPACE_API_KEY != '' }}
         run: |
           npm install --global firebase-tools
-          npm ci --prefix functions
+          npm install --prefix functions
           printf '%s' "$OCR_SPACE_API_KEY" > "$RUNNER_TEMP/ocr-space-key"
           firebase functions:secrets:set OCR_SPACE_API_KEY --data-file "$RUNNER_TEMP/ocr-space-key" --project notatnik-mamy --token "$FIREBASE_TOKEN" --force
           rm -f "$RUNNER_TEMP/ocr-space-key"
