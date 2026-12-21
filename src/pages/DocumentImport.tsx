@@ -190,7 +190,6 @@ export default function DocumentImport() {
 
     const parser = PARSERS[docType];
     const newPending: PendingDocument[] = [];
-    const useOcrSpace = docType === "Paragon sklepowy";
 
     for (let i = 0; i < imageFiles.length; i++) {
       const f = imageFiles[i];

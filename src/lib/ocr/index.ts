@@ -1,5 +1,5 @@
 export { optimizeImageForOcr, type ImageOptimizationProgress } from "./imageProcessor";
-export { sendToOcrSpace, extractFirstResult, OcrSpaceError, type OcrSpaceOptions } from "./ocrClient";
+export { sendToOcrSpace, extractFirstResult, extractAllResultsText, OcrSpaceError, type OcrSpaceOptions } from "./ocrClient";
 export { parseOcrSpaceOverlay, parseOcrSpaceFallback } from "./receiptParser";
 export { verifyLineItem, verifyReceiptItems, detectTotalFromHeader, compareSums } from "./receiptMath";
 export {

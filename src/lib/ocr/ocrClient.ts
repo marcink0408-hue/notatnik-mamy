@@ -170,8 +170,8 @@ export function extractAllResultsText(response: OcrSpaceResponse): string {
   return response.ParsedResults
     .map((page, index) => {
       const text = (page.ParsedText || "").trim();
-      return text ? `--- Strona ${page.Page || index + 1} ---\\n${text}` : "";
+      return text ? `--- Strona ${page.Page || index + 1} ---\n${text}` : "";
     })
     .filter(Boolean)
-    .join("\\n\\n");
+    .join("\n\n");
 }
