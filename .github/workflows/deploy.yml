@@ -46,7 +46,6 @@ jobs:
         with:
           credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
       - name: Setup Node 22 for Firebase CLI
-        if: ${{ (env.FIREBASE_SERVICE_ACCOUNT != '' || env.FIREBASE_TOKEN != '') && env.OCR_SPACE_API_KEY != '' }}
         uses: actions/setup-node@v4
         with:
           node-version: "22"
