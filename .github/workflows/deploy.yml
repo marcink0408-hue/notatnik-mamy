@@ -39,6 +39,8 @@ jobs:
           VITE_OWNER_EMAIL: ${{ secrets.VITE_OWNER_EMAIL }}
         run: npm run build
       - name: Configure and deploy secure OCR Cloud Function
+        id: deploy-ocr
+        continue-on-error: true
         env:
           FIREBASE_TOKEN: ${{ secrets.FIREBASE_TOKEN }}
           OCR_SPACE_API_KEY: ${{ secrets.VITE_OCR_SPACE_API_KEY }}
@@ -50,9 +52,9 @@ jobs:
           firebase functions:secrets:set OCR_SPACE_API_KEY --data-file "$RUNNER_TEMP/ocr-space-key" --project notatnik-mamy --token "$FIREBASE_TOKEN" --force
           rm -f "$RUNNER_TEMP/ocr-space-key"
           firebase deploy --only functions:ocrSpace --project notatnik-mamy --token "$FIREBASE_TOKEN"
-      - name: Explain skipped OCR deployment
-        if: ${{ env.FIREBASE_TOKEN == '' || env.OCR_SPACE_API_KEY == '' }}
-        run: echo "::warning::OCR Cloud Function deployment skipped because FIREBASE_TOKEN or VITE_OCR_SPACE_API_KEY GitHub Actions secret is missing. The OCR key is not exposed in the public Vite build."
+      - name: Explain OCR deployment status
+        if: ${{ always() && (env.FIREBASE_TOKEN == '' || env.OCR_SPACE_API_KEY == '' || steps.deploy-ocr.outcome == 'failure') }}
+        run: echo "::warning::OCR Cloud Function deployment was skipped or failed. Configure FIREBASE_TOKEN and the existing VITE_OCR_SPACE_API_KEY secret, then rerun this workflow. The OCR key is not exposed in the public Vite build."
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
