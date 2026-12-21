@@ -462,8 +462,10 @@ export default function DocumentImport() {
           isOpen={verificationOpen}
           onClose={() => setVerificationOpen(false)}
           document={pending[currentIndex]}
+          aliases={aliases}
           onSave={handleSaveDocument}
           saving={saving}
+          ocrSpaceStage={ocrSpaceStage}
           ocrSpaceStageText={ocrSpaceStageText}
         />
       )}
