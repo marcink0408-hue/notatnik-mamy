@@ -229,7 +229,7 @@ export async function optimizeImageForOcr(
     onProgress?: (p: ImageOptimizationProgress) => void;
   } = {}
 ): Promise<Blob> {
-  const { maxSizeBytes = 900 * 1024, maxLongSide = 1500, onProgress } = options;
+  const { maxSizeBytes = 980 * 1024, maxLongSide = 2600, onProgress } = options;
 
   if (onProgress) {
     onProgress({ stage: "przygotowanie", message: "Wczytywanie zdjęcia…", percent: 5 });

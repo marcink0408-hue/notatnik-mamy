@@ -496,14 +496,14 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
 
     onSave(entry, document.docType, aliasesToSave.length > 0 ? aliasesToSave : undefined);
   }, [form, items, sumaPozycji, sumaParagonu, sumaZgodna, rememberCorrection, document, onSave, storeTemplate, allAliases]);
-
+
 
   const isImage = document.dataUrl && document.file.type.startsWith("image/");
   const isPdf = document.dataUrl && document.file.type === "application/pdf";
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={`Weryfikacja: ${document.file.name}`}>
-      <div className="flex flex-col h-full min-h-[90vh]">
+    <Modal isOpen={isOpen} onClose={onClose} title={`Weryfikacja: ${document.file.name}`} fullScreen>
+      <div className="flex flex-col h-full min-h-0 w-full">
         <div className="bg-[#1e1e1e] border-b border-[#2a2a2a] px-6 py-4 shrink-0 flex items-center justify-between">
           <div className="flex items-center gap-2">
             <span className="text-xs font-bold text-[#8a8a8a] uppercase">Dokument {document.index + 1}</span>
@@ -525,7 +525,7 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
           )}
         </div>
 
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
+        <div className="flex-1 min-h-0 overflow-y-auto p-5 lg:p-7 space-y-6">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-4 flex flex-col gap-4">
               <div className="flex items-center gap-2">
@@ -583,7 +583,6 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
                   </div>
                 )}
               </div>
-            </div>
             </div>
             <div className="lg:col-span-8 flex flex-col gap-4">
               <Card header={`Dane ${document.docType}`} className="flex-1">
@@ -757,7 +756,7 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
                     )}
                   </div>
 
-                  <div className="max-h-[400px] overflow-y-auto border border-[#2a2a2a] rounded-xl bg-[#1e1e1e]">
+                  <div className="max-h-[min(48vh,560px)] overflow-y-auto border border-[#2a2a2a] rounded-xl bg-[#1e1e1e]">
                     {items.length === 0 ? (
                       <div className="p-4 text-center text-xs text-[#8a8a8a]">Brak rozpoznanych pozycji. Dodaj je ręcznie poniżej.</div>
                     ) : (

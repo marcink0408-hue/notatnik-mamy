@@ -25,46 +25,21 @@ const SKIP_LINE_KEYWORDS = [
 
 function groupWordsIntoLines(overlay: OcrOverlay | undefined): { text: string; top: number; height: number; words: OcrWord[] }[] {
   if (!overlay?.Lines?.length) return [];
-
-  const allWords: OcrWord[] = overlay.Lines.flatMap((line) => line.Words || []);
-  if (allWords.length === 0) return [];
-
-  allWords.sort((a, b) => a.Top - b.Top || a.Left - b.Left);
-
-  const rows: { text: string; top: number; height: number; words: OcrWord[] }[] = [];
-
-  for (const word of allWords) {
-    let placed = false;
-    for (const row of rows) {
-      const halfHeight = Math.max(row.height, word.Height) / 2;
-      if (Math.abs(word.Top - row.top) <= halfHeight + 4) {
-        row.words.push(word);
-        row.top = Math.min(row.top, word.Top);
-        row.height = Math.max(row.height, word.Height);
-        placed = true;
-        break;
-      }
-    }
-    if (!placed) {
-      rows.push({
-        text: word.WordText,
-        top: word.Top,
-        height: word.Height,
-        words: [word],
-      });
-    }
-  }
-
-  for (const row of rows) {
-    row.words.sort((a, b) => a.Left - b.Left);
-    row.text = row.words.map((w) => w.WordText).join(" ");
-  }
-
-  rows.sort((a, b) => a.top - b.top);
-
-  return rows;
+  // OCR.space już zwraca podział Overlay.Lines na rzeczywiste wiersze.
+  // Nie spłaszczaj wszystkich słów i nie grupuj ich ponownie wyłącznie po Top.
+  return overlay.Lines
+    .map((line) => {
+      const words = [...(line.Words || [])].sort((a, b) => a.Left - b.Left);
+      return {
+        text: words.map((word) => word.WordText).join(" ").trim(),
+        top: words.length ? Math.min(...words.map((word) => word.Top)) : 0,
+        height: words.length ? Math.max(...words.map((word) => word.Height)) : 0,
+        words,
+      };
+    })
+    .filter((line) => line.text.length > 0)
+    .sort((a, b) => a.top - b.top);
 }
-
 function isHeaderFooterLine(text: string): boolean {
   const low = text.toLowerCase();
   if (SKIP_LINE_KEYWORDS.some((re) => re.test(low))) return true;
@@ -96,18 +71,25 @@ function extractDate(text: string): string | null {
 }
 
 function extractTotal(lines: { text: string; top: number }[]): number | null {
-  for (let i = lines.length - 1; i >= 0; i--) {
-    const low = lines[i].text.toLowerCase();
-    if (SUMA_KEYWORDS.some((re) => re.test(low))) {
-      const amounts = findAmountsPL(lines[i].text);
-      if (amounts.length > 0) {
-        return amounts[amounts.length - 1];
-      }
+  // Pobieraj sumę tylko z jawnej etykiety, nigdy z ostatniej przypadkowej liczby.
+  const priorities = [
+    /do\s*zapł(?:aty|acenia)?/i,
+    /kwota\s*do\s*zapł/i,
+    /^razem\b/i,
+    /suma\s*pln/i,
+    /^suma\b(?!\s*(?:pozycji|rabat|vat))/i,
+    /^należn/i,
+  ];
+  for (const pattern of priorities) {
+    for (let i = lines.length - 1; i >= 0; i--) {
+      const line = lines[i].text.trim();
+      if (!pattern.test(line)) continue;
+      const amounts = findAmountsPL(line);
+      if (amounts.length > 0) return amounts[amounts.length - 1];
     }
   }
   return null;
 }
-
 function extractStore(lines: { text: string; top: number }[]): string | null {
   for (const line of lines.slice(0, 4)) {
     if (isHeaderFooterLine(line.text)) continue;

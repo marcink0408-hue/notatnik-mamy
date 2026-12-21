@@ -18,6 +18,7 @@ import {
   extractAllResultsText,
   type OcrSpaceResponse,
   OcrSpaceError,
+  parseOcrSpaceOverlay,
 } from "@/lib/ocr";
 import type { ParserResult } from "@/lib/parsers/base";
 
@@ -117,8 +118,8 @@ export default function DocumentImport() {
       setOcrSpaceStage("optymalizacja");
       reportProgress("optymalizacja zdjęcia", 10);
       uploadBlob = await optimizeImageForOcr(file, {
-        maxSizeBytes: 900 * 1024,
-        maxLongSide: 1800,
+        maxSizeBytes: 980 * 1024,
+        maxLongSide: 2600,
         onProgress: (p) => reportProgress(p.message, p.percent),
       });
       uploadName = file.name.replace(/\.[^.]+$/, "") + ".jpg";
@@ -145,7 +146,67 @@ export default function DocumentImport() {
     }
 
     reportProgress("analiza danych przez parser dokumentów", 92);
-    const parsed = parser(resultText);
+    let parsed = parser(resultText);
+    if (docType === "Paragon sklepowy") {
+      // Preferuj strukturę Overlay OCR.space: jej linie i współrzędne zachowują
+      // powiązanie nazwy produktu z kolumnami ilości, ceny i wartości.
+      const pages = ocrSpaceResponse.ParsedResults.map((page) => parseOcrSpaceOverlay(page));
+      const overlayItems = pages.flatMap((page) => page.items);
+      if (overlayItems.length > 0) {
+        const getLast = (key: "sklep" | "nip" | "data" | "suma" | "metodaPłatności") => {
+          for (let i = pages.length - 1; i >= 0; i--) {
+            const value = pages[i].header[key];
+            if (value !== null && value !== undefined && value !== "") return value;
+          }
+          return null;
+        };
+        const fallback = parsed.pola || {};
+        const fallbackValue = (key: string) => fallback[key]?.value ?? null;
+        const sklep = getLast("sklep") || fallbackValue("sklep");
+        const nip = getLast("nip") || fallbackValue("nip");
+        const data = getLast("data") || fallbackValue("data");
+        const suma = getLast("suma");
+        const platnosc = getLast("metodaPłatności") || fallbackValue("płatność");
+        const sumaPozycji = overlayItems.reduce((sum, item) => sum + item.wartość, 0);
+        const checks: Array<{ ok: boolean; message: string }> = [];
+        const warnings = pages.flatMap((page) => page.needsReview);
+        if (suma !== null && suma !== undefined) {
+          const difference = Math.abs(sumaPozycji - Number(suma));
+          const tolerance = Math.max(0.02, Number(suma) * 0.02);
+          if (difference > tolerance) {
+            checks.push({ ok: false, message: "Suma pozycji (" + sumaPozycji.toFixed(2) + " zł) różni się od sumy paragonu (" + Number(suma).toFixed(2) + " zł). Sprawdź pozycje." });
+            warnings.push("sumę (niezgodność z pozycjami)");
+          } else {
+            checks.push({ ok: true, message: "Suma pozycji zgadza się z sumą paragonu (" + Number(suma).toFixed(2) + " zł)." });
+          }
+        }
+        const confidence = (value: unknown) => value ? "wysoka" : "niska";
+        parsed = {
+          ...parsed,
+          typ: "Paragon sklepowy" as any,
+          pola: {
+            ...fallback,
+            sklep: { value: sklep, pewność: confidence(sklep) },
+            nip: { value: nip, pewność: confidence(nip) },
+            data: { value: data, pewność: confidence(data) },
+            suma: { value: suma, pewność: confidence(suma) },
+            płatność: { value: platnosc, pewność: confidence(platnosc) },
+            items: {
+              value: overlayItems.map((item) => ({
+                nazwa: item.nazwa, ilość: item.ilość, jednostka: item.jednostka,
+                cena: item.cena, wartość: item.wartość, kategoria: item.kategoria,
+                pewność: item.pewność, surowyWiersz: item.surowyWiersz,
+                needsReview: item.needsReview,
+              })),
+              pewność: overlayItems.every((item) => item.pewność === "wysoka") ? "wysoka" : "średnia",
+            },
+            checks: { value: checks, pewność: checks.length ? "wysoka" : "niska" },
+          },
+          wymagająUwagi: [...new Set([...(parsed.wymagająUwagi || []), ...warnings])],
+          surowyTekst: resultText,
+        };
+      }
+    }
     const review = [...(parsed.wymagająUwagi || [])];
     if (ocrSpaceResponse.ParsedResults.length > 1) {
       reportProgress(`połączono tekst z ${ocrSpaceResponse.ParsedResults.length} stron PDF`, 96);
