@@ -1,28 +1,17 @@
-// Notatnik Mamy – pełnoekranowy widok weryfikacji dokumentu (zastępuje mały centralny modal).
 import { useState, useCallback, useEffect, useMemo } from "react";
 import { Button } from "@/components/ui/Button";
-import { Modal } from "@/components/ui/Modal";
 import { Badge } from "@/components/ui/Badge";
-import { Card } from "@/components/ui/Card";
 import {
-  AlertCircle, CheckCircle2, RotateCcw, Image as ImgIcon, FileText,
-  ChevronDown, ChevronUp, ChevronLeft, ChevronRight, Trash2, Edit2,
-  Save as SaveIcon,
+  AlertCircle, CheckCircle2, FileText,
+  ChevronLeft, ChevronRight, Edit2,
+  Save as SaveIcon, Maximize, Minimize, Plus,
 } from "lucide-react";
 import { parseAmountPL } from "@/utils/format";
 import type { ParserResult } from "@/lib/parsers/base";
 import type { ImportDocumentType } from "./DocumentTypeSelector";
-import type { ProductAlias, TransactionStatus, OcrStoreTemplate } from "@/lib/types";
-import { applyAlias, createAlias } from "@/lib/aliases";
-import { validateDocument } from "@/lib/validation";
-import { redactText, redactRecord } from "@/lib/redact";
+import type { ProductAlias, OcrStoreTemplate } from "@/lib/types";
+import { saveStoreTemplate, getStoreTemplateByNip } from "@/lib/ocr/storeTemplates/templateStore";
 import type { ReceiptItemParsed } from "@/lib/parsers/receiptParser";
-import { categorizeProduct, categorizeReceiptItems, CATEGORY_LABELS } from "@/lib/productCategorizer";
-import {
-  getAllStoreTemplates,
-  getStoreTemplateByNip,
-} from "@/lib/ocr/storeTemplates/templateStore";
-import { applyStoreTemplateToItem } from "@/lib/ocr/storeTemplates/templateEngine";
 import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy, type PDFPageProxy } from "pdfjs-dist";
 GlobalWorkerOptions.workerSrc = `${import.meta.env.BASE_URL}pdf.worker.min.mjs`;
 
@@ -37,772 +26,624 @@ export interface PendingDocument {
   error?: string;
 }
 
-
-interface ReceiptProductRowProps {
-  item: ReceiptItemParsed;
-  index: number;
-  onUpdate: (index: number, updates: Partial<ReceiptItemParsed>) => void;
-  onRemove: (index: number) => void;
-  categories: string[];
-  nip?: string | null;
-  storeTemplate?: OcrStoreTemplate | null;
-}
-
-function ReceiptProductRow({ item, index, onUpdate, onRemove, categories }: ReceiptProductRowProps) {
-  const [editing, setEditing] = useState(false);
-  const [nazwa, setNazwa] = useState(item.nazwa);
-  const [ilość, setIlość] = useState(String(item.ilość));
-  const [cena, setCena] = useState(String(item.cena));
-  const [wartość, setWartość] = useState(String(item.wartość));
-  const [kategoria, setKategoria] = useState(item.kategoria);
-
-  const handleSave = () => {
-    const nIlość = parseAmountPL(ilość) ?? 1;
-    const nCena = parseAmountPL(cena) ?? 0;
-    const nWartość = parseAmountPL(wartość) ?? 0;
-    onUpdate(index, { nazwa, ilość: nIlość, cena: nCena, wartość: nWartość, kategoria, needsReview: false });
-    setEditing(false);
-  };
-
-  return (
-    <div className="border border-[#2a2a2a] rounded-xl bg-[#1e1e1e] p-3 flex flex-col md:flex-row md:items-center gap-2">
-      <div className="flex-1 min-w-0">
-        {editing ? (
-          <input value={nazwa} onChange={(e) => setNazwa(e.target.value)} className="w-full px-2 py-1.5 text-sm text-[#eaeaea] bg-[#2a2a2a] border border-[#e61e1e] rounded focus:outline-none" autoFocus />
-        ) : (
-          <div className="flex items-center gap-2">
-            <span className="font-bold text-[#eaeaea] text-sm truncate">{item.nazwa}</span>
-            {item.jednostka && <span className="text-[10px] text-[#8a8a8a]">{item.jednostka}</span>}
-            {item.needsReview && <span className="text-[10px] text-[#f59e0b]">do sprawdzenia</span>}
-          </div>
-        )}
-      </div>
-      <div className="w-full md:w-16">
-        {editing ? (
-          <input value={ilość} onChange={(e) => setIlość(e.target.value)} className="w-full px-2 py-1.5 text-sm text-[#eaeaea] bg-[#2a2a2a] border border-[#e61e1e] rounded focus:outline-none" />
-        ) : (
-          <span className="text-sm text-[#8a8a8a] block">{item.ilość}</span>
-        )}
-      </div>
-      <div className="w-full md:w-20">
-        {editing ? (
-          <input value={cena} onChange={(e) => setCena(e.target.value)} className="w-full px-2 py-1.5 text-sm text-[#eaeaea] bg-[#2a2a2a] border border-[#e61e1e] rounded focus:outline-none" />
-        ) : (
-          <span className="text-sm text-[#8a8a8a] block">{item.cena.toFixed(2)} zł</span>
-        )}
-      </div>
-      <div className="w-full md:w-20">
-        {editing ? (
-          <input value={wartość} onChange={(e) => setWartość(e.target.value)} className="w-full px-2 py-1.5 text-sm text-[#eaeaea] bg-[#2a2a2a] border border-[#e61e1e] rounded focus:outline-none" />
-        ) : (
-          <span className="text-sm font-bold text-[#eaeaea] block">{item.wartość.toFixed(2)} zł</span>
-        )}
-      </div>
-      <div className="w-full md:w-24">
-        {editing ? (
-          <select value={kategoria} onChange={(e) => setKategoria(e.target.value)} className="w-full px-2 py-1.5 text-sm text-[#eaeaea] bg-[#2a2a2a] border border-[#e61e1e] rounded focus:outline-none">{categories.map((c) => <option key={c} value={c}>{c}</option>)}</select>
-        ) : (
-          <span className="text-sm text-[#8a8a8a] block">{item.kategoria}</span>
-        )}
-      </div>
-      <div className="w-full md:w-16 flex items-center justify-end gap-1">
-        {!editing ? (
-          <>
-            <button onClick={() => setEditing(true)} className="p-1.5 text-[#8a8a8a] hover:text-white" title="Edytuj"><Edit2 size={14} /></button>
-            <button onClick={() => onRemove(index)} className="p-1.5 text-[#8a8a8a] hover:text-[#ef4444]" title="Usuń"><Trash2 size={14} /></button>
-          </>
-        ) : (
-          <>
-            <button onClick={handleSave} className="p-1.5 text-[#22c55e] hover:text-white" title="Zapisz"><SaveIcon size={14} /></button>
-            <button onClick={() => setEditing(false)} className="p-1.5 text-[#8a8a8a] hover:text-white" title="Anuluj"><RotateCcw size={14} /></button>
-          </>
-        )}
-      </div>
-    </div>
-  );
-}
-
-const EXPENSE_CATEGORIES = ["Spożywcze", "Chemia i kosmetyki", "Elektronika", "Odzież", "Paliwo", "Leki", "Opłaty mieszkaniowe", "Media", "Rozrywka", "Inne"];
-
-const RECEIPT_CATEGORIES = ["Żywność", "Chemia i kosmetyki", "Dom i wyposażenie", "Rachunki i media", "Transport", "Zdrowie", "Dzieci i rodzina", "Ubrania", "Rozrywka", "Inne"];
-
 export interface DocumentVerificationModalProps {
   isOpen: boolean;
   onClose: () => void;
   document: PendingDocument;
-  aliases: ProductAlias[];
-  onSave: (entry: any, docType: ImportDocumentType, aliasesToSave?: ProductAlias[]) => void;
+  onSave: (
+    entry: any,
+    docType: ImportDocumentType,
+    aliasesToSave?: Partial<ProductAlias>[]
+  ) => Promise<void>;
   saving: boolean;
-  ocrSpaceStage?: string | null;
   ocrSpaceStageText?: string;
 }
 
-export function DocumentVerificationModal({ isOpen, onClose, document, aliases, onSave, saving, ocrSpaceStage, ocrSpaceStageText }: DocumentVerificationModalProps) {
-  const [initialized, setInitialized] = useState(false);
-  const [showRawOcr, setShowRawOcr] = useState(false);
-  const [rememberCorrection, setRememberCorrection] = useState(true);
-  const [newItemNazwa, setNewItemNazwa] = useState("");
-  const [newItemIlość, setNewItemIlość] = useState("1");
-  const [newItemCena, setNewItemCena] = useState("");
-  const [newItemWartość, setNewItemWartość] = useState("");
+type EditableReceiptItem = ReceiptItemParsed & { _editing?: boolean };
 
-  const [form, setForm] = useState<{ [key: string]: any }>({});
-  const [items, setItems] = useState<ReceiptItemParsed[]>([]);
+function money(v: number | null | undefined): string {
+  if (v == null || Number.isNaN(v)) return "0,00 zł";
+  return v.toLocaleString("pl-PL", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " zł";
+}
 
-  useEffect(() => {
-    if (isOpen && document && !initialized) {
-      loadAliasesAndTemplate();
-      const pr = document.parserResult as any;
-      const base: { [key: string]: any } = {
-        store: "", date: "", total: "", nip: "", numerDokumentu: "",
-        receiptCategory: "Inne", description: "", płatność: "",
-      };
+function parseMoney(s: string | null | undefined): number {
+  if (s == null) return 0;
+  return parseAmountPL(String(s)) ?? 0;
+}
 
-      if (pr.pola) {
-        const get = (key: string) => {
-          const p = pola[key];
-          return p != null && p.value != null ? String(p.value) : "";
-        };
-        const applyTo = (tekst: string) => {
-          if (!tekst) return tekst;
-          const matched = applyAlias(tekst, aliases);
-          return matched.automatycznie ? matched.nazwa : tekst;
-        };
+export function DocumentVerificationModal({
+  isOpen,
+  onClose,
+  document,
+  onSave,
+  saving,
+  ocrSpaceStageText,
+}: DocumentVerificationModalProps) {
+  const [items, setItems] = useState<EditableReceiptItem[]>(() =>
+    (document.parserResult.pola.items?.value as ReceiptItemParsed[] ?? []).map((it) => ({
+      ...it,
+      _editing: false,
+    }))
+  );
+  const [editedFields, setEditedFields] = useState<{
+    sklep?: string;
+    nip?: string;
+    data?: string;
+    suma?: string;
+    numerDokumentu?: string;
+    płatność?: string;
+  }>({});
 
-        if (document.docType === "Paragon sklepowy") {
-          base.store = applyTo(get("sklep")) || "";
-          base.date = get("data") || "";
-          base.total = get("suma") || "";
-          base.nip = get("nip") || "";
-          base.numerDokumentu = get("numerDokumentu") || "";
-          base.płatność = get("płatność") || "";
-          base.receiptCategory = "Inne";
-          base.description = "";
-          const advanced = pr.pola.items?.value;
-          if (advanced && Array.isArray(advanced)) {
-            setItems(advanced.map((it: any) => {
-              const { poprawionaNazwa, zastosowano, kategoria } = applyStoreTemplateToItem({
-                nazwa: it.nazwa || "",
-                nip: base.nip,
-                template: storeTemplate,
-                allAliases,
-              });
-              const cat = categorizeProduct(poprawionaNazwa || it.nazwa || "");
-              return {
-                nazwa: poprawionaNazwa || it.nazwa || "",
-                ilość: it.ilość ?? 1,
-                jednostka: it.jednostka ?? null,
-                cena: it.cena ?? 0,
-                wartość: it.wartość ?? 0,
-                kategoria: zastosowano && kategoria ? kategoria : cat.kategoria,
-                pewność: cat.pewność,
-                surowyWiersz: it.surowyWiersz || "",
-                needsReview: cat.needsReview || it.pewność === "niska",
-              };
-            }));
-          }
-        } else if (document.docType === "Faktura/rachunek") {
-          base.sprzedawca = applyTo(get("dostawca") || get("sprzedawca")) || "";
-          base.nip = get("nip") || "";
-          base.numerFaktury = get("numerFaktury") || get("numerDokumentu") || "";
-          base.dataWystawienia = get("dataWystawienia") || get("data") || "";
-          base.dataSprzedazy = get("dataSprzedazy") || "";
-          base.terminPłatności = get("terminPłatności") || "";
-          base.netto = get("netto") || "";
-          base.vat = get("vat") || "";
-          base.brutto = get("brutto") || get("kwota") || "";
-          base.pozostaleDoZaplaty = get("pozostaleDoZaplaty") || "";
-        } else if (document.docType === "Pasek wypłaty") {
-          base.pracodawca = get("pracodawca") || "";
-          base.okresRozliczeniowy = get("okresRozliczeniowy") || "";
-          base.dataWypłaty = get("dataWypłaty") || get("data") || "";
-          base.wynagrodzenieBrutto = get("wynagrodzenieBrutto") || "";
-          base.wynagrodzenieNetto = get("wynagrodzenieNetto") || "";
-          base.skladnikiWypłaty = get("skladnikiWypłaty") || "";
-          base.potrącenia = get("potrącenia") || "";
-          base.kwotaWypłacona = get("kwotaWypłacona") || get("kwota") || "";
-        } else if (document.docType === "Umowa") {
-          base.nazwa = applyTo(get("nazwa") || get("kontrahent")) || "";
-          base.rodzajUmowy = get("rodzajUmowy") || "";
-          base.dataRozpoczęcia = get("dataRozpoczęcia") || "";
-          base.dataZakończenia = get("dataZakończenia") || "";
-          base.okresObowiązywania = get("okresObowiązywania") || "";
-          base.kwotaZobowiązania = get("kwotaZobowiązania") || get("kwota") || "";
-          base.częstotliwośćPłatności = get("częstotliwośćPłatności") || "";
-          base.terminyPłatności = get("terminyPłatności") || "";
-        } else if (document.docType === "Kredyt/harmonogram rat") {
-          base.nazwa = applyTo(get("nazwa")) || "";
-          base.kwotaRaty = get("kwotaRaty") || "";
-          base.liczbaRat = get("liczbaRat") || "";
-          base.pozostałeRat = get("pozostałeRat") || "";
-          base.terminyRat = get("terminyRat") || "";
-          base.saldo = get("saldo") || "";
-          base.oprocentowanie = get("oprocentowanie") || "";
-        } else if (document.docType === "Gwarancja/dowód zakupu") {
-          base.produkt = applyTo(get("produkt")) || "";
-          base.sklep = applyTo(get("sklep")) || "";
-          base.dataZakupu = get("dataZakupu") || "";
-          base.okresMiesięcy = get("okresMiesięcy") || "";
-          base.dataKońca = get("dataKońca") || "";
-          base.cenaZakupu = get("cenaZakupu") || get("kwota") || "";
-        } else if (document.docType === "Zakup internetowy") {
-          base.nazwa = applyTo(get("nazwa")) || "";
-          base.kwota = get("kwota") || "";
-          base.data = get("data") || "";
-          base.numerZamówienia = get("numerZamówienia") || get("numerDokumentu") || "";
-          base.sklep = applyTo(get("sklep")) || "";
-        }
-      }
-
-      setForm(base);
-      setInitialized(true);
-    }
-    if (!isOpen) {
-      setInitialized(false);
-      setStoreTemplate(null);
-      setItems([]);
-      setForm({});
-    }
-  }, [isOpen, document, aliases, initialized]);
-
-  async function loadAliasesAndTemplate() {
-    try {
-      const [, allAliasesRes] = await Promise.all([
-        getAllStoreTemplates(),
-        Promise.resolve([] as ProductAlias[]),
-      ]);
-      setAllAliases(allAliasesRes);
-      const nip = (document.parserResult as any)?.pola?.nip?.value || "";
-      if (nip) {
-        const t = await getStoreTemplateByNip(nip);
-        if (t) setStoreTemplate(t);
-      }
-    } catch { /* nie blokuje */ }
-  }
-  const [storeTemplate, setStoreTemplate] = useState<OcrStoreTemplate | null>(null);
-  const [allAliases, setAllAliases] = useState<ProductAlias[]>([]);
-
-  const [pdfPage, setPdfPage] = useState(1);
   const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
-  const [pdfPageCanvas, setPdfPageCanvas] = useState<HTMLCanvasElement | null>(null);
+  const [pdfPage, setPdfPage] = useState<PDFPageProxy | null>(null);
+  const [pdfPageNum, setPdfPageNum] = useState(1);
+  const pdfScale = 1.2;
   const [pdfRendering, setPdfRendering] = useState(false);
+  const [imageBlobUrl, setImageBlobUrl] = useState<string | null>(null);
+  const [showFullscreenImage, setShowFullscreenImage] = useState(false);
+  const [savingTemplate, setSavingTemplate] = useState(false);
+  const [templateSaved, setTemplateSaved] = useState(false);
 
-  // Inicjalizacja dokumentu PDF do podglądu (lokalnie, bez wysyłki pliku)
+  const nip = useMemo(() => {
+    const v = document.parserResult.pola.nip?.value;
+    return v ? String(v).replace(/[\s\-]/g, "") : null;
+  }, [document.parserResult.pola.nip?.value]);
+
+  const parsedSuma = useMemo(() => {
+    const v = document.parserResult.pola.suma?.value;
+    return v == null ? null : parseMoney(v);
+  }, [document.parserResult.pola.suma?.value]);
+
+  const itemsSuma = useMemo(() => {
+    return items.reduce((s, it) => s + (it.wartość ?? 0), 0);
+  }, [items]);
+
+  const sumaRozbieżność = useMemo(() => {
+    if (parsedSuma == null) return null;
+    return parsedSuma - itemsSuma;
+  }, [parsedSuma, itemsSuma]);
+
   useEffect(() => {
-    if (!isOpen || !document) return;
-    if (document.dataUrl && document.file.type === "application/pdf") {
-      let cancelled = false;
-      (async () => {
-        try {
-          const arrayBuffer = await document.file.arrayBuffer();
-          const doc = await getDocument({ data: arrayBuffer }).promise;
-          if (!cancelled) setPdfDoc(doc);
-          if (!cancelled) setPdfPage(1);
-          if (!cancelled) renderPdfPage(1);
-        } catch {
-          if (!cancelled) setPdfDoc(null);
-        }
-      })();
-      return () => { cancelled = true; };
-    } else {
+    if (!isOpen) {
       setPdfDoc(null);
-      setPdfPageCanvas(null);
-      setPdfPage(1);
+      setPdfPage(null);
+      setPdfPageNum(1);
+      setImageBlobUrl(null);
+      return;
+    }
+    const file = document.file;
+    const type = file.type.toLowerCase();
+    if (type === "application/pdf") {
+      if (document.dataUrl?.startsWith("data:application/pdf")) {
+        const base64 = document.dataUrl.split(",")[1];
+        const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+        getDocument({ data: bytes }).promise
+          .then((doc) => {
+            setPdfDoc(doc);
+            setPdfPageNum(1);
+            renderPage(doc, 1);
+          })
+          .catch((err) => {
+            console.error("Błąd ładowania PDF", err);
+          });
+      }
+      return;
+    }
+    if (type.startsWith("image/")) {
+      if (document.dataUrl) {
+        setImageBlobUrl(document.dataUrl);
+      } else {
+        const url = URL.createObjectURL(file);
+        setImageBlobUrl(url);
+      }
+      return;
     }
   }, [isOpen, document]);
 
-  const renderPdfPage = useCallback(
-    async (pageNumber: number) => {
-      if (!pdfDoc || pdfRendering) return;
+  const renderPage = useCallback(
+    async (doc: PDFDocumentProxy, pageNum: number) => {
       setPdfRendering(true);
       try {
-        const page: PDFPageProxy = await pdfDoc.getPage(pageNumber);
-        const viewport = page.getViewport({ scale: 1.5 });
+        const page = await doc.getPage(pageNum);
+        const viewport = page.getViewport({ scale: pdfScale });
         const canvas = window.document.createElement("canvas");
         canvas.width = viewport.width;
         canvas.height = viewport.height;
         const ctx = canvas.getContext("2d");
-        if (ctx) {
-          await page.render({ canvas: canvas, canvasContext: ctx, viewport }).promise;
-          setPdfPageCanvas(canvas);
-          setPdfPage(pageNumber);
-        }
-      } catch {
-        setPdfPageCanvas(null);
-      } finally {
+        if (!ctx) return;
+        await page.render({ canvas, viewport }).promise;
+        setPdfPage(page as unknown as PDFPageProxy);
+        setPdfRendering(false);
+      } catch (err) {
+        console.error("Błąd renderowania strony PDF", err);
         setPdfRendering(false);
       }
     },
-    [pdfDoc, pdfRendering]
+    [pdfScale]
   );
 
-  const pr = (document.parserResult as any) || {};
-  const pola = pr.pola || {};
-
-
-  const setField = useCallback((key: string, value: any) => {
-    setForm((v) => ({ ...v, [key]: value }));
-  }, []);
+  useEffect(() => {
+    if (pdfDoc && pdfPageNum >= 1 && pdfPageNum <= pdfDoc.numPages) {
+      renderPage(pdfDoc, pdfPageNum);
+    }
+  }, [pdfDoc, pdfPageNum, pdfScale, renderPage]);
+  const itemCount = items.length;
 
   const addItem = useCallback(() => {
-    const nIlość = parseAmountPL(newItemIlość) ?? 1;
-    const nCena = parseAmountPL(newItemCena) ?? 0;
-    const nWartość = parseAmountPL(newItemWartość) ?? 0;
-    if (!newItemNazwa.trim() && nWartość === 0) return;
-    const it: ReceiptItemParsed = {
-      nazwa: newItemNazwa.trim() || "Nieznany produkt",
-      ilość: nIlość,
-      jednostka: null,
-      cena: nCena,
-      wartość: nWartość,
-      kategoria: "Inne",
+    const nowy: EditableReceiptItem = {
+      nazwa: "",
+      ilość: 1,
+      jednostka: "szt",
+      cena: 0,
+      wartość: 0,
+      kategoria: "",
       pewność: "niska",
-      surowyWiersz: "dodane ręcznie",
       needsReview: true,
+      surowyWiersz: "",
+      _editing: true,
     };
-    setItems((prev) => [...prev, it]);
-    setNewItemNazwa("");
-    setNewItemIlość("1");
-    setNewItemCena("");
-    setNewItemWartość("");
-   }, [newItemNazwa, newItemIlość, newItemCena, newItemWartość]);
-
-  const updateItem = useCallback((index: number, updates: Partial<ReceiptItemParsed>) => {
-    setItems((prev) => prev.map((it, i) => i === index ? { ...it, ...updates } : it));
+    setItems((prev) => [...prev, nowy]);
   }, []);
 
-  const removeItem = useCallback((index: number) => {
-    setItems((prev) => prev.filter((_, i) => i !== index));
+  const removeItem = useCallback((idx: number) => {
+    setItems((prev) => prev.filter((_, i) => i !== idx));
   }, []);
 
-  const sumaPozycji = useMemo(() => items.reduce((a, it) => a + it.wartość, 0), [items]);
-  const sumaParagonu = parseAmountPL(form.total) ?? 0;
-  const diff = Math.abs(sumaPozycji - sumaParagonu);
-  const sumaZgodna = diff <= Math.max(0.02, sumaParagonu * 0.02);
+  const updateItemField = useCallback((idx: number, field: keyof ReceiptItemParsed, value: any) => {
+    setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, [field]: value, needsReview: true } : it)));
+  }, []);
 
-  const nazwyProduktów = items.map((it) => it.nazwa).filter((n) => n.trim().length > 0);
-  const kategoriaResult = useMemo(() => categorizeReceiptItems(nazwyProduktów), [nazwyProduktów]);
-  const kategoriaSummary = kategoriaResult.kategorieParagonu;
-  const wszystkiePewne = kategoriaResult.wszystkiePewne;
+  const toggleItemEdit = useCallback((idx: number) => {
+    setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, _editing: !it._editing } : it)));
+  }, []);
 
-  const handleSave = useCallback(() => {
-    const aliasesToSave: ProductAlias[] = [];
-    if (rememberCorrection) {
-      const addAliasIfChanged = (rozpoznany: string, poprawiona: string, kategoria: string, sprzedawca?: string) => {
-        if (!rozpoznany || !poprawiona) return;
-        const normRoz = rozpoznany.toLowerCase().replace(/[^a-z0-9]/g, "");
-        const normPop = poprawiona.toLowerCase().replace(/[^a-z0-9]/g, "");
-        if (normRoz !== normPop) {
-          aliasesToSave.push(createAlias(rozpoznany, poprawiona, kategoria, sprzedawca, false) as ProductAlias);
-        }
+  const updateHeaderField = useCallback((field: keyof typeof editedFields, value: string) => {
+    setEditedFields((prev) => ({ ...prev, [field]: value }));
+  }, []);
+
+  const getHeaderValue = useCallback(
+    (field: string) => {
+      const v = editedFields[field as keyof typeof editedFields];
+      if (v !== undefined) return v;
+      const pola = document.parserResult.pola;
+      const f = pola[field];
+      return f?.value != null ? String(f.value) : "";
+    },
+    [document.parserResult.pola, editedFields]
+  );
+
+  const isParagon = document.docType === "Paragon sklepowy";
+  const canSave = isParagon
+    ? items.length > 0 && items.every((it) => it.nazwa && it.cena > 0 && it.wartość > 0)
+    : true;
+
+  const handleSave = useCallback(async () => {
+    const pola = { ...document.parserResult.pola };
+    const setField = (field: string, value: string) => {
+      const trimmed = value.trim();
+      pola[field] = { value: trimmed || null, pewność: trimmed ? "wysoka" : "średnia" };
+    };
+    setField("sklep", getHeaderValue("sklep"));
+    setField("nip", getHeaderValue("nip"));
+    setField("data", getHeaderValue("data"));
+    setField("suma", getHeaderValue("suma"));
+    setField("numerDokumentu", getHeaderValue("numerDokumentu"));
+    setField("płatność", getHeaderValue("płatność"));
+
+    if (isParagon) {
+      pola.items = {
+        value: items.map((it) => ({
+          nazwa: it.nazwa,
+          ilość: it.ilość,
+          cena: it.cena,
+          wartość: it.wartość,
+          kategoria: it.kategoria,
+          pewność: it.pewność,
+          needsReview: it.needsReview,
+          surowyWiersz: it.surowyWiersz,
+        })),
+        pewność: items.length ? "wysoka" : "niska",
       };
-      items.forEach((it) => {
-        addAliasIfChanged(it.nazwa, it.nazwa, it.kategoria);
-      });
-      if (form.store) addAliasIfChanged(form.store, form.store, form.receiptCategory || "Inne");
     }
-
-    const status: TransactionStatus = sumaZgodna && form.store && form.date && form.total ? "potwierdzony" : "do_uzupelnienia";
 
     const entry: any = {
-      typ: "Paragon sklepowy",
-      nazwaPliku: form.store || document.file.name,
-      rok: form.date ? parseInt(form.date.slice(0, 4), 10) : new Date().getFullYear(),
-      miesiąc: form.date ? parseInt(form.date.slice(5, 7), 10) : new Date().getMonth() + 1,
-      sprzedawca: form.store,
-      kategoria: form.receiptCategory || "Inne",
-      polaRozpoznane: {
-        store: form.store,
-        date: form.date,
-        total: form.total,
-        nip: form.nip,
-        numerDokumentu: form.numerDokumentu,
-        płatność: form.płatność,
-        items: items.map((it) => ({ nazwa: it.nazwa, ilość: it.ilość, cena: it.cena, wartość: it.wartość, kategoria: it.kategoria, pewność: it.pewność, jednostka: it.jednostka })),
-        sumaPozycji,
-        sumaParagonu,
-        sumaZgodna,
-        description: form.description,
-        surowyTekst: document.ocrText,
-      },
-      ocrConfidence: undefined,
-      status,
+      ...document,
+      parserResult: { ...document.parserResult, pola },
     };
 
-    if (document.docType !== "Paragon sklepowy") {
-      const typ = document.docType;
-      const getF = (k: string) => String(form[k] || "");
-      const spec: Record<string, any> = {};
-      if (typ === "Faktura/rachunek") {
-        Object.assign(spec, {
-          sprzedawca: getF("sprzedawca"), nip: getF("nip"), numerFaktury: getF("numerFaktury"),
-          dataWystawienia: getF("dataWystawienia"), dataSprzedazy: getF("dataSprzedazy"),
-          terminPłatności: getF("terminPłatności"), netto: getF("netto"), vat: getF("vat"),
-          brutto: getF("brutto"), pozostaleDoZaplaty: getF("pozostaleDoZaplaty"),
-        });
-      } else if (typ === "Pasek wypłaty") {
-        Object.assign(spec, {
-          pracodawca: getF("pracodawca"), okresRozliczeniowy: getF("okresRozliczeniowy"),
-          dataWypłaty: getF("dataWypłaty"), wynagrodzenieBrutto: getF("wynagrodzenieBrutto"),
-          wynagrodzenieNetto: getF("wynagrodzenieNetto"), skladnikiWypłaty: getF("skladnikiWypłaty"),
-          potrącenia: getF("potrącenia"), kwotaWypłacona: getF("kwotaWypłacona"),
-        });
-      } else if (typ === "Umowa") {
-        Object.assign(spec, {
-          nazwa: getF("nazwa"), rodzajUmowy: getF("rodzajUmowy"), dataRozpoczęcia: getF("dataRozpoczęcia"),
-          dataZakończenia: getF("dataZakończenia"), okresObowiązywania: getF("okresObowiązywania"),
-          kwotaZobowiązania: getF("kwotaZobowiązania"), częstotliwośćPłatności: getF("częstotliwośćPłatności"),
-          terminyPłatności: getF("terminyPłatności"),
-        });
-      } else if (typ === "Kredyt/harmonogram rat") {
-        Object.assign(spec, {
-          nazwa: getF("nazwa"), kwotaRaty: getF("kwotaRaty"), liczbaRat: getF("liczbaRat"),
-          pozostałeRat: getF("pozostałeRat"), terminyRat: getF("terminyRat"), saldo: getF("saldo"),
-          oprocentowanie: getF("oprocentowanie"),
-        });
-      } else if (typ === "Gwarancja/dowód zakupu") {
-        Object.assign(spec, {
-          produkt: getF("produkt"), sklep: getF("sklep"), dataZakupu: getF("dataZakupu"),
-          okresMiesięcy: getF("okresMiesięcy"), dataKońca: getF("dataKońca"), cenaZakupu: getF("cenaZakupu"),
-        });
-      } else if (typ === "Zakup internetowy") {
-        Object.assign(spec, {
-          nazwa: getF("nazwa"), kwota: getF("kwota"), data: getF("data"),
-          numerZamówienia: getF("numerZamówienia"), sklep: getF("sklep"),
-        });
-      }
-      const dateFields = [spec.dataWystawienia, spec.data, spec.dataWypłaty, spec.dataZakończenia, spec.dataZakupu, spec.dataKońca, spec.dataSprzedazy];
-      const firstDate = dateFields.find((d) => d && /^\d{4}-\d{2}-\d{2}$/.test(d));
-      entry.typ = typ;
-      entry.sprzedawca = spec.sprzedawca || spec.pracodawca || spec.nazwa || spec.produkt || document.file.name;
-      entry.kategoria = "Inne";
-      entry.polaRozpoznane = { ...entry.polaRozpoznane, ...spec, surowyTekst: undefined };
-      if (firstDate) {
-        entry.rok = parseInt(firstDate.slice(0, 4), 10);
-        entry.miesiąc = parseInt(firstDate.slice(5, 7), 10);
+    const aliasesToSave: Partial<ProductAlias>[] = [];
+    if (isParagon && nip) {
+      for (const it of items) {
+        if (it.needsReview && it.surowyWiersz && it.nazwa && it.nazwa !== it.surowyWiersz) {
+          aliasesToSave.push({
+            rozpoznanyTekst: it.surowyWiersz,
+            poprawionaNazwa: it.nazwa,
+            kategoria: it.kategoria || "",
+            sprzedawca: nip,
+            zapamiętaneAutomatycznie: false,
+          });
+        }
       }
     }
 
-    const walidacja = validateDocument(document.docType as any, entry);
-    if (!walidacja.poprawne) {
-      entry._wymagaUzupełnienia = walidacja.brakujące;
-      entry._komunikatWalidacji = walidacja.komunikat;
+    try {
+      await onSave(entry, document.docType, aliasesToSave.length > 0 ? aliasesToSave : undefined);
+    } catch (err) {
+      console.error("Błąd zapisu dokumentu", err);
     }
+  }, [document, items, nip, getHeaderValue, onSave, isParagon]);
 
-    if (entry.polaRozpoznane.surowyTekst) {
-      entry.polaRozpoznane.surowyTekst = redactText(entry.polaRozpoznane.surowyTekst);
+  const handleSaveTemplate = useCallback(async () => {
+    if (!nip) return;
+    setSavingTemplate(true);
+    try {
+      const existing = await getStoreTemplateByNip(nip);
+      const kolumny: OcrStoreTemplate["kolumny"] = {};
+      const regułySumy: string[] = [];
+      const oznaczeniaVAT: string[] = [];
+
+      const vatLines = document.ocrText
+        .split("\n")
+        .filter((l) => /\b(vat|ptu|podatek)\b/i.test(l));
+      if (vatLines.length) oznaczeniaVAT.push(...vatLines.map((l) => l.trim()));
+
+      if (parsedSuma != null) regułySumy.push(`SUMA: ${parsedSuma.toFixed(2)}`);
+
+      const record: Partial<OcrStoreTemplate> & { nip: string } = {
+        nip,
+        nazwa: getHeaderValue("sklep") || "Nieznany sprzedawca",
+        układ: "nieznany",
+        kolumny,
+        regułyŁączeniaLinii: [],
+        regułyIlości: items.map((it) => (it.jednostka ? `${it.nazwa}: ilość ${it.ilość} ${it.jednostka}` : `${it.nazwa}: ilość ${it.ilość}`)),
+        regułyCen: items.map((it) => `${it.nazwa}: cena ${money(it.cena)}`),
+        regułyWartości: items.map((it) => `${it.nazwa}: wartość ${money(it.wartość)}`),
+        regułySumy,
+        oznaczeniaVAT,
+        aliasyProduktów: Object.fromEntries(
+          items
+            .filter((it) => it.surowyWiersz && it.nazwa !== it.surowyWiersz)
+            .map((it) => [it.surowyWiersz, it.nazwa])
+        ),
+        korektyOcr: {},
+        liczbaDokumentów: (existing?.liczbaDokumentów ?? 0) + 1,
+      };
+
+      await saveStoreTemplate(record);
+      setTemplateSaved(true);
+    } catch (err) {
+      console.error("Błąd zapisu szablonu sklepu", err);
+    } finally {
+      setSavingTemplate(false);
     }
-    entry.polaRozpoznane = redactRecord(entry.polaRozpoznane);
+  }, [nip, items, parsedSuma, document.ocrText, getHeaderValue, money]);
 
-    onSave(entry, document.docType, aliasesToSave.length > 0 ? aliasesToSave : undefined);
-  }, [form, items, sumaPozycji, sumaParagonu, sumaZgodna, rememberCorrection, document, onSave, storeTemplate, allAliases]);
-
+  const handleClose = useCallback(() => {
+    setPdfDoc(null);
+    setPdfPage(null);
+    setImageBlobUrl(null);
+    setShowFullscreenImage(false);
+    onClose();
+  }, [onClose]);
+  if (!isOpen) return null;
 
-  const isImage = document.dataUrl && document.file.type.startsWith("image/");
-  const isPdf = document.dataUrl && document.file.type === "application/pdf";
+  const hasSumaWarning = sumaRozbieżność != null && Math.abs(sumaRozbieżność) > 0.01;
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={`Weryfikacja: ${document.file.name}`}>
-      <div className="flex flex-col h-full min-h-[90vh]">
-        <div className="bg-[#1e1e1e] border-b border-[#2a2a2a] px-6 py-4 shrink-0 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold text-[#8a8a8a] uppercase">Dokument {document.index + 1}</span>
-            <Badge variant="default">{document.docType}</Badge>
+    <div
+      className="fixed inset-0 z-[100] bg-[#0b0b0b]/95 backdrop-blur-sm flex flex-col"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Weryfikacja dokumentu"
+    >
+      <header className="flex-shrink-0 flex items-center justify-between px-6 py-4 border-b border-[#222] bg-[#0a0a0a]/80">
+        <div className="flex items-center gap-3">
+          <div className="w-8 h-8 rounded bg-[#e61e1e] flex items-center justify-center">
+            <FileText className="w-5 h-5 text-white" />
           </div>
-          <div className="flex items-center gap-2 text-xs text-[#8a8a8a]">
-            {document.file.name} · {(document.file.size / 1024).toFixed(1)} kB
+          <div>
+            <h1 className="font-bold text-lg text-white">Weryfikacja dokumentu</h1>
+            <p className="text-xs text-[#9ca3af]">
+              {document.file.name} • {document.docType}
+              {ocrSpaceStageText ? ` • ${ocrSpaceStageText}` : ""}
+            </p>
           </div>
-          {(document as any).ocrSpaceResponse && ocrSpaceStage && (
-            <div className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-xl p-3 mb-2">
-              <div className="flex items-center gap-2 mb-1">
-                <span className="text-xs font-bold text-[#e61e1e]">OCR.space</span>
-                <span className={`text-[10px] px-2 py-0.5 rounded ${ocrSpaceStage === "gotowe" ? "bg-[#1f2a1f]/40 text-[#22c55e]" : "bg-[#2a2a2a]/50 text-[#8a8a8a]"}`}>
-                  {ocrSpaceStage}
-                </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <Badge variant={hasSumaWarning ? "destructive" : "default"}>
+            {hasSumaWarning ? `Uwaga: rozbieżność sumy ${money(sumaRozbieżność)}` : "Wszystkie pola uzupełnione"}
+          </Badge>
+          <Button variant="ghost" size="sm" onClick={handleClose}>
+            Zamknij
+          </Button>
+        </div>
+      </header>
+
+      <main className="flex-1 flex overflow-hidden">
+        <section className="flex-1 flex flex-col min-w-0 border-r border-[#222] bg-[#0a0a0a] relative">
+          <div className="absolute top-4 left-4 z-10 flex items-center gap-2 bg-[#0a0a0a]/90 px-3 py-1.5 rounded-lg border border-[#222]">
+            <span className="text-xs text-[#9ca3af]">Podgląd</span>
+            {!showFullscreenImage && (
+              <Button variant="ghost" size="sm" onClick={() => setShowFullscreenImage(true)}><Maximize className="w-4 h-4" /></Button>
+            )}
+            {showFullscreenImage && (
+              <Button variant="ghost" size="sm" onClick={() => setShowFullscreenImage(false)}><Minimize className="w-4 h-4" /></Button>
+            )}
+          </div>
+
+          <div className="flex-1 overflow-auto p-6 flex items-center justify-center bg-[#080808] relative">
+            {pdfRendering && (
+              <div className="flex flex-col items-center gap-2 text-[#9ca3af] text-xs">
+                Renderowanie strony {pdfPageNum}…
               </div>
-              <div className="text-xs text-[#8a8a8a]">{ocrSpaceStageText || "Przetwarzanie…"}</div>
+            )}
+            {showFullscreenImage ? (
+              <div className="fixed inset-0 z-[101] bg-black flex items-center justify-center p-4">
+                <button
+                  onClick={() => setShowFullscreenImage(false)}
+                  className="absolute top-4 right-4 text-white/70 hover:text-white"
+                >
+                  ✕
+                </button>
+                {pdfDoc ? (
+                  <canvas
+                    className="max-w-[95vw] max-h-[90vh] object-contain"
+                    width={pdfPage ? (pdfPage as any).getViewport({ scale: 1.5 }).width : 0}
+                    height={pdfPage ? (pdfPage as any).getViewport({ scale: 1.5 }).height : 0}
+                  />
+                ) : imageBlobUrl ? (
+                  <img src={imageBlobUrl} className="max-w-[95vw] max-h-[90vh] object-contain" alt="Podgląd" />
+                ) : (
+                  <div className="text-[#666]">Brak podglądu</div>
+                )}
+              </div>
+            ) : pdfDoc ? (
+              <canvas
+                className="max-w-full max-h-full object-contain"
+                width={(pdfPage as any)?.getViewport ? (pdfPage as any).getViewport({ scale: pdfScale }).width : 600}
+                height={(pdfPage as any)?.getViewport ? (pdfPage as any).getViewport({ scale: pdfScale }).height : 400}
+              />
+            ) : imageBlobUrl ? (
+              <img src={imageBlobUrl} className="max-w-full max-h-full object-contain" alt="Podgląd dokumentu" />
+            ) : (
+              <div className="flex flex-col items-center justify-center h-full text-[#666]">
+                <FileText className="w-16 h-16 opacity-20" />
+                <p className="mt-2 text-sm">Brak podglądu dokumentu</p>
+              </div>
+            )}
+          </div>
+
+          {pdfDoc && pdfDoc.numPages > 1 && (
+            <div className="flex-shrink-0 px-4 py-2 border-t border-[#222] bg-[#0a0a0a] flex items-center justify-between">
+              <span className="text-xs text-[#9ca3af]">Strona {pdfPageNum} z {pdfDoc.numPages}</span>
+              <div className="flex items-center gap-1">
+                <Button variant="ghost" size="sm" disabled={pdfPageNum <= 1} onClick={() => setPdfPageNum((p) => p - 1)}>
+                  <ChevronLeft className="w-4 h-4" />
+                </Button>
+                <Button variant="ghost" size="sm" disabled={pdfPageNum >= pdfDoc.numPages} onClick={() => setPdfPageNum((p) => p + 1)}>
+                  <ChevronRight className="w-4 h-4" />
+                </Button>
+              </div>
             </div>
           )}
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-4 flex flex-col gap-4">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold text-[#8a8a8a] uppercase">Podgląd dokumentu</span>
+        </section>
+        <section className="w-[420px] flex-shrink-0 flex flex-col border-l border-[#222] bg-[#0f0f0f] overflow-y-auto">
+          <form className="p-6 space-y-6">
+            <div>
+              <h2 className="font-semibold text-white mb-3">Dane dokumentu</h2>
+              <div className="space-y-3">
+                <div>
+                  <label className="block text-xs text-[#9ca3af] mb-1">Sprzedawca</label>
+                  <input
+                    className="w-full bg-[#1a1a1a] border border-[#333] rounded px-3 py-2 text-white text-sm focus:border-[#e61e1e] outline-none"
+                    value={getHeaderValue("sklep")}
+                    onChange={(e) => updateHeaderField("sklep", e.target.value)}
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs text-[#9ca3af] mb-1">NIP</label>
+                    <input
+                      className="w-full bg-[#1a1a1a] border border-[#333] rounded px-3 py-2 text-white text-sm focus:border-[#e61e1e] outline-none"
+                      value={getHeaderValue("nip")}
+                      onChange={(e) => updateHeaderField("nip", e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-[#9ca3af] mb-1">Data</label>
+                    <input
+                      className="w-full bg-[#1a1a1a] border border-[#333] rounded px-3 py-2 text-white text-sm focus:border-[#e61e1e] outline-none"
+                      value={getHeaderValue("data")}
+                      onChange={(e) => updateHeaderField("data", e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs text-[#9ca3af] mb-1">Suma</label>
+                    <input
+                      className="w-full bg-[#1a1a1a] border border-[#333] rounded px-3 py-2 text-white text-sm focus:border-[#e61e1e] outline-none"
+                      value={getHeaderValue("suma")}
+                      onChange={(e) => updateHeaderField("suma", e.target.value)}
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs text-[#9ca3af] mb-1">Płatność</label>
+                    <input
+                      className="w-full bg-[#1a1a1a] border border-[#333] rounded px-3 py-2 text-white text-sm focus:border-[#e61e1e] outline-none"
+                      value={getHeaderValue("płatność")}
+                      onChange={(e) => updateHeaderField("płatność", e.target.value)}
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="block text-xs text-[#9ca3af] mb-1">Numer dokumentu</label>
+                  <input
+                    className="w-full bg-[#1a1a1a] border border-[#333] rounded px-3 py-2 text-white text-sm focus:border-[#e61e1e] outline-none"
+                    value={getHeaderValue("numerDokumentu")}
+                    onChange={(e) => updateHeaderField("numerDokumentu", e.target.value)}
+                  />
+                </div>
               </div>
-              <div className="flex-1 rounded-xl border-2 border-[#2a2a2a] bg-[#1e1e1e] flex items-center justify-center overflow-hidden relative min-h-[400px]">
-                {isImage && document.dataUrl && (
-                  <img src={document.dataUrl} alt="Podgląd" className="max-w-full max-h-full object-contain" />
-                )}
-                {isPdf && document.dataUrl && (
-                  <div className="w-full h-full flex flex-col min-h-[400px]">
-                    {pdfRendering && (
-                      <div className="flex items-center justify-center py-4 text-xs text-[#8a8a8a]">Renderowanie strony…</div>
-                    )}
-                    {!pdfRendering && pdfDoc && pdfPageCanvas && (
-                      <div>
-                        <div className="flex-1 flex items-center justify-center bg-[#141414]"></div>
-                        <div className="absolute inset-0 pointer-events-none flex items-end justify-center p-2">
-                          <img src={pdfPageCanvas.toDataURL()} alt="Podgląd PDF" className="max-w-full max-h-full shadow-lg rounded" />
-                        </div>
-                      </div>
-                    )}
-                    {pdfDoc && (
-                      <div className="flex items-center justify-center gap-2 px-2 py-1 border-t border-[#2a2a2a] bg-[#1a1a1a]">
+            </div>
+            {isParagon && (
+              <div>
+                <div className="flex items-center justify-between mb-3">
+                  <h2 className="font-semibold text-white">Produkty ({itemCount})</h2>
+                  <Button variant="ghost" size="sm" onClick={addItem}><Plus className="w-4 h-4" />Dodaj produkt</Button>
+                </div>
+                <div className="space-y-2 max-h-[40vh] overflow-y-auto pr-2">
+                  {items.map((it, idx) => (
+                    <div key={idx} className="bg-[#161616] border border-[#2a2a2a] rounded-lg p-3">
+                      <div className="flex items-center justify-between mb-2">
+                        <span className={`text-xs font-medium ${it.needsReview ? "text-[#fca5a5]" : "text-[#9ca3af]"}`}>
+                          {it.needsReview ? "⚠" : "✓"} {it.nazwa || "(bez nazwy)"}
+                        </span>
                         <button
-                          onClick={() => renderPdfPage(Math.max(1, pdfPage - 1))}
-                          disabled={pdfPage <= 1 || pdfRendering}
-                          className="px-2 py-1 rounded text-xs text-[#8a8a8a] hover:text-white disabled:opacity-50"
+                          onClick={() => toggleItemEdit(idx)}
+                          className="text-[#9ca3af] hover:text-white"
                         >
-                          <ChevronLeft size={14} /> Poprzednia
+                          {it._editing ? <SaveIcon className="w-4 h-4" /> : <Edit2 className="w-4 h-4" />}
                         </button>
-                        <span className="text-xs text-[#8a8a8a] w-8 text-center">{pdfPage} / {pdfDoc.numPages}</span>
-                        <button
-                          onClick={() => renderPdfPage(Math.min(pdfDoc.numPages, pdfPage + 1))}
-                          disabled={pdfPage >= pdfDoc.numPages || pdfRendering}
-                          className="px-2 py-1 rounded text-xs text-[#8a8a8a] hover:text-white disabled:opacity-50"
-                        >
-                          Następna <ChevronRight size={14} />
-                        </button>
-                        <span className="text-xs text-[#8a8a8a] ml-2">Stron: {pdfDoc.numPages}</span>
                       </div>
-                    )}
-                    {!pdfDoc && !pdfRendering && (
-                      <div className="flex-1 flex flex-col items-center justify-center text-center p-6">
-                        <FileText size={32} className="text-[#8a8a8a] mb-2" />
-                        <div className="text-xs text-[#8a8a8a]">Brak podglądu PDF</div>
-                      </div>
-                    )}
-                  </div>
-                )}
-                {!document.dataUrl && (
-                  <div className="p-6 text-center">
-                    {isImage ? <ImgIcon size={32} className="text-[#8a8a8a] mx-auto mb-2" /> : <FileText size={32} className="text-[#8a8a8a] mx-auto mb-2" />}
-                    <div className="text-xs text-[#8a8a8a]">Brak podglądu</div>
-                  </div>
-                )}
-              </div>
-            </div>
-            </div>
-            <div className="lg:col-span-8 flex flex-col gap-4">
-              <Card header={`Dane ${document.docType}`} className="flex-1">
-                <div className="p-4 space-y-3">
-                  {document.docType === "Paragon sklepowy" && (
-                    <div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Sklep</label><input value={form.store || ""} onChange={(e) => setField("store", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Data</label><input type="date" value={form.date || ""} onChange={(e) => setField("date", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Suma (PLN)</label><input value={form.total || ""} onChange={(e) => setField("total", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Kategoria paragonu</label><select value={form.receiptCategory || ""} onChange={(e) => setField("receiptCategory", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]">{RECEIPT_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</select></div>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">NIP sprzedawcy</label><input value={form.nip || ""} onChange={(e) => setField("nip", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Płatność</label><input value={form.płatność || ""} onChange={(e) => setField("płatność", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                      </div>
-                      <div className="space-y-2">
-                        <label className="text-xs font-bold text-[#8a8a8a] uppercase">Kategorie towarów na paragonie</label>
-                        <div className="flex flex-wrap gap-2">
-                          {kategoriaSummary.length > 0 ? (
-                            kategoriaSummary.map((cat) => (
-                              <span key={cat.kategoria} className={`px-3 py-1.5 rounded text-xs font-bold border ${cat.pewność === "wysoka" ? "bg-[#1f2a1f]/40 border-[#22c55e]/50 text-[#22c55e]" : cat.pewność === "średnia" ? "bg-[#3a2a1f]/40 border-[#f59e0b]/50 text-[#f59e0b]" : "bg-[#2a1f1f]/40 border-[#ef4444]/50 text-[#ef4444]"}`}>{CATEGORY_LABELS[cat.kategoria]} ({cat.liczba})</span>
-                            ))
-                          ) : (
-                            <span className="text-xs text-[#8a8a8a]">Nie rozpoznano kategorii produktów</span>
-                          )}
-                          {!wszystkiePewne && (
-                            <span className="text-[10px] text-[#f59e0b] flex items-center gap-1"><AlertCircle size={10} /> Niektóre produkty wymagają sprawdzenia</span>
+                      {it._editing ? (
+                        <div className="space-y-2">
+                          <input
+                            className="w-full bg-[#1a1a1a] border border-[#333] rounded px-2 py-1.5 text-white text-sm focus:border-[#e61e1e] outline-none"
+                            value={it.nazwa}
+                            onChange={(e) => updateItemField(idx, "nazwa", e.target.value)}
+                          />
+                          <div className="grid grid-cols-4 gap-2">
+                            <input
+                              className="bg-[#1a1a1a] border border-[#333] rounded px-2 py-1.5 text-white text-sm focus:border-[#e61e1e] outline-none"
+                              value={String(it.ilość)}
+                              onChange={(e) => updateItemField(idx, "ilość", parseFloat(e.target.value) || 0)}
+                            />
+                            <input
+                              className="bg-[#1a1a1a] border border-[#333] rounded px-2 py-1.5 text-white text-sm focus:border-[#e61e1e] outline-none"
+                              value={it.jednostka || ""}
+                              onChange={(e) => updateItemField(idx, "jednostka", e.target.value || null)}
+                            />
+                            <input
+                              className="bg-[#1a1a1a] border border-[#333] rounded px-2 py-1.5 text-white text-sm focus:border-[#e61e1e] outline-none"
+                              value={money(it.cena)}
+                              onChange={(e) => updateItemField(idx, "cena", parseMoney(e.target.value))}
+                            />
+                            <input
+                              className="bg-[#1a1a1a] border border-[#333] rounded px-2 py-1.5 text-white text-sm focus:border-[#e61e1e] outline-none"
+                              value={money(it.wartość)}
+                              onChange={(e) => updateItemField(idx, "wartość", parseMoney(e.target.value))}
+                            />
+                          </div>
+                          <div className="flex items-center gap-2 mt-2">
+                            <span className="text-xs text-[#9ca3af]">Razem: {money(it.wartość)}</span>
+                            <Button variant="danger" size="sm" onClick={() => removeItem(idx)}>
+                              Usuń
+                            </Button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="text-sm text-[#e5e5e5] space-y-1">
+                          <div className="flex justify-between text-[#9ca3af] text-xs">
+                            <span>Ilość</span><span>{it.ilość} {it.jednostka || ""}</span>
+                          </div>
+                          <div className="flex justify-between text-[#9ca3af] text-xs">
+                            <span>Cena j.</span><span>{money(it.cena)}</span>
+                          </div>
+                          <div className="flex justify-between font-medium">
+                            <span>Wartość</span><span>{money(it.wartość)}</span>
+                          </div>
+                          {it.surowyWiersz && (
+                            <div className="mt-1">
+                              <span className="text-xs text-[#6b7280] truncate" title={it.surowyWiersz}>
+                                OCR: {it.surowyWiersz}
+                              </span>
+                            </div>
                           )}
                         </div>
-                      </div>
-                      <div className="space-y-1">
-                        <label className="text-xs font-bold text-[#8a8a8a] uppercase">Opis</label>
-                        <textarea value={form.description || ""} onChange={(e) => setField("description", e.target.value)} rows={2} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" />
-                      </div>
+                      )}
                     </div>
-                  )}
-                  {document.docType === "Faktura/rachunek" && (
-                    <div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Sprzedawca / dostawca</label><input value={form.sprzedawca || ""} onChange={(e) => setField("sprzedawca", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">NIP sprzedawcy</label><input value={form.nip || ""} onChange={(e) => setField("nip", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Numer faktury</label><input value={form.numerFaktury || ""} onChange={(e) => setField("numerFaktury", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Data wystawienia</label><input type="date" value={form.dataWystawienia || ""} onChange={(e) => setField("dataWystawienia", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Data sprzedaży</label><input type="date" value={form.dataSprzedazy || ""} onChange={(e) => setField("dataSprzedazy", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Termin płatności</label><input type="date" value={form.terminPłatności || ""} onChange={(e) => setField("terminPłatności", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Kwota netto</label><input value={form.netto || ""} onChange={(e) => setField("netto", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">VAT</label><input value={form.vat || ""} onChange={(e) => setField("vat", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Kwota brutto</label><input value={form.brutto || ""} onChange={(e) => setField("brutto", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Pozostało do zapłaty</label><input value={form.pozostaleDoZaplaty || ""} onChange={(e) => setField("pozostaleDoZaplaty", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                      </div>
-                    </div>
-                  )}
-                  {document.docType === "Pasek wypłaty" && (
-                    <div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Pracodawca</label><input value={form.pracodawca || ""} onChange={(e) => setField("pracodawca", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Okres rozliczeniowy</label><input value={form.okresRozliczeniowy || ""} onChange={(e) => setField("okresRozliczeniowy", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Data wypłaty</label><input type="date" value={form.dataWypłaty || ""} onChange={(e) => setField("dataWypłaty", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Wynagrodzenie brutto</label><input value={form.wynagrodzenieBrutto || ""} onChange={(e) => setField("wynagrodzenieBrutto", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Wynagrodzenie netto</label><input value={form.wynagrodzenieNetto || ""} onChange={(e) => setField("wynagrodzenieNetto", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Inne składniki wypłaty</label><input value={form.skladnikiWypłaty || ""} onChange={(e) => setField("skladnikiWypłaty", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Potrącenia</label><input value={form.potrącenia || ""} onChange={(e) => setField("potrącenia", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Kwota wypłacona</label><input value={form.kwotaWypłacona || ""} onChange={(e) => setField("kwotaWypłacona", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                      </div>
-                    </div>
-                  )}
-                  {document.docType === "Umowa" && (
-                    <div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Kontrahent / firma</label><input value={form.nazwa || ""} onChange={(e) => setField("nazwa", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Rodzaj umowy</label><input value={form.rodzajUmowy || ""} onChange={(e) => setField("rodzajUmowy", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Data rozpoczęcia</label><input type="date" value={form.dataRozpoczęcia || ""} onChange={(e) => setField("dataRozpoczęcia", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Data zakończenia</label><input type="date" value={form.dataZakończenia || ""} onChange={(e) => setField("dataZakończenia", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Okres obowiązywania</label><input value={form.okresObowiązywania || ""} onChange={(e) => setField("okresObowiązywania", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Kwota zobowiązania</label><input value={form.kwotaZobowiązania || ""} onChange={(e) => setField("kwotaZobowiązania", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Częstotliwość płatności</label><input value={form.częstotliwośćPłatności || ""} onChange={(e) => setField("częstotliwośćPłatności", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Terminy płatności</label><input value={form.terminyPłatności || ""} onChange={(e) => setField("terminyPłatności", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                      </div>
-                    </div>
-                  )}
-                  {document.docType === "Kredyt/harmonogram rat" && (
-                    <div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Nazwa zobowiązania</label><input value={form.nazwa || ""} onChange={(e) => setField("nazwa", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Kwota raty</label><input value={form.kwotaRaty || ""} onChange={(e) => setField("kwotaRaty", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Liczba rat</label><input value={form.liczbaRat || ""} onChange={(e) => setField("liczbaRat", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Liczba rat pozostałych</label><input value={form.pozostałeRat || ""} onChange={(e) => setField("pozostałeRat", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Terminy rat</label><input value={form.terminyRat || ""} onChange={(e) => setField("terminyRat", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Saldo pozostałe do spłaty</label><input value={form.saldo || ""} onChange={(e) => setField("saldo", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                      </div>
-                      <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Oprocentowanie (%)</label><input value={form.oprocentowanie || ""} onChange={(e) => setField("oprocentowanie", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                    </div>
-                  )}
-                  {document.docType === "Gwarancja/dowód zakupu" && (
-                    <div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Nazwa produktu</label><input value={form.produkt || ""} onChange={(e) => setField("produkt", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Sprzedawca</label><input value={form.sklep || ""} onChange={(e) => setField("sklep", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Data zakupu</label><input type="date" value={form.dataZakupu || ""} onChange={(e) => setField("dataZakupu", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Okres gwarancji (miesiące)</label><input value={form.okresMiesięcy || ""} onChange={(e) => setField("okresMiesięcy", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Data końca gwarancji</label><input type="date" value={form.dataKońca || ""} onChange={(e) => setField("dataKońca", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Cena zakupu</label><input value={form.cenaZakupu || ""} onChange={(e) => setField("cenaZakupu", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                      </div>
-                    </div>
-                  )}
-                  {document.docType === "Zakup internetowy" && (
-                    <div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Nazwa zakupu</label><input value={form.nazwa || ""} onChange={(e) => setField("nazwa", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Sklep / sprzedawca</label><input value={form.sklep || ""} onChange={(e) => setField("sklep", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                      </div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Kwota</label><input value={form.kwota || ""} onChange={(e) => setField("kwota", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                        <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Data</label><input type="date" value={form.data || ""} onChange={(e) => setField("data", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                      </div>
-                      <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase">Numer zamówienia</label><input value={form.numerZamówienia || ""} onChange={(e) => setField("numerZamówienia", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] outline-none focus:border-[#e61e1e]" /></div>
-                    </div>
-                  )}
+                  ))}
                 </div>
-              <Card header="Produkty paragonu" className="flex-1">
-                <div className="p-4 space-y-4">
-                  <div className="p-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e]">
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="text-xs font-bold text-[#8a8a8a] uppercase">Suma pozycji</span>
-                      <span className={sumaZgodna ? "text-[#22c55e] font-bold" : "text-[#ef4444] font-bold"}>{sumaPozycji.toFixed(2)} zł</span>
-                    </div>
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-[#8a8a8a] uppercase">Suma paragonu</span>
-                      <span className="text-sm text-[#eaeaea]">{sumaParagonu.toFixed(2)} zł</span>
-                    </div>
-                    {!sumaZgodna && (
-                      <div className="mt-2 p-2 rounded border border-[#ef4444]/30 bg-[#2a1f1f]/40 text-xs text-[#ef4444]">
-                        <AlertCircle size={12} className="mr-1 inline" /> Suma pozycji nie zgadza się z sumą paragonu. Sprawdź rozpoznane produkty.
+                {hasSumaWarning && (
+                  <div className="mt-3 p-3 rounded bg-[#7f1d1d]/20 border border-[#7f1d1d]/40">
+                    <div className="flex items-start gap-2">
+                      <AlertCircle className="w-4 h-4 text-[#fca5a5] mt-0.5" />
+                      <div className="text-sm text-[#fca5a5]">
+                        Suma paragonu ({money(parsedSuma ?? 0)}) różni się od sumy pozycji ({money(itemsSuma)}).
+                        Uzupełnij brakujące pozycje lub koryguj kwoty.
                       </div>
-                    )}
-                    {sumaZgodna && (
-                      <div className="mt-2 p-2 rounded border border-[#22c55e]/30 bg-[#1f2a1f]/40 text-xs text-[#22c55e]">
-                        <CheckCircle2 size={12} className="mr-1 inline" /> Suma pozycji zgadza się z sumą paragonu.
-                      </div>
-                    )}
+                    </div>
                   </div>
-
-                  <div className="max-h-[400px] overflow-y-auto border border-[#2a2a2a] rounded-xl bg-[#1e1e1e]">
-                    {items.length === 0 ? (
-                      <div className="p-4 text-center text-xs text-[#8a8a8a]">Brak rozpoznanych pozycji. Dodaj je ręcznie poniżej.</div>
-                    ) : (
-                      items.map((it, i) => (
-                        <ReceiptProductRow key={i} item={it} index={i} onUpdate={updateItem} onRemove={removeItem} categories={EXPENSE_CATEGORIES} />
-                      ))
-                    )}
-                  </div>
-
-                  <div className="grid grid-cols-1 md:grid-cols-5 gap-2">
-                    <input placeholder="Nazwa produktu" value={newItemNazwa} onChange={(e) => setNewItemNazwa(e.target.value)} className="px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] focus:border-[#e61e1e] outline-none text-sm" />
-                    <input placeholder="Ilość" value={newItemIlość} onChange={(e) => setNewItemIlość(e.target.value)} className="px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] focus:border-[#e61e1e] outline-none text-sm" />
-                    <input placeholder="Cena j." value={newItemCena} onChange={(e) => setNewItemCena(e.target.value)} className="px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] focus:border-[#e61e1e] outline-none text-sm" />
-                    <input placeholder="Wartość" value={newItemWartość} onChange={(e) => setNewItemWartość(e.target.value)} className="px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] focus:border-[#e61e1e] outline-none text-sm" />
-                    <button onClick={addItem} className="bg-[#e61e1e] text-white px-4 py-2 rounded-xl font-bold hover:bg-[#b91515] text-sm">Dodaj</button>
-                  </div>
-                </div>
-              </Card>
-
-              <div className="group">
-                <div className="cursor-pointer flex items-center gap-2 text-xs font-bold text-[#8a8a8a] underline py-1" onClick={() => setShowRawOcr(!showRawOcr)}>
-                  {showRawOcr ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-                  Pokaż surowy odczyt OCR / tekst PDF
-                </div>
-                {showRawOcr && (
-                  <div className="mt-3 p-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-xs text-[#8a8a8a] max-h-64 overflow-y-auto font-mono">{document.ocrText}</div>
                 )}
               </div>
+            )}
 
-              <div className="bg-[#141414] border-t border-[#2a2a2a] px-6 py-4 shrink-0 flex items-center justify-between gap-2 mt-6">
-                <label className="flex items-center gap-2 text-xs cursor-pointer select-none">
-                  <input type="checkbox" checked={rememberCorrection} onChange={(e) => setRememberCorrection(e.target.checked)} className="rounded border-[#2a2a2a] bg-[#1e1e1e] text-[#e61e1e] focus:ring-[#e61e1e]" />
-                  Zapamiętaj poprawki dla kolejnych importów
-                </label>
-                <div className="flex gap-2">
-                  <Button variant="ghost" onClick={onClose}>Anuluj</Button>
-                  <Button variant="primary" onClick={handleSave} disabled={saving}>
-                    {saving ? "Zapisywanie" : "Zapisz dokument"}
-                  </Button>
-                </div>
+            {!isParagon && (
+              <div className="p-4 rounded bg-[#161616] border border-[#2a2a2a]">
+                <h3 className="font-semibold text-white text-sm mb-2">Tekst OCR (podgląd)</h3>
+                <pre className="text-xs text-[#9ca3af] break-whitespace max-h-[20vh] overflow-y-auto">{document.ocrText}</pre>
               </div>
-              </Card>
+            )}
+          </form>
+          <div className="flex-shrink-0 border-t border-[#222] p-5 bg-[#0f0f0f] flex flex-col gap-3">
+            <div className="flex justify-between items-center text-xs text-[#9ca3af]">
+              <span>{itemsSuma > 0 ? `Suma pozycji: ${money(itemsSuma)}` : ""}</span>
+              {nip && (
+                <Badge variant={templateSaved ? "secondary" : "default"}>
+                  {templateSaved ? "Szablon zapisany" : nip}
+                </Badge>
+              )}
             </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Button variant="ghost" onClick={handleClose} disabled={saving}>
+                Anuluj
+              </Button>
+              <Button
+                variant={isParagon ? "primary" : "ghost"}
+                onClick={handleSave}
+                disabled={saving || !canSave}
+                className="flex items-center justify-center gap-2"
+              >
+                {saving ? (
+                  <>
+                    <svg className="animate-spin -ml-1 mr-2 h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                      <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                      <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                    </svg>
+                    Zapisywanie…
+                  </>
+                ) : (
+                  <>
+                    <SaveIcon className="w-4 h-4" /> Zapisz i zakończ
+                  </>
+                )}
+              </Button>
+            </div>
+            {nip && !templateSaved && !savingTemplate && isParagon && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleSaveTemplate}
+                disabled={savingTemplate}
+                className="w-full text-xs text-[#9ca3af] hover:text-white"
+              >
+                Zapisz szablon sklepu (NIP: {nip})
+              </Button>
+            )}
+            {savingTemplate && (
+              <div className="w-full flex items-center justify-center gap-2 text-xs text-[#9ca3af]">
+                Zapisywanie szablonu…
+              </div>
+            )}
+            {templateSaved && (
+              <div className="w-full flex items-center justify-center gap-2 text-xs text-[#4ade80]">
+                <CheckCircle2 className="w-3 h-3" /> Szablon sklepu zapisany
+              </div>
+            )}
           </div>
-        </div>
-    </Modal>
+        </section>
+      </main>
+    </div>
   );
 }

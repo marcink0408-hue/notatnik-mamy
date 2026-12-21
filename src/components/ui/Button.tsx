@@ -7,7 +7,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant = "primary", size = "md", disabled, ...props }, ref) => {
+  ({ className, variant = "primary", size = "md", disabled, children, ...props }, ref) => {
     const base = "rounded-xl font-bold border-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed transition-all active:translate-y-[1px]";
     const variants: Record<string, string> = {
       primary: "bg-gradient-to-r from-[#e61e1e] to-[#b91515] text-white shadow-[0_6px_0_#7a0f0f] active:shadow-[0_2px_0_#7a0f0f]",
