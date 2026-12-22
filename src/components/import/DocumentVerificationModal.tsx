@@ -425,7 +425,6 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
         description: form.description,
         surowyTekst: document.ocrText,
       },
-      ocrConfidence: undefined,
       status,
     };
 
