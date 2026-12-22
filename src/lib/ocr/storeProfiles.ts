@@ -10,6 +10,9 @@ export const STORE_PROFILES: StoreProfile[] = [
     nazwa: "U Krzysia - Iwona Szadkowska",
     korektyOcr: {
       "FILET PODWÓJNY SA": "FILET PODWÓJNY ŚW",
+      "FILET PODWÖJNY SM": "FILET PODWÓJNY ŚW",
+      "FILET PODWÖJNY ŚW": "FILET PODWÓJNY ŚW",
+      "FILET PODWÓJNY SM": "FILET PODWÓJNY ŚW",
       "PODUDZIE Z KURCZAK": "PODUDZIE Z KURCZAKA",
       "SER ZE STOŁU": "SER ŻÓŁTY ZE STOŁU",
     },
