@@ -48,7 +48,6 @@ function parseUtilityItems(text: string): any[] {
     });
     const next = Math.min(...nextPositions);
     const segment = text.slice(start, Math.min(next, start + 500));
-    const numbers = [...segment.matchAll(/\b(\d{1,7}(?:[.,]\d{1,6})?)\b/g)].map(m => amount(m[1])).filter((n): n is number => n !== null);
     const unitPriceRate = segment.match(/(\d+[.,]\d{3,6})\s+23\s+(\d+[.,]\d{2})/);
     if (!unitPriceRate) continue;
     const unitPrice = amount(unitPriceRate[1]);
@@ -68,7 +67,6 @@ function parseUtilityItems(text: string): any[] {
 
 export function parseInvoiceDocument(input: string): ParserResult {
   const text = (input || "").replace(/\u00a0/g, " ").replace(/[\t ]+/g, " ");
-  const lines = text.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
   const pola: Record<string, ParsedField> = {};
   const wymagająUwagi: string[] = [];
   const pageSources: Record<string, number> = {};
@@ -92,7 +90,7 @@ export function parseInvoiceDocument(input: string): ParserResult {
   pola.numerFaktury = field(invoiceNo);
   if (!invoiceNo) wymagająUwagi.push("numer faktury");
 
-  const issueDate = getDate(text, "z dnia|data wystawienia");
+  const issueDate = getDate(text, "z dnia") || getDate(text, "data wystawienia");
   const saleDate = getDate(text, "data sprzedaży");
   pola.data = field(issueDate || saleDate);
   pola.dataWystawienia = field(issueDate || saleDate);
@@ -101,8 +99,7 @@ export function parseInvoiceDocument(input: string): ParserResult {
   pola.terminPłatności = field(dueDate);
 
   // Wiersz podsumowania VAT zawiera kolejno netto, VAT i brutto.
-  const summary = text.match(/sprzedaż\s+ogółem\s+(\d+[.,]\d{2})\s+(\d+[.,]\]\d{2}|\d+[.,]\d{2})\s+(\d+[.,]\d{2})/i);
-  const summaryFixed = summary || text.match(/sprzedaż\s+ogółem\s+(\d+[.,]\d{2})\s+(\d+[.,]\d{2})\s+(\d+[.,]\d{2})/i);
+  const summaryFixed = text.match(/sprzedaż\s+ogółem\s+(\d+[.,]\d{2})\s+(\d+[.,]\d{2})\s+(\d+[.,]\d{2})/i);
   let netto = summaryFixed ? amount(summaryFixed[1]) : null;
   let vat = summaryFixed ? amount(summaryFixed[2]) : null;
   let brutto = summaryFixed ? amount(summaryFixed[3]) : null;
@@ -123,7 +120,7 @@ export function parseInvoiceDocument(input: string): ParserResult {
 
   const dueAmountText = firstMatch(text, [
     /pozostało\s+do\s+zapłaty\s*:?\s*(\d+[.,]\d{2})/i,
-    /do\s+zapłaty\s*:?\s*(\d+[.,]\]\d{2}|\d+[.,]\d{2})/i,
+    /do\s+zapłaty\s*:?\s*(\d+[.,]\d{2})/i,
     /łącznie\s+do\s+zapłaty\s*:?\s*(\d+[.,]\d{2})/i,
   ]);
   const dueAmount = amount(dueAmountText) ?? brutto;

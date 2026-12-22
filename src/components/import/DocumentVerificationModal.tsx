@@ -749,7 +749,7 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
                     </div>
                   )}
                 </div>
-              <Card header="Produkty paragonu" className="flex-1">
+              <Card header={document.docType === "Faktura/rachunek" ? "Pozycje faktury" : "Produkty paragonu"} className="flex-1">
                 <div className="p-4 space-y-4">
                   <div className="p-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e]">
                     <div className="flex items-center justify-between mb-1">
@@ -757,17 +757,17 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
                       <span className={sumaZgodna ? "text-[#22c55e] font-bold" : "text-[#ef4444] font-bold"}>{sumaPozycji.toFixed(2)} zł</span>
                     </div>
                     <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-[#8a8a8a] uppercase">Suma paragonu</span>
+                      <span className="text-xs font-bold text-[#8a8a8a] uppercase">{document.docType === "Faktura/rachunek" ? "Suma faktury netto" : "Suma paragonu"}</span>
                       <span className="text-sm text-[#eaeaea]">{sumaParagonu.toFixed(2)} zł</span>
                     </div>
                     {!sumaZgodna && (
                       <div className="mt-2 p-2 rounded border border-[#ef4444]/30 bg-[#2a1f1f]/40 text-xs text-[#ef4444]">
-                        <AlertCircle size={12} className="mr-1 inline" /> Suma pozycji nie zgadza się z sumą paragonu. Sprawdź rozpoznane produkty.
+                        <AlertCircle size={12} className="mr-1 inline" /> Suma pozycji nie zgadza się z sumą dokumentu. Sprawdź rozpoznane pozycje.
                       </div>
                     )}
                     {sumaZgodna && (
                       <div className="mt-2 p-2 rounded border border-[#22c55e]/30 bg-[#1f2a1f]/40 text-xs text-[#22c55e]">
-                        <CheckCircle2 size={12} className="mr-1 inline" /> Suma pozycji zgadza się z sumą paragonu.
+                        <CheckCircle2 size={12} className="mr-1 inline" /> Suma pozycji zgadza się z sumą dokumentu.
                       </div>
                     )}
                   </div>
