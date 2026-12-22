@@ -31,39 +31,41 @@ function getDate(text: string, label: string): string | null {
 }
 
 function parseUtilityItems(text: string): any[] {
+  // OCR PDF potrafi spłaszczyć tabelę do jednego ciągu. Wybieramy ostatnie
+  // wystąpienie nazwy pozycji (wiersz tabeli), a następnie odczytujemy
+  // ilość, cenę jednostkową netto, VAT i wartość netto.
   const labels = [
     { re: /opłata abonamentowa/i, name: "Opłata abonamentowa", unit: "mc" },
     { re: /paliwo gazowe/i, name: "Paliwo gazowe", unit: "kWh" },
     { re: /dystrybucyjna stała/i, name: "Dystrybucyjna stała", unit: "mc" },
     { re: /dystrybucyjna zmienna/i, name: "Dystrybucyjna zmienna", unit: "kWh" },
   ];
+  const occurrences = labels.map((item) => {
+    const re = new RegExp(item.re.source, "ig");
+    const indexes: number[] = [];
+    let match: RegExpExecArray | null;
+    while ((match = re.exec(text)) !== null) indexes.push(match.index);
+    return indexes;
+  });
   const found: any[] = [];
-  for (const item of labels) {
-    const globalPattern = new RegExp(item.re.source, "ig");
-    let match: RegExpExecArray | null = null;
-    let candidate: RegExpExecArray | null;
-    while ((candidate = globalPattern.exec(text)) !== null) match = candidate;
-    if (!match) continue;
-    const start = match.index + match[0].length;
-    const nextPositions = labels.map(x => {
-      const pattern = new RegExp(x.re.source, "ig");
-      let nextMatch: RegExpExecArray | null = null;
-      let current: RegExpExecArray | null;
-      while ((current = pattern.exec(text)) !== null) {
-        if (current.index > match!.index && (nextMatch === null || current.index < nextMatch.index)) nextMatch = current;
-      }
-      return nextMatch ? nextMatch.index : Infinity;
-    });
-    const next = Math.min(...nextPositions);
-    const segment = text.slice(start, Math.min(next, start + 500));
-    const unitPriceRate = segment.match(/(\d+[.,]\d{3,6})\s+23\s+(\d+[.,]\d{2})/);
-    if (!unitPriceRate) continue;
-    const unitPrice = amount(unitPriceRate[1]);
-    const lineTotal = amount(unitPriceRate[2]);
-    let quantity = 1;
-    const qtyMatch = segment.match(/(\d+(?:[.,]\d+)?)\s*(?:kWh|mc|m3|m³)/i);
-    if (qtyMatch) quantity = amount(qtyMatch[1]) ?? 1;
-    if (lineTotal == null || unitPrice == null) continue;
+  for (let i = 0; i < labels.length; i++) {
+    const item = labels[i];
+    const indexes = occurrences[i];
+    const index = indexes.length ? indexes[indexes.length - 1] : -1;
+    if (index < 0) continue;
+    const nextIndexes = occurrences.flat().filter((position) => position > index);
+    const end = nextIndexes.length ? Math.min(...nextIndexes) : Math.min(text.length, index + 900);
+    const segment = text.slice(index, Math.min(end, index + 900));
+    // Akceptuj przecinek/kropkę dziesiętną oraz różne odstępy po OCR.
+    const valueMatch = segment.match(/(\d+[.,]\d{3,6})\s*(?:23(?:[.,]0)?\s*%?)\s*(\d+[.,]\d{2})/);
+    if (!valueMatch) continue;
+    const unitPrice = amount(valueMatch[1]);
+    const lineTotal = amount(valueMatch[2]);
+    if (unitPrice == null || lineTotal == null) continue;
+    const beforePrice = segment.slice(0, valueMatch.index ?? 0);
+    const quantityMatches = [...beforePrice.matchAll(/(\d+(?:[.,]\d+)?)\s*(kWh|mc|m3|m³)/ig)];
+    const quantityMatch = quantityMatches[quantityMatches.length - 1];
+    const quantity = quantityMatch ? (amount(quantityMatch[1]) ?? 1) : 1;
     found.push({
       nazwa: item.name, ilość: quantity, jednostka: item.unit,
       cena: unitPrice, wartość: lineTotal, kategoria: "Rachunki i media",
@@ -80,10 +82,10 @@ export function parseInvoiceDocument(input: string): ParserResult {
   const pageSources: Record<string, number> = {};
 
   const supplier = firstMatch(text, [
-    /(?:^|\s)sprzedawca\s+((?:myORLEN|ORLEN)\s+sp\.\s*z\s*o\.o\.)/i,
-    /(?:^|\s)sprzedawca\s+((?:myORLEN|ORLEN)[^\n]{2,100}?)(?=\s+NIP\s*:|\s+NIP\b)/i,
+    /sprzedawca\s+((?:myORLEN|ORLEN)\s+sp\.\s*z\s*o\.o\.)/i,
+    /sprzedawca\s+((?:myORLEN|ORLEN)[^\n]{2,140}?)(?=\s+NIP\s*:|\s+NIP\b)/i,
     /wystawca\s+([^\n]{2,100}?)(?=\s+sprzedawca\b)/i,
-  ]) || null;
+  ]) || firstMatch(text, [/(myORLEN\s+sp\.\s*z\s*o\.o\.)/i]) || null;
   pola.dostawca = field(supplier);
   pola.sprzedawca = field(supplier);
   if (!supplier) wymagająUwagi.push("sprzedawcę");
