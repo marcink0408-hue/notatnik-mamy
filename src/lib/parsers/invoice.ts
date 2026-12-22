@@ -31,50 +31,60 @@ function getDate(text: string, label: string): string | null {
 }
 
 function parseUtilityItems(text: string): any[] {
-  // OCR PDF potrafi spłaszczyć tabelę do jednego ciągu. Wybieramy ostatnie
-  // wystąpienie nazwy pozycji (wiersz tabeli), a następnie odczytujemy
-  // ilość, cenę jednostkową netto, VAT i wartość netto.
   const labels = [
     { re: /opłata abonamentowa/i, name: "Opłata abonamentowa", unit: "mc" },
     { re: /paliwo gazowe/i, name: "Paliwo gazowe", unit: "kWh" },
     { re: /dystrybucyjna stała/i, name: "Dystrybucyjna stała", unit: "mc" },
     { re: /dystrybucyjna zmienna/i, name: "Dystrybucyjna zmienna", unit: "kWh" },
   ];
-  const occurrences = labels.map((item) => {
+
+  // Odczyt wyłącznie z tabeli rozliczenia punktu poboru. Nazwy na stronie
+  // objaśniającej i w stopce nie mogą zastępować wierszy tabeli.
+  const tableStartMatch = /rozliczenie punktu poboru/i.exec(text);
+  const tableStart = tableStartMatch ? tableStartMatch.index + tableStartMatch[0].length : 0;
+  const summaryMatch = /a\.\s*razem\s+sprzedaż/i.exec(text.slice(tableStart));
+  const tableEnd = summaryMatch ? tableStart + summaryMatch.index : Math.min(text.length, tableStart + 5000);
+  const table = text.slice(tableStart, tableEnd);
+
+  const positions = labels.map((item) => {
     const re = new RegExp(item.re.source, "ig");
-    const indexes: number[] = [];
-    let match: RegExpExecArray | null;
-    while ((match = re.exec(text)) !== null) indexes.push(match.index);
-    return indexes;
+    const match = re.exec(table);
+    return match ? match.index : -1;
   });
+
   const found: any[] = [];
   for (let i = 0; i < labels.length; i++) {
-    const item = labels[i];
-    const indexes = occurrences[i];
-    const index = indexes.length ? indexes[indexes.length - 1] : -1;
-    if (index < 0) continue;
-    const nextIndexes = occurrences.flat().filter((position) => position > index);
-    const end = nextIndexes.length ? Math.min(...nextIndexes) : Math.min(text.length, index + 900);
-    const segment = text.slice(index, Math.min(end, index + 900));
-    // Akceptuj przecinek/kropkę dziesiętną oraz różne odstępy po OCR.
+    const start = positions[i];
+    if (start < 0) continue;
+    const nextPositions = positions.filter((position) => position > start);
+    const end = nextPositions.length ? Math.min(...nextPositions) : table.length;
+    const segment = table.slice(start, end);
     const valueMatch = segment.match(/(\d+[.,]\d{3,6})\s*(?:23(?:[.,]0)?\s*%?)\s*(\d+[.,]\d{2})/);
     if (!valueMatch) continue;
+
     const unitPrice = amount(valueMatch[1]);
     const lineTotal = amount(valueMatch[2]);
     if (unitPrice == null || lineTotal == null) continue;
+
     const beforePrice = segment.slice(0, valueMatch.index ?? 0);
     const quantityMatches = [...beforePrice.matchAll(/(\d+(?:[.,]\d+)?)\s*(kWh|mc|m3|m³)/ig)];
     const quantityMatch = quantityMatches[quantityMatches.length - 1];
     const quantity = quantityMatch ? (amount(quantityMatch[1]) ?? 1) : 1;
+
     found.push({
-      nazwa: item.name, ilość: quantity, jednostka: item.unit,
-      cena: unitPrice, wartość: lineTotal, kategoria: "Rachunki i media",
-      pewność: "średnia", surowyWiersz: segment.trim(), needsReview: false,
+      nazwa: labels[i].name,
+      ilość: quantity,
+      jednostka: labels[i].unit,
+      cena: unitPrice,
+      wartość: lineTotal,
+      kategoria: "Rachunki i media",
+      pewność: "wysoka",
+      surowyWiersz: segment.trim(),
+      needsReview: false,
     });
   }
   return found;
 }
-
 export function parseInvoiceDocument(input: string): ParserResult {
   const text = (input || "").replace(/\u00a0/g, " ").replace(/[\t ]+/g, " ");
   const pola: Record<string, ParsedField> = {};
