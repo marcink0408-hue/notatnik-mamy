@@ -82,3 +82,30 @@ export function parseReceiptLine(line: string): ParsedReceiptLine | null {
     surowyWiersz: raw,
   };
 }
+
+
+export function parseReceiptItemsFromText(text: string): ParsedReceiptLine[] {
+  const source = text.replace(/[\r\n]+/g, " ").replace(/\s{2,}/g, " ");
+  const equation = /(\d+(?:[.,]\d+)?)\s*[×x*]\s*(\d+(?:[.,]\d{1,4})?)\s*=\s*(\d+(?:[.,]\d{1,4})?)\s*(?:zł|pln)?\s*(?:([CL])\b)?/gi;
+  const results: ParsedReceiptLine[] = [];
+  let previousEnd = 0;
+  let match: RegExpExecArray | null;
+  while ((match = equation.exec(source)) !== null) {
+    let segment = source.slice(previousEnd, match.index);
+    previousEnd = equation.lastIndex;
+    if (results.length === 0) {
+      const header = segment.toUpperCase().lastIndexOf("PARAGON FISKALNY");
+      if (header >= 0) segment = segment.slice(header + "PARAGON FISKALNY".length);
+    }
+    segment = segment.replace(/^\s*[CL]\s+/i, "").trim();
+    const name = cleanProductName(segment);
+    const qty = parseNumber(match[1]);
+    const price = parseNumber(match[2]);
+    const total = parseNumber(match[3]);
+    if (!isProductName(name) || qty == null || price == null || total == null) continue;
+    if (qty <= 0 || qty > 100_000 || price <= 0 || total <= 0 || price > 1_000_000 || total > 1_000_000) continue;
+    const mismatch = Math.abs(Math.round(qty * price * 100) / 100 - total) > 0.03;
+    results.push({ nazwa: name, ilość: qty, jednostka: getUnit(segment), cena: price, wartość: Math.round(total * 100) / 100, pewność: mismatch ? "niska" : "wysoka", needsReview: mismatch, surowyWiersz: segment.trim() + " " + match[0].trim() });
+  }
+  return results;
+}
