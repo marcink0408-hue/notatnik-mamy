@@ -25,15 +25,50 @@ const SKIP_LINE_KEYWORDS = [
 
 function groupWordsIntoLines(overlay: OcrOverlay | undefined): { text: string; top: number; height: number; words: OcrWord[] }[] {
   if (!overlay?.Lines?.length) return [];
-  // OCR.space już zwraca podział Overlay.Lines na rzeczywiste wiersze.
-  // Nie spłaszczaj wszystkich słów i nie grupuj ich ponownie wyłącznie po Top.
-  return overlay.Lines
-    .map((line) => {
-      const words = [...(line.Words || [])].sort((a, b) => a.Left - b.Left);
+
+  // Nie ufamy gotowym Overlay.Lines: OCR.space potrafi połączyć dwa sąsiednie
+  // produkty w jedną linię. Odtwarzamy wiersze z pionowych współrzędnych słów.
+  const allWords = overlay.Lines.flatMap((line) => line.Words || [])
+    .filter((word) => word.WordText?.trim() && Number.isFinite(word.Top) && Number.isFinite(word.Height))
+    .sort((a, b) => (a.Top + a.Height / 2) - (b.Top + b.Height / 2) || a.Left - b.Left);
+
+  const groups: Array<{ words: OcrWord[]; top: number; bottom: number; center: number }> = [];
+  for (const word of allWords) {
+    const top = word.Top;
+    const bottom = word.Top + Math.max(word.Height, 1);
+    const center = (top + bottom) / 2;
+    let best: typeof groups[number] | null = null;
+    let bestDistance = Number.POSITIVE_INFINITY;
+
+    for (const group of groups) {
+      const overlap = Math.max(0, Math.min(bottom, group.bottom) - Math.max(top, group.top));
+      const minHeight = Math.max(1, Math.min(bottom - top, group.bottom - group.top));
+      const distance = Math.abs(center - group.center);
+      if (overlap / minHeight >= 0.28 || distance <= minHeight * 0.42) {
+        if (distance < bestDistance) {
+          best = group;
+          bestDistance = distance;
+        }
+      }
+    }
+
+    if (!best) {
+      groups.push({ words: [word], top, bottom, center });
+    } else {
+      best.words.push(word);
+      best.top = Math.min(best.top, top);
+      best.bottom = Math.max(best.bottom, bottom);
+      best.center = best.words.reduce((sum, item) => sum + item.Top + item.Height / 2, 0) / best.words.length;
+    }
+  }
+
+  return groups
+    .map((group) => {
+      const words = group.words.sort((a, b) => a.Left - b.Left);
       return {
         text: words.map((word) => word.WordText).join(" ").trim(),
-        top: words.length ? Math.min(...words.map((word) => word.Top)) : 0,
-        height: words.length ? Math.max(...words.map((word) => word.Height)) : 0,
+        top: group.top,
+        height: group.bottom - group.top,
         words,
       };
     })
@@ -153,7 +188,8 @@ export function parseOcrSpaceOverlay(
     const text = line.text;
     if (isHeaderFooterLine(text)) continue;
 
-    const parsedLine = parseReceiptLine(text);
+    const correctedLine = applyStoreCorrections(text, nip).correctedText;
+    const parsedLine = parseReceiptLine(correctedLine);
     if (!parsedLine) continue;
 
     items.push({
@@ -162,7 +198,7 @@ export function parseOcrSpaceOverlay(
       jednostka: parsedLine.jednostka,
       cena: parsedLine.cena,
       wartość: parsedLine.wartość,
-      surowyWiersz: text,
+      surowyWiersz: correctedLine,
       surowyTekstOcr: text,
       skorygowana: false,
       needsReview: parsedLine.needsReview,
