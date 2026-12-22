@@ -80,6 +80,7 @@ export function parseInvoiceDocument(input: string): ParserResult {
   const pageSources: Record<string, number> = {};
 
   const supplier = firstMatch(text, [
+    /(?:^|\s)sprzedawca\s+((?:myORLEN|ORLEN)\s+sp\.\s*z\s*o\.o\.)/i,
     /(?:^|\s)sprzedawca\s+((?:myORLEN|ORLEN)[^\n]{2,100}?)(?=\s+NIP\s*:|\s+NIP\b)/i,
     /wystawca\s+([^\n]{2,100}?)(?=\s+sprzedawca\b)/i,
   ]) || null;

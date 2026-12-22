@@ -177,7 +177,7 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
           base.numerDokumentu = get("numerDokumentu") || "";
           base.płatność = get("płatność") || "";
           base.receiptCategory = "Inne";
-          base.description = "";
+          base.description = get("description") || get("numerDokumentu") || "";
           const advanced = pr.pola.items?.value;
           if (advanced && Array.isArray(advanced)) {
             setItems(advanced.map((it: any) => {
