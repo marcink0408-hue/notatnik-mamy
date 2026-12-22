@@ -147,7 +147,63 @@ export default function DocumentImport() {
 
     reportProgress("analiza danych przez parser dokumentów", 92);
     let parsed = parser(resultText);
-    if (docType === "Paragon sklepowy") {
+
+    // Faktura może zostać dodana z poziomu importu paragonu. Rozpoznaj ją po
+    // jednoznacznych oznaczeniach faktury VAT i użyj danych fakturowych,
+    // mapując je do pól formularza paragonu zgodnie z oczekiwanym widokiem.
+    const isInvoiceInReceiptFlow =
+      docType === "Paragon sklepowy" &&
+      /faktura\\s+vat\\s+nr\\s+[a-z0-9/.-]+/i.test(resultText) &&
+      /nip\\s*:?\\s*\\d{10}/i.test(resultText) &&
+      /sprzedawca/i.test(resultText);
+
+    if (isInvoiceInReceiptFlow) {
+      const invoice = parseInvoiceDocument(resultText);
+      const value = (key: string) => invoice.pola[key]?.value ?? null;
+      const rawItems = Array.isArray(value("items")) ? value("items") : [];
+      const grossItems = rawItems.map((item: any) => ({
+        ...item,
+        cena: Math.round(Number(item.cena || 0) * 1.23 * 100) / 100,
+        wartość: Math.round(Number(item.wartość || 0) * 1.23 * 100) / 100,
+        kategoria: "Inne",
+        pewność: item.pewność || "średnia",
+      }));
+      const grossTotal = Number(value("brutto") ?? value("kwota") ?? 0);
+      if (grossItems.length > 0 && grossTotal > 0) {
+        const currentItemsTotal = grossItems.reduce((sum: number, item: any) => sum + item.wartość, 0);
+        const roundingDifference = Math.round((grossTotal - currentItemsTotal) * 100) / 100;
+        grossItems[grossItems.length - 1].wartość =
+          Math.round((grossItems[grossItems.length - 1].wartość + roundingDifference) * 100) / 100;
+      }
+
+      const supplier = value("dostawca") || value("sprzedawca") || "";
+      const issueDate = value("dataWystawienia") || value("data") || value("dataSprzedazy") || "";
+      const dueDate = value("terminPłatności") || "";
+      const invoiceNumber = value("numerFaktury") || value("numerDokumentu") || "";
+
+      parsed = {
+        ...invoice,
+        typ: "Paragon sklepowy" as any,
+        pola: {
+          ...invoice.pola,
+          sklep: { value: supplier, pewność: supplier ? "wysoka" : "niska" },
+          data: { value: issueDate, pewność: issueDate ? "wysoka" : "niska" },
+          suma: { value: grossTotal || null, pewność: grossTotal ? "wysoka" : "niska" },
+          nip: { value: value("nip"), pewność: value("nip") ? "wysoka" : "niska" },
+          płatność: { value: dueDate, pewność: dueDate ? "wysoka" : "niska" },
+          numerDokumentu: { value: invoiceNumber, pewność: invoiceNumber ? "wysoka" : "niska" },
+          description: { value: invoiceNumber, pewność: invoiceNumber ? "wysoka" : "niska" },
+          items: { value: grossItems, pewność: grossItems.length ? "średnia" : "niska" },
+        },
+        wymagająUwagi: [
+          ...(invoice.wymagająUwagi || []),
+          ...(grossItems.length ? [] : ["pozycje faktury"]),
+        ],
+        surowyTekst: resultText,
+      };
+    }
+
+    if (docType === "Paragon sklepowy" && !isInvoiceInReceiptFlow) {
       // Preferuj strukturę Overlay OCR.space: jej linie i współrzędne zachowują
       // powiązanie nazwy produktu z kolumnami ilości, ceny i wartości.
       const pages = ocrSpaceResponse.ParsedResults.map((page) => parseOcrSpaceOverlay(page));
