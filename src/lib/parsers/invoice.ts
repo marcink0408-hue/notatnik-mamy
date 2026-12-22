@@ -39,12 +39,20 @@ function parseUtilityItems(text: string): any[] {
   ];
   const found: any[] = [];
   for (const item of labels) {
-    const match = item.re.exec(text);
+    const globalPattern = new RegExp(item.re.source, "ig");
+    let match: RegExpExecArray | null = null;
+    let candidate: RegExpExecArray | null;
+    while ((candidate = globalPattern.exec(text)) !== null) match = candidate;
     if (!match) continue;
     const start = match.index + match[0].length;
     const nextPositions = labels.map(x => {
-      const m = x.re.exec(text);
-      return m && m.index > match.index ? m.index : Infinity;
+      const pattern = new RegExp(x.re.source, "ig");
+      let nextMatch: RegExpExecArray | null = null;
+      let current: RegExpExecArray | null;
+      while ((current = pattern.exec(text)) !== null) {
+        if (current.index > match!.index && (nextMatch === null || current.index < nextMatch.index)) nextMatch = current;
+      }
+      return nextMatch ? nextMatch.index : Infinity;
     });
     const next = Math.min(...nextPositions);
     const segment = text.slice(start, Math.min(next, start + 500));
