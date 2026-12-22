@@ -34,7 +34,7 @@ export class ErrorBoundary extends Component<Props, State> {
             <h2 className="text-[#ef4444] font-bold text-lg mb-2">Wystąpił błąd w aplikacji</h2>
             <p className="text-[#eaeaea] text-sm mb-4">{this.state.error?.message || "Nieznany błąd"}</p>
             <button
-              onClick={() => (window.location.hash = "#/")}
+              onClick={() => { window.location.hash = "#/"; this.setState({ hasError: false, error: null }); }}
               className="w-full py-3 rounded-xl border border-[#e61e1e] text-[#e61e1e] font-bold hover:bg-[#e61e1e] hover:text-white transition-colors"
             >
               Wróć do pulpitu

@@ -1,7 +1,7 @@
 // Notatnik Mamy – znormalizowany model danych (jedno źródło prawdy).
 // Wszystkie encje posiadają pola createdAt i updatedAt (ISO), ustawiane automatycznie przez db.ts.
 
-export type Direction = "wydatek" | "przychód";
+export type Direction = "wydatek" | "przychód" | "przelew" | "oszczędności";
 export type TransactionStatus = "potwierdzony" | "do_uzupelnienia";
 export type Channel = "stacjonarny" | "internet";
 

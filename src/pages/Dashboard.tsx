@@ -27,7 +27,7 @@ export default function Dashboard() {
   const balance = totalIncomes - totalExpenses;
   const totalDebts = obligations.reduce((a, d) => a + (d.pozostałeRat || d.saldo || 0), 0);
   const totalSavings = transactions
-    .filter((t) => t.kategoria === "Oszczędności" && t.kierunek === "przychód")
+    .filter((t) => t.kierunek === "oszczędności" || (t.kategoria === "Oszczędności" && t.kierunek === "przychód"))
     .reduce((a, t) => a + t.kwota, 0);
 
   const recentExpenses = [...expenses].slice(0, 5);

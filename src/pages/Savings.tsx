@@ -25,7 +25,7 @@ export default function Savings() {
   const [logId, setLogId] = useState<string | null>(null);
   const [logTyp, setLogTyp] = useState("");
 
-  const goals = transactions.filter((t) => t.kategoria === "Oszczędności" && t.kierunek === "przychód");
+  const goals = transactions.filter((t) => t.kierunek === "oszczędności" || (t.kategoria === "Oszczędności" && t.kierunek === "przychód"));
 
   const totalSaved = goals.reduce((a, g) => a + g.kwota, 0);
   const totalTarget = goals.reduce((a, g) => a + (g.polaRozpoznane?.targetAmount || g.kwota), 0);

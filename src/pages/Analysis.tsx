@@ -43,7 +43,7 @@ export default function Analysis() {
     safeTransactions.forEach((t) => {
       const k = t.data.slice(0, 7);
       if (t.kierunek === "przychód") inc[k] = (inc[k] || 0) + t.kwota;
-      else exp[k] = (exp[k] || 0) + t.kwota;
+      else if (t.kierunek === "wydatek") exp[k] = (exp[k] || 0) + t.kwota;
     });
     const months = [...new Set([...Object.keys(inc), ...Object.keys(exp)])].sort();
     return Array.from(months).map((m) => ({ month: m, income: inc[m] || 0, expenses: exp[m] || 0 }));

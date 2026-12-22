@@ -241,7 +241,8 @@ export class DbService {
             String(a.updatedAt || a.createdAt || "")
           )
       );
-      callback(records);
+      // pomiń niekompletne stare rekordy, które wywracały Analizę
+      callback(kind === "transactions" ? records.filter((r: any) => typeof r.data === "string" && r.kierunek) : records);
     });
     unsub = () => off(r, "value", unsubscribe as any);
     this.listeners.set(path, unsub);

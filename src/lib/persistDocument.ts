@@ -11,7 +11,9 @@ export async function persistDocument(entry: any, type: string, data: any, add: 
   if (!documentId) throw new Error("Nie udało się zapisać dokumentu");
 
   if (WITH_MONEY.includes(type) && amount && f.date) {
-    const transactionId = await add("transactions", {
+    const bank = (data.transactions || []).find((t: any) => t["źródło"] === "bank" && t.kierunek !== "przelew"
+      && Math.abs(t.kwota - amount) < 0.005 && Math.abs(Date.parse(t.data) - Date.parse(f.date)) <= 14 * 864e5);
+    const transactionId = bank?.id ?? await add("transactions", {
       data: f.date, kwota: amount, kierunek: type === "Pasek wypłaty" ? "przychód" : "wydatek",
       kategoria: entry.kategoria, sprzedawca: entry.sprzedawca, status: entry.status, documentId,
       kanal: type === "Zakup internetowy" ? "internet" : "stacjonarny", opis: f.numerFaktury || f.numerDokumentu || "",
