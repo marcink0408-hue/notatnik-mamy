@@ -62,7 +62,7 @@ function drawImageWithOrientation(
   img: HTMLImageElement,
   orientation: number
 ): void {
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) return;
   const { naturalWidth: w, naturalHeight: h } = img;
   const needsSwap = orientation === 5 || orientation === 6 || orientation === 7 || orientation === 8;
@@ -112,7 +112,7 @@ function drawImageWithOrientation(
 }
 
 function applyGrayscaleContrast(canvas: HTMLCanvasElement, contrast: number = 1.2): HTMLCanvasElement {
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) return canvas;
   const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const data = imgData.data;
@@ -134,7 +134,7 @@ function applyGrayscaleContrast(canvas: HTMLCanvasElement, contrast: number = 1.
 }
 
 function reduceShadows(canvas: HTMLCanvasElement, strength: number = 0.25): HTMLCanvasElement {
-  const ctx = canvas.getContext("2d");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) return canvas;
   const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
   const data = imgData.data;
@@ -164,7 +164,7 @@ function scaleToMaxLongSide(canvas: HTMLCanvasElement, maxLongSide: number): HTM
   const offscreen = document.createElement("canvas");
   offscreen.width = newW;
   offscreen.height = newH;
-  const ctx = offscreen.getContext("2d");
+  const ctx = offscreen.getContext("2d", { willReadFrequently: true });
   if (!ctx) return canvas;
   ctx.drawImage(canvas, 0, 0, newW, newH);
   return offscreen;
@@ -201,7 +201,7 @@ async function compressToJpegUnderSize(
       const smaller = document.createElement("canvas");
       smaller.width = newW;
       smaller.height = newH;
-      const sCtx = smaller.getContext("2d");
+      const sCtx = smaller.getContext("2d", { willReadFrequently: true });
       if (!sCtx) throw new Error("Brak kontekstu canvas przy kompresji.");
       sCtx.drawImage(currentCanvas, 0, 0, newW, newH);
       currentCanvas = smaller;
