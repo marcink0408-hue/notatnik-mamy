@@ -47,18 +47,34 @@ function recordPath(kind: EntityKind, id: string): string {
   return `${collectionPath(kind)}/${id}`;
 }
 
+// Firebase Realtime Database nie akceptuje wartości undefined, także
+// wewnątrz zagnieżdżonych obiektów i tablic. Usuwamy je centralnie przed zapisem.
+function removeUndefined<T>(value: T): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => item === undefined ? null : removeUndefined(item)) as T;
+  }
+  if (value !== null && typeof value === "object") {
+    const cleaned: Record<string, unknown> = {};
+    for (const [key, nested] of Object.entries(value as Record<string, unknown>)) {
+      if (nested !== undefined) cleaned[key] = removeUndefined(nested);
+    }
+    return cleaned as T;
+  }
+  return value;
+}
+
 function makeRecord<T extends StoredEntity>(id: string, data: Partial<T>): T {
   const now = NOW();
-  return {
+  return removeUndefined({
     id,
     createdAt: now,
     updatedAt: now,
     ...data,
-  } as T;
+  }) as T;
 }
 
 function touchRecord<T extends StoredEntity>(data: Partial<T>): Partial<T> {
-  return { ...data, updatedAt: NOW() };
+  return removeUndefined({ ...data, updatedAt: NOW() });
 }
 
 // ---------- Firebase availability ----------
