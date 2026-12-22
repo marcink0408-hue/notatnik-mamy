@@ -1,0 +1,872 @@
+diff --git a/src/components/import/DocumentVerificationModal.tsx b/src/components/import/DocumentVerificationModal.tsx
+index aa28443..0822541 100644
+--- a/src/components/import/DocumentVerificationModal.tsx
++++ b/src/components/import/DocumentVerificationModal.tsx
+@@ -1,3 +1,5 @@
++import { useRef } from "react";
++import { applyProfile, loadProfile, saveProfile, SELLER_KEY } from "@/lib/ocr/nipProfile";
+ // Notatnik Mamy – pełnoekranowy widok weryfikacji dokumentu (zastępuje mały centralny modal).
+ import { useState, useCallback, useEffect, useMemo } from "react";
+ import { Button } from "@/components/ui/Button";
+@@ -18,11 +20,6 @@ import { validateDocument } from "@/lib/validation";
+ import { redactText, redactRecord } from "@/lib/redact";
+ import type { ReceiptItemParsed } from "@/lib/parsers/receiptParser";
+ import { categorizeProduct, categorizeReceiptItems, CATEGORY_LABELS } from "@/lib/productCategorizer";
+-import {
+-  getAllStoreTemplates,
+-  getStoreTemplateByNip,
+-} from "@/lib/ocr/storeTemplates/templateStore";
+-import { applyStoreTemplateToItem } from "@/lib/ocr/storeTemplates/templateEngine";
+ import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy, type PDFPageProxy } from "pdfjs-dist";
+ GlobalWorkerOptions.workerSrc = `${import.meta.env.BASE_URL}pdf.worker.min.mjs`;
+ 
+@@ -151,7 +148,6 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases,
+ 
+   useEffect(() => {
+     if (isOpen && document && !initialized) {
+-      loadAliasesAndTemplate();
+       const pr = document.parserResult as any;
+       const base: { [key: string]: any } = {
+         store: "", date: "", total: "", nip: "", numerDokumentu: "",
+@@ -180,26 +176,11 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases,
+           base.description = get("description") || get("numerDokumentu") || "";
+           const advanced = pr.pola.items?.value;
+           if (advanced && Array.isArray(advanced)) {
+-            setItems(advanced.map((it: any) => {
+-              const { poprawionaNazwa, zastosowano, kategoria } = applyStoreTemplateToItem({
+-                nazwa: it.nazwa || "",
+-                nip: base.nip,
+-                template: storeTemplate,
+-                allAliases,
+-              });
+-              const cat = categorizeProduct(poprawionaNazwa || it.nazwa || "");
+-              return {
+-                nazwa: poprawionaNazwa || it.nazwa || "",
+-                ilość: it.ilość ?? 1,
+-                jednostka: it.jednostka ?? null,
+-                cena: it.cena ?? 0,
+-                wartość: it.wartość ?? 0,
+-                kategoria: zastosowano && kategoria ? kategoria : cat.kategoria,
+-                pewność: cat.pewność,
+-                surowyWiersz: it.surowyWiersz || "",
+-                needsReview: cat.needsReview || it.pewność === "niska",
+-              };
+-            }));
++            setItems(advanced.map((it: any) => ({
++              nazwa: it.nazwa || "", oryginał: it.nazwa || "", ilość: it.ilość ?? 1, jednostka: it.jednostka ?? null,
++              cena: it.cena ?? 0, wartość: it.wartość ?? 0, kategoria: categorizeProduct(it.nazwa || "").kategoria,
++              pewność: it.pewność || "średnia", surowyWiersz: it.surowyWiersz || "", needsReview: it.pewność === "niska",
++            }) as any));
+           }
+         } else if (document.docType === "Faktura/rachunek") {
+           base.sprzedawca = applyTo(get("dostawca") || get("sprzedawca")) || "";
+@@ -212,11 +193,12 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases,
+           base.vat = get("vat") || "";
+           base.brutto = get("brutto") || get("kwota") || "";
+           base.pozostaleDoZaplaty = get("pozostaleDoZaplaty") || "";
+-          base.total = get("netto") || "";
++          base.total = base.brutto;
+           const invoiceItems = pr.pola.items?.value;
+           if (Array.isArray(invoiceItems)) {
+             setItems(invoiceItems.map((it: any) => ({
+               nazwa: it.nazwa || "Pozycja faktury",
++              oryginał: it.nazwa || "",
+               ilość: Number(it.ilość) || 1,
+               jednostka: it.jednostka || null,
+               cena: Number(it.cena) || 0,
+@@ -274,28 +256,23 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases,
+     }
+     if (!isOpen) {
+       setInitialized(false);
+-      setStoreTemplate(null);
+       setItems([]);
+       setForm({});
+     }
+   }, [isOpen, document, aliases, initialized]);
+ 
+-  async function loadAliasesAndTemplate() {
+-    try {
+-      const [, allAliasesRes] = await Promise.all([
+-        getAllStoreTemplates(),
+-        Promise.resolve([] as ProductAlias[]),
+-      ]);
+-      setAllAliases(allAliasesRes);
+-      const nip = (document.parserResult as any)?.pola?.nip?.value || "";
+-      if (nip) {
+-        const t = await getStoreTemplateByNip(nip);
+-        if (t) setStoreTemplate(t);
+-      }
+-    } catch { /* nie blokuje */ }
+-  }
+-  const [storeTemplate, setStoreTemplate] = useState<OcrStoreTemplate | null>(null);
+-  const [allAliases, setAllAliases] = useState<ProductAlias[]>([]);
++  const appliedNip = useRef("");
++  useEffect(() => {
++    const nip = String(form.nip || "").replace(/\D/g, "");
++    if (!initialized || nip.length !== 10 || appliedNip.current === nip) return;
++    appliedNip.current = nip;
++    loadProfile(nip).then((profile) => {
++      if (!profile) return;
++      const result = applyProfile(profile, document.docType, form, items, document.ocrText);
++      setForm(result.form);
++      setItems(result.items);
++    });
++  }, [initialized, form.nip]);
+ 
+   const [pdfPage, setPdfPage] = useState(1);
+   const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null);
+@@ -391,7 +368,7 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases,
+   }, []);
+ 
+   const sumaPozycji = useMemo(() => items.reduce((a, it) => a + it.wartość, 0), [items]);
+-  const sumaParagonu = parseAmountPL(form.total) ?? 0;
++  const sumaParagonu = parseAmountPL((document.docType === "Faktura/rachunek" ? form.brutto : form.total)) ?? 0;
+   const diff = Math.abs(sumaPozycji - sumaParagonu);
+   const sumaZgodna = diff <= Math.max(0.02, sumaParagonu * 0.02);
+ 
+@@ -400,119 +377,25 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases,
+   const kategoriaSummary = kategoriaResult.kategorieParagonu;
+   const wszystkiePewne = kategoriaResult.wszystkiePewne;
+ 
+-  const handleSave = useCallback(() => {
+-    const aliasesToSave: ProductAlias[] = [];
+-    if (rememberCorrection) {
+-      const addAliasIfChanged = (rozpoznany: string, poprawiona: string, kategoria: string, sprzedawca?: string) => {
+-        if (!rozpoznany || !poprawiona) return;
+-        const normRoz = rozpoznany.toLowerCase().replace(/[^a-z0-9]/g, "");
+-        const normPop = poprawiona.toLowerCase().replace(/[^a-z0-9]/g, "");
+-        if (normRoz !== normPop) {
+-          aliasesToSave.push(createAlias(rozpoznany, poprawiona, kategoria, sprzedawca, false) as ProductAlias);
+-        }
+-      };
+-      items.forEach((it) => {
+-        addAliasIfChanged(it.nazwa, it.nazwa, it.kategoria);
+-      });
+-      if (form.store) addAliasIfChanged(form.store, form.store, form.receiptCategory || "Inne");
+-    }
+-
+-    const status: TransactionStatus = sumaZgodna && form.store && form.date && form.total ? "potwierdzony" : "do_uzupelnienia";
+-
++  const handleSave = useCallback(async () => {
++    const type = document.docType;
++    const first = (...keys: string[]) => keys.map((k) => String(form[k] || "")).find(Boolean) || "";
++    const seller = first(SELLER_KEY[type], "produkt");
++    const date = first("date", "dataWystawienia", "dataWypłaty", "dataRozpoczęcia", "dataZakupu", "data", "dataSprzedazy");
++    const amount = parseAmountPL(first("total", "brutto", "kwotaWypłacona", "kwotaZobowiązania", "kwotaRaty", "cenaZakupu", "kwota", "wynagrodzenieNetto")) ?? 0;
++    const fields: any = { sprzedawca: seller, nazwa: seller, data: date, kwota: amount, dataZakupu: form.dataZakupu, dataKońca: form.dataZakończenia || form.dataKońca, kwotaRaty: form.kwotaRaty, liczbaRat: form.liczbaRat };
++    const check = validateDocument(type as any, fields);
++    const clean = items.map(({ oryginał, ...it }: any) => it);
+     const entry: any = {
+-      typ: "Paragon sklepowy",
+-      nazwaPliku: form.store || document.file.name,
+-      rok: form.date ? parseInt(form.date.slice(0, 4), 10) : new Date().getFullYear(),
+-      miesiąc: form.date ? parseInt(form.date.slice(5, 7), 10) : new Date().getMonth() + 1,
+-      sprzedawca: form.store,
+-      kategoria: form.receiptCategory || "Inne",
+-      polaRozpoznane: {
+-        store: form.store,
+-        date: form.date,
+-        total: form.total,
+-        nip: form.nip,
+-        numerDokumentu: form.numerDokumentu,
+-        płatność: form.płatność,
+-        items: items.map((it) => ({ nazwa: it.nazwa, ilość: it.ilość, cena: it.cena, wartość: it.wartość, kategoria: it.kategoria, pewność: it.pewność, jednostka: it.jednostka })),
+-        sumaPozycji,
+-        sumaParagonu,
+-        sumaZgodna,
+-        description: form.description,
+-        surowyTekst: document.ocrText,
+-      },
+-      status,
++      typ: type, nazwaPliku: document.file.name, sprzedawca: seller, kategoria: form.receiptCategory || "Inne",
++      rok: date ? Number(date.slice(0, 4)) : new Date().getFullYear(),
++      miesiąc: date ? Number(date.slice(5, 7)) : new Date().getMonth() + 1,
++      status: check.poprawne && (!items.length || sumaZgodna) ? "potwierdzony" : "do_uzupelnienia",
++      polaRozpoznane: redactRecord({ ...form, total: amount, date, items: clean, surowyTekst: redactText(document.ocrText) }),
+     };
+-
+-    if (document.docType !== "Paragon sklepowy") {
+-      const typ = document.docType;
+-      const getF = (k: string) => String(form[k] || "");
+-      const spec: Record<string, any> = {};
+-      if (typ === "Faktura/rachunek") {
+-        Object.assign(spec, {
+-          sprzedawca: getF("sprzedawca"), nip: getF("nip"), numerFaktury: getF("numerFaktury"),
+-          dataWystawienia: getF("dataWystawienia"), dataSprzedazy: getF("dataSprzedazy"),
+-          terminPłatności: getF("terminPłatności"), netto: getF("netto"), vat: getF("vat"),
+-          brutto: getF("brutto"), pozostaleDoZaplaty: getF("pozostaleDoZaplaty"),
+-          pozycje: items.map((it) => ({ nazwa: it.nazwa, ilość: it.ilość, jednostka: it.jednostka, cenaNetto: it.cena, wartośćNetto: it.wartość, kategoria: it.kategoria })),
+-          sumaPozycjiNetto: sumaPozycji,
+-        });
+-      } else if (typ === "Pasek wypłaty") {
+-        Object.assign(spec, {
+-          pracodawca: getF("pracodawca"), okresRozliczeniowy: getF("okresRozliczeniowy"),
+-          dataWypłaty: getF("dataWypłaty"), wynagrodzenieBrutto: getF("wynagrodzenieBrutto"),
+-          wynagrodzenieNetto: getF("wynagrodzenieNetto"), skladnikiWypłaty: getF("skladnikiWypłaty"),
+-          potrącenia: getF("potrącenia"), kwotaWypłacona: getF("kwotaWypłacona"),
+-        });
+-      } else if (typ === "Umowa") {
+-        Object.assign(spec, {
+-          nazwa: getF("nazwa"), rodzajUmowy: getF("rodzajUmowy"), dataRozpoczęcia: getF("dataRozpoczęcia"),
+-          dataZakończenia: getF("dataZakończenia"), okresObowiązywania: getF("okresObowiązywania"),
+-          kwotaZobowiązania: getF("kwotaZobowiązania"), częstotliwośćPłatności: getF("częstotliwośćPłatności"),
+-          terminyPłatności: getF("terminyPłatności"),
+-        });
+-      } else if (typ === "Kredyt/harmonogram rat") {
+-        Object.assign(spec, {
+-          nazwa: getF("nazwa"), kwotaRaty: getF("kwotaRaty"), liczbaRat: getF("liczbaRat"),
+-          pozostałeRat: getF("pozostałeRat"), terminyRat: getF("terminyRat"), saldo: getF("saldo"),
+-          oprocentowanie: getF("oprocentowanie"),
+-        });
+-      } else if (typ === "Gwarancja/dowód zakupu") {
+-        Object.assign(spec, {
+-          produkt: getF("produkt"), sklep: getF("sklep"), dataZakupu: getF("dataZakupu"),
+-          okresMiesięcy: getF("okresMiesięcy"), dataKońca: getF("dataKońca"), cenaZakupu: getF("cenaZakupu"),
+-        });
+-      } else if (typ === "Zakup internetowy") {
+-        Object.assign(spec, {
+-          nazwa: getF("nazwa"), kwota: getF("kwota"), data: getF("data"),
+-          numerZamówienia: getF("numerZamówienia"), sklep: getF("sklep"),
+-        });
+-      }
+-      const dateFields = [spec.dataWystawienia, spec.data, spec.dataWypłaty, spec.dataZakończenia, spec.dataZakupu, spec.dataKońca, spec.dataSprzedazy];
+-      const firstDate = dateFields.find((d) => d && /^\d{4}-\d{2}-\d{2}$/.test(d));
+-      entry.typ = typ;
+-      entry.sprzedawca = spec.sprzedawca || spec.pracodawca || spec.nazwa || spec.produkt || document.file.name;
+-      entry.kategoria = "Inne";
+-      entry.polaRozpoznane = { ...entry.polaRozpoznane, ...spec, surowyTekst: undefined };
+-      if (firstDate) {
+-        entry.rok = parseInt(firstDate.slice(0, 4), 10);
+-        entry.miesiąc = parseInt(firstDate.slice(5, 7), 10);
+-      }
+-    }
+-
+-    const walidacja = validateDocument(document.docType as any, entry);
+-    if (!walidacja.poprawne) {
+-      entry._wymagaUzupełnienia = walidacja.brakujące;
+-      entry._komunikatWalidacji = walidacja.komunikat;
+-    }
+-
+-    if (entry.polaRozpoznane.surowyTekst) {
+-      entry.polaRozpoznane.surowyTekst = redactText(entry.polaRozpoznane.surowyTekst);
+-    }
+-    entry.polaRozpoznane = redactRecord(entry.polaRozpoznane);
+-
+-    onSave(entry, document.docType, aliasesToSave.length > 0 ? aliasesToSave : undefined);
+-  }, [form, items, sumaPozycji, sumaParagonu, sumaZgodna, rememberCorrection, document, onSave, storeTemplate, allAliases]);
+-
++    if (rememberCorrection) await saveProfile(type, form, items, (document.parserResult as any).pola?.items?.value || [], document.ocrText).catch(() => window.alert("Nie udało się zapisać ustawień dla tego NIP."));
++    onSave(entry, type);
++  }, [form, items, sumaZgodna, rememberCorrection, document, onSave]);
+ 
+   const isImage = document.dataUrl && document.file.type.startsWith("image/");
+   const isPdf = document.dataUrl && document.file.type === "application/pdf";
+@@ -749,6 +632,9 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases,
+                     </div>
+                   )}
+                 </div>
++              <label className="text-xs font-bold text-[#8a8a8a] uppercase">Kategoria wydatku
++                <select value={form.receiptCategory || "Inne"} onChange={(e) => setField("receiptCategory", e.target.value)} className="w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea]">{RECEIPT_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}</select>
++              </label>
+               <Card header={document.docType === "Faktura/rachunek" ? "Pozycje faktury" : "Produkty paragonu"} className="flex-1">
+                 <div className="p-4 space-y-4">
+                   <div className="p-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e]">
+@@ -757,7 +643,7 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases,
+                       <span className={sumaZgodna ? "text-[#22c55e] font-bold" : "text-[#ef4444] font-bold"}>{sumaPozycji.toFixed(2)} zł</span>
+                     </div>
+                     <div className="flex items-center justify-between">
+-                      <span className="text-xs font-bold text-[#8a8a8a] uppercase">{document.docType === "Faktura/rachunek" ? "Suma faktury netto" : "Suma paragonu"}</span>
++                      <span className="text-xs font-bold text-[#8a8a8a] uppercase">{document.docType === "Faktura/rachunek" ? "Suma faktury brutto" : "Suma paragonu"}</span>
+                       <span className="text-sm text-[#eaeaea]">{sumaParagonu.toFixed(2)} zł</span>
+                     </div>
+                     {!sumaZgodna && (
+diff --git a/src/lib/db.ts b/src/lib/db.ts
+index 26fa279..8a6b541 100644
+--- a/src/lib/db.ts
++++ b/src/lib/db.ts
+@@ -377,7 +377,8 @@ export class DbService {
+     let removed = 0;
+     let kept = 0;
+     for (const rKind of relatedKinds) {
+-      const items = currentMode() === "local" ? lsRead<any>(rKind) : [];
++      const items: any[] = currentMode() === "local" ? lsRead<any>(rKind)
++        : Object.entries((await get(ref(db, collectionPath(rKind)))).val() ?? {}).map(([key, val]: any) => ({ ...val, id: key }));
+       const toRemove = items.filter((i: any) => i.documentId === id || i.transactionId === id || i.templateId === id || i.obligationId === id);
+       for (const item of toRemove) {
+         await this.remove(rKind, item.id);
+diff --git a/src/lib/ocr/nipProfile.ts b/src/lib/ocr/nipProfile.ts
+new file mode 100644
+index 0000000..99adece
+--- /dev/null
++++ b/src/lib/ocr/nipProfile.ts
+@@ -0,0 +1,103 @@
++// Trwałe ustawienia parsera po NIP: /notatnik_mamy/ocrStoreTemplates/{NIP}
++import { dbService } from "@/lib/db";
++import { amountsIn, datesIn, linesOf, toNumber } from "./universalParser";
++
++type Anchor = { label: string; off: number; last: boolean };
++export interface NipProfile {
++  nazwa?: string; kategoria?: string; liczba?: number;
++  kotwice?: Record<string, Anchor>;
++  produkty?: Record<string, { nazwa: string; kategoria: string }>;
++  pomijane?: Record<string, boolean>;
++}
++export const SELLER_KEY: Record<string, string> = {
++  "Paragon sklepowy": "store", "Faktura/rachunek": "sprzedawca", "Pasek wypłaty": "pracodawca",
++  "Umowa": "nazwa", "Kredyt/harmonogram rat": "nazwa", "Gwarancja/dowód zakupu": "sklep", "Zakup internetowy": "sklep",
++};
++const LEARN = ["date", "total", "numerDokumentu", "numerFaktury", "dataWystawienia", "dataSprzedazy", "terminPłatności", "netto", "vat", "brutto",
++  "dataWypłaty", "wynagrodzenieBrutto", "wynagrodzenieNetto", "kwotaWypłacona", "dataRozpoczęcia", "dataZakończenia", "kwotaZobowiązania",
++  "kwotaRaty", "saldo", "dataZakupu", "cenaZakupu", "data", "kwota", "numerZamówienia"];
++const isDate = (k: string) => /^(date|data|termin)/.test(k);
++const isMoney = (k: string) => /total|netto|vat|brutto|kwota|saldo|cena|wynagrodzenie/i.test(k);
++const letters = (s: string) => s.toLowerCase().normalize("NFD").replace(/ł/g, "l").replace(/[^a-z]/g, "");
++export const productKey = (s: string) => s.toLowerCase().normalize("NFD").replace(/ł/g, "l").replace(/[^a-z0-9]/g, "").slice(0, 80);
++const clean = (nip: string) => String(nip || "").replace(/\D/g, "");
++
++export async function loadProfile(nip: string): Promise<NipProfile | null> {
++  return clean(nip).length === 10 ? ((await dbService.getOnce("ocrStoreTemplates", clean(nip))) as any) : null;
++}
++
++function position(line: string, key: string, value: string) {
++  if (isDate(key)) { const i = datesIn(line).indexOf(value); return i < 0 ? -1 : line.search(/\d{1,4}[-./]\d{1,2}[-./]\d{2,4}/); }
++  if (isMoney(key)) {
++    const n = toNumber(value);
++    const m = [...line.matchAll(/-?\d[\d ]*[,.]\d{2}(?!\d)/g)].find((x) => Math.abs(toNumber(x[0]) - n) < 0.005);
++    return m ? m.index! : -1;
++  }
++  return line.indexOf(value);
++}
++
++function anchorFor(lines: string[], key: string, value: string): Anchor | null {
++  for (let i = 0; i < lines.length; i++) {
++    const at = position(lines[i], key, value);
++    if (at < 0) continue;
++    const same = letters(lines[i].slice(0, at)).slice(-30);
++    const label = same.length >= 3 ? same : letters(lines[i - 1] || "").slice(-30);
++    if (label.length < 3) continue;
++    const found = isMoney(key) ? amountsIn(lines[i]) : [];
++    return { label, off: same.length >= 3 ? 0 : 1, last: found.length > 1 && Math.abs(found[found.length - 1] - toNumber(value)) < 0.005 };
++  }
++  return null;
++}
++
++export function applyProfile(profile: NipProfile, type: string, form: Record<string, any>, items: any[], text: string) {
++  const lines = linesOf(text);
++  const next = { ...form };
++  for (const [key, a] of Object.entries(profile.kotwice || {})) {
++    if (!(key in next) && !LEARN.includes(key)) continue;
++    const i = lines.findIndex((l) => letters(l).includes(a.label));
++    const line = i < 0 ? "" : lines[i + a.off] || "";
++    if (!line) continue;
++    let value: any;
++    if (isDate(key)) value = datesIn(line)[0];
++    else if (isMoney(key)) { const all = amountsIn(line); value = all[a.last ? all.length - 1 : 0]; }
++    else value = line.match(/[A-Z0-9][A-Z0-9/_-]*\d[A-Z0-9/_-]*/i)?.[0];
++    if (value != null) next[key] = String(value);
++  }
++  if (profile.nazwa) next[SELLER_KEY[type]] = profile.nazwa;
++  if (profile.kategoria) next.receiptCategory = profile.kategoria;
++  const mapped = items
++    .map((it) => ({ ...it, oryginał: it.oryginał || it.nazwa }))
++    .filter((it) => !profile.pomijane?.[productKey(it.oryginał)])
++    .map((it) => ({ ...it, ...(profile.produkty?.[productKey(it.oryginał)] || {}) }));
++  return { form: next, items: mapped };
++}
++
++export async function saveProfile(type: string, form: Record<string, any>, items: any[], originals: any[], text: string) {
++  const nip = clean(form.nip);
++  if (nip.length !== 10) return;
++  const old = (await loadProfile(nip)) || {};
++  const lines = linesOf(text);
++  const kotwice = { ...(old.kotwice || {}) };
++  for (const key of LEARN) {
++    const anchor = form[key] ? anchorFor(lines, key, String(form[key])) : null;
++    if (anchor) kotwice[key] = anchor;
++  }
++  const produkty = { ...(old.produkty || {}) };
++  const pomijane = { ...(old.pomijane || {}) };
++  const kept = new Set<string>();
++  for (const it of items) {
++    const key = productKey(it.oryginał || it.nazwa);
++    if (!key) continue;
++    kept.add(key);
++    delete pomijane[key];
++    produkty[key] = { nazwa: it.nazwa, kategoria: it.kategoria };
++  }
++  for (const it of originals) {
++    const key = productKey(it.nazwa || "");
++    if (key && !kept.has(key)) pomijane[key] = true;
++  }
++  await dbService.set("ocrStoreTemplates", nip, {
++    nip, nazwa: form[SELLER_KEY[type]] || old.nazwa || "", kategoria: form.receiptCategory || "Inne",
++    kotwice, produkty, pomijane, liczba: (old.liczba || 0) + 1,
++  } as any);
++}
+diff --git a/src/lib/ocr/pdfText.ts b/src/lib/ocr/pdfText.ts
+new file mode 100644
+index 0000000..e8ccb2f
+--- /dev/null
++++ b/src/lib/ocr/pdfText.ts
+@@ -0,0 +1,19 @@
++// Tekst wprost z PDF (bez OCR i limitów). Pusty wynik = skan, trzeba użyć OCR.
++import { getDocument, GlobalWorkerOptions } from "pdfjs-dist";
++
++export async function pdfTextPages(file: File): Promise<string[]> {
++  GlobalWorkerOptions.workerSrc = `${import.meta.env.BASE_URL}pdf.worker.min.mjs`;
++  const doc = await getDocument({ data: await file.arrayBuffer() }).promise;
++  const pages: string[] = [];
++  for (let n = 1; n <= doc.numPages; n++) {
++    const content = await (await doc.getPage(n)).getTextContent();
++    const rows = new Map<number, { x: number; s: string }[]>();
++    for (const item of content.items as any[]) {
++      const y = Math.round(item.transform[5] / 3);
++      rows.set(y, [...(rows.get(y) || []), { x: item.transform[4], s: item.str }]);
++    }
++    pages.push([...rows.entries()].sort((a, b) => b[0] - a[0])
++      .map(([, row]) => row.sort((a, b) => a.x - b.x).map((c) => c.s).join(" ")).join("\n"));
++  }
++  return pages.join("").trim().length > 80 ? pages : [];
++}
+diff --git a/src/lib/ocr/universalParser.ts b/src/lib/ocr/universalParser.ts
+new file mode 100644
+index 0000000..3ea112d
+--- /dev/null
++++ b/src/lib/ocr/universalParser.ts
+@@ -0,0 +1,88 @@
++// Uniwersalny parser tekstu OCR – reguły ogólne, bez kodu pod konkretnego sprzedawcę.
++const AMOUNT = /-?\d{1,3}(?:[ .]\d{3})*[,.]\d{2}(?!\d)|-?\d+[,.]\d{2}(?!\d)/g;
++const DATE = /\b(\d{4})[-./](\d{2})[-./](\d{2})\b|\b(\d{1,2})[-./](\d{1,2})[-./](\d{4})\b/g;
++
++export const toNumber = (s: string) => Number(s.replace(/[ .](?=\d{3})/g, "").replace(",", "."));
++export const amountsIn = (s: string) => (s.replace(DATE, " ").match(AMOUNT) || []).map(toNumber);
++export const datesIn = (s: string) => [...s.matchAll(DATE)].map((m) =>
++  m[1] ? `${m[1]}-${m[2]}-${m[3]}` : `${m[6]}-${m[5].padStart(2, "0")}-${m[4].padStart(2, "0")}`);
++export const linesOf = (t: string) => t.split(/\r?\n/).map((l) => l.replace(/\s+/g, " ").trim()).filter(Boolean);
++
++export function validNip(n: string) {
++  if (!/^\d{10}$/.test(n)) return false;
++  const sum = [6, 5, 7, 2, 3, 4, 5, 6, 7].reduce((a, w, i) => a + w * Number(n[i]), 0);
++  return sum % 11 === Number(n[9]);
++}
++export function findNip(text: string): string | null {
++  const all = [...text.matchAll(/(?<!\d)\d{3}[- ]?\d{2,3}[- ]?\d{2}[- ]?\d{2,3}(?!\d)/g)]
++    .map((m) => ({ nip: m[0].replace(/\D/g, ""), at: m.index! })).filter((c) => validNip(c.nip));
++  const seller = text.search(/sprzedawca|wystawca/i);
++  return (all.find((c) => seller >= 0 && c.at > seller) || all[0])?.nip ?? null;
++}
++
++function labelled(lines: string[], labels: RegExp[], read: (s: string) => any[]) {
++  for (const re of labels) {
++    for (let i = lines.length - 1; i >= 0; i--) {
++      const m = lines[i].match(re);
++      if (!m) continue;
++      const found = read(lines[i].slice(m.index!));
++      const value = found.length ? found : read(lines[i + 1] || "");
++      if (value.length) return value[value.length - 1];
++    }
++  }
++  return null;
++}
++
++export function findItems(lines: string[]) {
++  const skip = /suma|razem|ogółem|do zapłaty|podatek|ptu|sprzeda[żz]|nip|reszta|gotówka|karta|płatn|rachunek|netto|brutto|rabat|saldo/i;
++  const items: any[] = [];
++  let previous = "";
++  for (const line of lines) {
++    const amounts = amountsIn(line);
++    if (skip.test(line) || !amounts.length || datesIn(line).length) { previous = skip.test(line) ? "" : line; continue; }
++    const q = line.match(/(\d+(?:[,.]\d{1,3})?)\s*(szt|kg|l|op|kpl|mc|kwh|m3)?\.?\s*[x×*]\s*(\d+[,.]\d{2,6})/i)
++      || line.match(/(\d+(?:[,.]\d{1,3})?)\s*(szt|kg|op|kpl|mc|kwh|m3)\b/i);
++    let name = line.slice(0, q ? q.index : line.search(/-?\d+[,.]\d{2}/)).replace(/^\d+[.)]?\s+/, "").trim();
++    if (!/\p{L}{2}/u.test(name)) name = previous;
++    previous = "";
++    if (!/\p{L}{2}/u.test(name)) continue;
++    const value = amounts[amounts.length - 1];
++    const qty = q ? Number(q[1].replace(",", ".")) || 1 : 1;
++    items.push({ nazwa: name, ilość: qty, jednostka: q?.[2] || null, cena: Math.round((value / qty) * 100) / 100, wartość: value, kategoria: "Inne", pewność: "średnia", surowyWiersz: line });
++  }
++  return items;
++}
++
++export function enhance(type: string, text: string, base: any) {
++  const lines = linesOf(text);
++  const money = (l: RegExp[]) => labelled(lines, l, amountsIn);
++  const date = (l: RegExp[]) => labelled(lines, l, datesIn);
++  const total = money([/do zapłaty/i, /suma\s*(pln|:|\d)/i, /razem brutto|wartość brutto|kwota brutto/i, /razem|ogółem/i, /kwota/i]);
++  const issued = date([/data wystawienia/i, /data sprzedaży/i, /z dnia/i]) ?? datesIn(text)[0] ?? null;
++  const seller = lines.find((l, i) => i < 8 && /sp\. ?z ?o|s\.a\.|sp\.j|p\.h\.u|sklep|firma|market/i.test(l))
++    ?? lines.find((l) => /\p{L}{3}/u.test(l) && !/paragon|faktura|rachunek|umowa|data|nip|oryginał|kopia/i.test(l)) ?? null;
++  const number = text.match(/(?:faktura|rachunek|umowa|zamówienie)[^\n]{0,20}?(?:nr|numer)\.?\s*:?\s*([A-Z0-9][A-Z0-9/_-]{2,})/i)?.[1] ?? null;
++  const due = date([/termin płatności/i, /płatne do/i, /zapłaty do/i]);
++  const pola: any = { ...base.pola };
++  const fill = (key: string, value: any, force = false) => {
++    const old = pola[key]?.value;
++    if (value != null && value !== "" && (force || old == null || old === "")) pola[key] = { value, pewność: "średnia" };
++    else if (old != null && datesIn(String(old)).length) pola[key] = { ...pola[key], value: datesIn(String(old))[0] };
++  };
++  fill("nip", findNip(text), true);
++  if (type === "Paragon sklepowy") { fill("sklep", seller); fill("data", issued, true); fill("suma", total, true); }
++  if (type === "Faktura/rachunek") {
++    fill("sprzedawca", seller); fill("numerFaktury", number); fill("dataWystawienia", issued, true);
++    fill("brutto", total, true); fill("terminPłatności", due, true);
++  }
++  if (type === "Pasek wypłaty") { fill("pracodawca", seller); fill("dataWypłaty", date([/data wypłaty/i]) ?? issued); fill("kwotaWypłacona", money([/do wypłaty/i, /netto/i])); }
++  if (type === "Umowa") { fill("dataRozpoczęcia", date([/od dnia|zawarta|rozpoczę/i]) ?? issued); fill("dataZakończenia", date([/do dnia|zakończ|obowiązuje do/i])); fill("kwotaZobowiązania", total); }
++  if (type === "Kredyt/harmonogram rat") { fill("nazwa", seller); fill("kwotaRaty", money([/kwota raty|wysokość raty|rata/i])); }
++  if (type === "Gwarancja/dowód zakupu") { fill("sklep", seller); fill("dataZakupu", issued); fill("cenaZakupu", total); }
++  if (type === "Zakup internetowy") { fill("sklep", seller); fill("data", issued); fill("kwota", total); fill("numerZamówienia", number); }
++  const items = findItems(lines);
++  const old = pola.items?.value || [];
++  const gap = (list: any[]) => list.length ? Math.abs(list.reduce((a, i) => a + Number(i.wartość || 0), 0) - (total || 0)) : Infinity;
++  if (gap(items) < gap(old) || (!old.length && items.length)) pola.items = { value: items, pewność: "średnia" };
++  return { ...base, pola };
++}
+diff --git a/src/lib/persistDocument.ts b/src/lib/persistDocument.ts
+new file mode 100644
+index 0000000..edf8ab1
+--- /dev/null
++++ b/src/lib/persistDocument.ts
+@@ -0,0 +1,43 @@
++// Jeden zapis dokumentu zasila wszystkie zakładki.
++const WITH_MONEY = ["Paragon sklepowy", "Faktura/rachunek", "Pasek wypłaty", "Zakup internetowy", "Gwarancja/dowód zakupu"];
++
++export async function persistDocument(entry: any, type: string, data: any, add: any): Promise<boolean> {
++  const f = entry.polaRozpoznane;
++  const amount = Number(f.total) || 0;
++  const twin = (data.documents || []).some((d: any) => d.typ === type && d.sprzedawca === entry.sprzedawca
++    && d.polaRozpoznane?.date === f.date && Number(d.polaRozpoznane?.total) === amount);
++  if (twin && !window.confirm("Taki dokument już jest zapisany. Zapisać drugi raz?")) return false;
++  const documentId = await add("documents", entry);
++  if (!documentId) throw new Error("Nie udało się zapisać dokumentu");
++
++  if (WITH_MONEY.includes(type) && amount && f.date) {
++    const transactionId = await add("transactions", {
++      data: f.date, kwota: amount, kierunek: type === "Pasek wypłaty" ? "przychód" : "wydatek",
++      kategoria: entry.kategoria, sprzedawca: entry.sprzedawca, status: entry.status, documentId,
++      kanal: type === "Zakup internetowy" ? "internet" : "stacjonarny", opis: f.numerFaktury || f.numerDokumentu || "",
++    });
++    for (const it of f.items || []) {
++      const qty = Number(it.ilość) || 1;
++      await add("receiptItems", { nazwa: it.nazwa, ilość: qty, cena: Number(it.wartość) / qty, kategoria: it.kategoria, transactionId, documentId });
++    }
++  }
++  const num = (v: any) => Number(String(v || "").replace(/\s/g, "").replace(",", ".")) || 0;
++  if (type === "Kredyt/harmonogram rat" || (type === "Umowa" && f.dataZakończenia)) {
++    const loan = type !== "Umowa";
++    const count = loan ? num(f.pozostałeRat) || num(f.liczbaRat) : 0;
++    const start = new Date(f.date || Date.now());
++    const harmonogram = Array.from({ length: Math.min(count, 600) }, (_, i) => {
++      const day = new Date(start.getFullYear(), start.getMonth() + i, Math.min(start.getDate(), 28), 12);
++      return { numer: i + 1, kwota: num(f.kwotaRaty), data: day.toISOString().slice(0, 10), status: "oczekuje" };
++    });
++    await add("obligations", {
++      nazwa: entry.sprzedawca, typ: loan ? "kredyt" : "umowa", kwotaRaty: num(f.kwotaRaty), liczbaRat: num(f.liczbaRat),
++      pozostałeRat: count, saldo: num(f.saldo) || count * num(f.kwotaRaty),
++      dataKońca: f.dataZakończenia || harmonogram[harmonogram.length - 1]?.data || "", harmonogram, documentId,
++    });
++  }
++  if (type === "Gwarancja/dowód zakupu" && f.dataKońca) {
++    await add("warranties", { produkt: f.produkt, sklep: entry.sprzedawca, dataZakupu: f.dataZakupu, okresMiesięcy: Number(f.okresMiesięcy) || 0, dataWygaśnięcia: f.dataKońca, documentId });
++  }
++  return true;
++}
+diff --git a/src/pages/Analysis.tsx b/src/pages/Analysis.tsx
+index dc40d6e..35be037 100644
+--- a/src/pages/Analysis.tsx
++++ b/src/pages/Analysis.tsx
+@@ -51,7 +51,7 @@ export default function Analysis() {
+ 
+   let internet = 0, stacjonarny = 0;
+   me.forEach((t) => {
+-    if (t.kanał === "internet") internet += t.kwota;
++    if (t.kanal === "internet") internet += t.kwota;
+     else stacjonarny += t.kwota;
+   });
+ 
+diff --git a/src/pages/DocumentImport.tsx b/src/pages/DocumentImport.tsx
+index 7e5cba2..faa4469 100644
+--- a/src/pages/DocumentImport.tsx
++++ b/src/pages/DocumentImport.tsx
+@@ -21,6 +21,9 @@ import {
+   parseOcrSpaceOverlay,
+ } from "@/lib/ocr";
+ import type { ParserResult } from "@/lib/parsers/base";
++import { enhance } from "@/lib/ocr/universalParser";
++import { pdfTextPages } from "@/lib/ocr/pdfText";
++import { persistDocument } from "@/lib/persistDocument";
+ 
+ export interface PendingDocument {
+   index: number;
+@@ -130,15 +133,10 @@ export default function DocumentImport() {
+       throw new OcrSpaceError("Nieobsługiwany format dokumentu.", "UNSUPPORTED_FILE");
+     }
+ 
+-    const ocrSpaceResponse = await sendToOcrSpace(uploadBlob, {
+-      language: "pol",
+-      engine: "2",
+-      isOverlayRequired: true,
+-      isTable: true,
+-      scale: true,
+-      fileName: uploadName,
+-      onProgress: reportProgress,
+-    });
++    const pdfPages = file.type === "application/pdf" ? await pdfTextPages(file).catch(() => []) : [];
++    const ocrSpaceResponse = pdfPages.length
++      ? ({ ParsedResults: pdfPages.map((ParsedText) => ({ ParsedText })) } as unknown as OcrSpaceResponse)
++      : await sendToOcrSpace(uploadBlob, { language: "pol", engine: "2", isOverlayRequired: true, isTable: true, scale: true, fileName: uploadName, onProgress: reportProgress });
+ 
+     const resultText = extractAllResultsText(ocrSpaceResponse);
+     if (!resultText.trim()) {
+@@ -146,123 +144,13 @@ export default function DocumentImport() {
+     }
+ 
+     reportProgress("analiza danych przez parser dokumentów", 92);
+-    let parsed = parser(resultText);
+-
+-    // Faktura może zostać dodana z poziomu importu paragonu. Rozpoznaj ją po
+-    // jednoznacznych oznaczeniach faktury VAT i użyj danych fakturowych,
+-    // mapując je do pól formularza paragonu zgodnie z oczekiwanym widokiem.
+-    const isInvoiceInReceiptFlow =
+-      docType === "Paragon sklepowy" &&
+-      /faktura\\s+vat\\s+nr\\s+[a-z0-9/.-]+/i.test(resultText) &&
+-      /nip\\s*:?\\s*\\d{10}/i.test(resultText) &&
+-      /sprzedawca/i.test(resultText);
+-
+-    if (isInvoiceInReceiptFlow) {
+-      const invoice = parseInvoiceDocument(resultText);
+-      const value = (key: string) => invoice.pola[key]?.value ?? null;
+-      const rawItems = Array.isArray(value("items")) ? value("items") : [];
+-      const grossItems = rawItems.map((item: any) => ({
+-        ...item,
+-        cena: Math.round(Number(item.cena || 0) * 1.23 * 100) / 100,
+-        wartość: Math.round(Number(item.wartość || 0) * 1.23 * 100) / 100,
+-        kategoria: "Inne",
+-        pewność: item.pewność || "średnia",
+-      }));
+-      const grossTotal = Number(value("brutto") ?? value("kwota") ?? 0);
+-      if (grossItems.length > 0 && grossTotal > 0) {
+-        const currentItemsTotal = grossItems.reduce((sum: number, item: any) => sum + item.wartość, 0);
+-        const roundingDifference = Math.round((grossTotal - currentItemsTotal) * 100) / 100;
+-        grossItems[grossItems.length - 1].wartość =
+-          Math.round((grossItems[grossItems.length - 1].wartość + roundingDifference) * 100) / 100;
+-      }
+-
+-      const supplier = value("dostawca") || value("sprzedawca") || "";
+-      const issueDate = value("dataWystawienia") || value("data") || value("dataSprzedazy") || "";
+-      const dueDate = value("terminPłatności") || "";
+-      const invoiceNumber = value("numerFaktury") || value("numerDokumentu") || "";
+-
+-      parsed = {
+-        ...invoice,
+-        typ: "Paragon sklepowy" as any,
+-        pola: {
+-          ...invoice.pola,
+-          sklep: { value: supplier, pewność: supplier ? "wysoka" : "niska" },
+-          data: { value: issueDate, pewność: issueDate ? "wysoka" : "niska" },
+-          suma: { value: grossTotal || null, pewność: grossTotal ? "wysoka" : "niska" },
+-          nip: { value: value("nip"), pewność: value("nip") ? "wysoka" : "niska" },
+-          płatność: { value: dueDate, pewność: dueDate ? "wysoka" : "niska" },
+-          numerDokumentu: { value: invoiceNumber, pewność: invoiceNumber ? "wysoka" : "niska" },
+-          description: { value: invoiceNumber, pewność: invoiceNumber ? "wysoka" : "niska" },
+-          items: { value: grossItems, pewność: grossItems.length ? "średnia" : "niska" },
+-        },
+-        wymagająUwagi: [
+-          ...(invoice.wymagająUwagi || []),
+-          ...(grossItems.length ? [] : ["pozycje faktury"]),
+-        ],
+-        surowyTekst: resultText,
+-      };
+-    }
+-
+-    if (docType === "Paragon sklepowy" && !isInvoiceInReceiptFlow) {
+-      // Preferuj strukturę Overlay OCR.space: jej linie i współrzędne zachowują
+-      // powiązanie nazwy produktu z kolumnami ilości, ceny i wartości.
+-      const pages = ocrSpaceResponse.ParsedResults.map((page) => parseOcrSpaceOverlay(page));
+-      const overlayItems = pages.flatMap((page) => page.items);
+-      if (overlayItems.length > 0) {
+-        const getLast = (key: "sklep" | "nip" | "data" | "suma" | "metodaPłatności") => {
+-          for (let i = pages.length - 1; i >= 0; i--) {
+-            const value = pages[i].header[key];
+-            if (value !== null && value !== undefined && value !== "") return value;
+-          }
+-          return null;
+-        };
+-        const fallback = parsed.pola || {};
+-        const fallbackValue = (key: string) => fallback[key]?.value ?? null;
+-        const sklep = getLast("sklep") || fallbackValue("sklep");
+-        const nip = getLast("nip") || fallbackValue("nip");
+-        const data = getLast("data") || fallbackValue("data");
+-        const suma = getLast("suma");
+-        const platnosc = getLast("metodaPłatności") || fallbackValue("płatność");
+-        const sumaPozycji = overlayItems.reduce((sum, item) => sum + item.wartość, 0);
+-        const checks: Array<{ ok: boolean; message: string }> = [];
+-        const warnings = pages.flatMap((page) => page.needsReview);
+-        if (suma !== null && suma !== undefined) {
+-          const difference = Math.abs(sumaPozycji - Number(suma));
+-          const tolerance = Math.max(0.02, Number(suma) * 0.02);
+-          if (difference > tolerance) {
+-            checks.push({ ok: false, message: "Suma pozycji (" + sumaPozycji.toFixed(2) + " zł) różni się od sumy paragonu (" + Number(suma).toFixed(2) + " zł). Sprawdź pozycje." });
+-            warnings.push("sumę (niezgodność z pozycjami)");
+-          } else {
+-            checks.push({ ok: true, message: "Suma pozycji zgadza się z sumą paragonu (" + Number(suma).toFixed(2) + " zł)." });
+-          }
+-        }
+-        const confidence = (value: unknown) => value ? "wysoka" : "niska";
+-        parsed = {
+-          ...parsed,
+-          typ: "Paragon sklepowy" as any,
+-          pola: {
+-            ...fallback,
+-            sklep: { value: sklep, pewność: confidence(sklep) },
+-            nip: { value: nip, pewność: confidence(nip) },
+-            data: { value: data, pewność: confidence(data) },
+-            suma: { value: suma, pewność: confidence(suma) },
+-            płatność: { value: platnosc, pewność: confidence(platnosc) },
+-            items: {
+-              value: overlayItems.map((item) => ({
+-                nazwa: item.nazwa, ilość: item.ilość, jednostka: item.jednostka,
+-                cena: item.cena, wartość: item.wartość, kategoria: item.kategoria,
+-                pewność: item.pewność, surowyWiersz: item.surowyWiersz,
+-                needsReview: item.needsReview,
+-              })),
+-              pewność: overlayItems.every((item) => item.pewność === "wysoka") ? "wysoka" : "średnia",
+-            },
+-            checks: { value: checks, pewność: checks.length ? "wysoka" : "niska" },
+-          },
+-          wymagająUwagi: [...new Set([...(parsed.wymagająUwagi || []), ...warnings])],
+-          surowyTekst: resultText,
+-        };
+-      }
++    const type: ImportDocumentType = docType === "Paragon sklepowy" && /faktura/i.test(resultText) ? "Faktura/rachunek" : docType!;
++    let parsed: ParserResult = type === docType ? parser(resultText) : parseInvoiceDocument(resultText);
++    if (type === "Paragon sklepowy" && !pdfPages.length) {
++      const overlay = ocrSpaceResponse.ParsedResults.flatMap((page) => parseOcrSpaceOverlay(page).items);
++      if (overlay.length) parsed.pola.items = { value: overlay, pewność: "średnia" };
+     }
++    parsed = enhance(type, resultText, parsed);
+     const review = [...(parsed.wymagająUwagi || [])];
+     if (ocrSpaceResponse.ParsedResults.length > 1) {
+       reportProgress(`połączono tekst z ${ocrSpaceResponse.ParsedResults.length} stron PDF`, 96);
+@@ -272,7 +160,7 @@ export default function DocumentImport() {
+       index: fileIndex,
+       file,
+       dataUrl: files.find((entry) => entry.file === file)?.dataUrl || null,
+-      docType: docType!,
++      docType: type,
+       ocrText: resultText,
+       parserResult: {
+         ...parsed,
+@@ -353,70 +241,29 @@ export default function DocumentImport() {
+     setStatus("ready");
+     setProgress(100);
+     setStatusText(`Rozpoznano ${newPending.length} plik(i). Zweryfikuj dane przed zapisaniem.`);
++    setCurrentIndex(0);
+     setVerificationOpen(true);
+   }, [docType, files, processFileWithOcrSpace]);
+ 
+   const handleSaveDocument = useCallback(async (entry: any, docType: ImportDocumentType, aliasesToSave?: Partial<ProductAlias>[]) => {
+     setSaving(true);
+     try {
+-      let collection: string;
+-      switch (docType) {
+-        case "Paragon sklepowy": collection = "documents"; break;
+-        case "Faktura/rachunek": collection = "transactions"; break;
+-        case "Pasek wypłaty": collection = "transactions"; break;
+-        case "Gwarancja/dowód zakupu": collection = "documents"; break;
+-        case "Umowa": collection = "documents"; break;
+-        case "Kredyt/harmonogram rat": collection = "obligations"; break;
+-        case "Zakup internetowy": collection = "documents"; break;
+-      }
+-
+-      // Komunikat o tym co zostanie wyłączone z obliczeń
+-      if (entry.status === "do_uzupelnienia" && entry._wymagaUzupełnienia) {
+-        setStatusText(`Rekord zapisany jako „do uzupełnienia”. Brakujące pola: ${entry._wymagaUzupełnienia.join(", ")} – wyłączony z budżetu i analizy.`);
+-      }
+-
+-      // Nie zapisuj 내부 pól walidacji w bazie
+-      const { _wymagaUzupełnienia, _komunikatWalidacji, ...entryCzysty } = entry;
+-
+-      await add(collection as any, entryCzysty);
+-
+-      // Zapisz aliasy (poprawki OCR) jeśli użytkownik wyraził zgodę
+-      if (aliasesToSave && aliasesToSave.length > 0) {
+-        for (const a of aliasesToSave) {
+-          await add("aliases", a);
+-        }
+-      }
+-
+-      const completedIndex = pending.findIndex(p => p.index === currentIndex);
+-      setPending((prev) => {
+-        const next = [...prev];
+-        if (completedIndex >= 0) next[completedIndex] = { ...next[completedIndex], status: "verified" };
+-        return next;
+-      });
+-
+-      const allVerified = pending.every(p => p.status === "verified" || p.status === "error");
+-      if (allVerified && pending.length > 0) {
+-        setSaving(false);
+-        setVerificationOpen(false);
+-        setLastSaved(RECOGNIZE_SECTIONS[docType]);
+-        setFiles([]);
+-        setPending([]);
+-        setDocType(null);
+-        setStatus("idle");
+-        setStatusText("Wszystkie dokumenty zostały zapisane.");
+-      } else {
+-        setSaving(false);
+-        const nextPending = pending.find((p, idx) => idx > currentIndex && p.status === "pending");
+-        if (nextPending) {
+-          setCurrentIndex(nextPending.index);
+-          setVerificationOpen(true);
+-        }
+-      }
++      const twin = await persistDocument(entry, docType, data, add);
++      if (twin === false) { setSaving(false); return; }
++      const next = pending.map((p, i) => (i === currentIndex ? { ...p, status: "verified" as const } : p));
++      const following = next.findIndex((p) => p.status === "pending");
++      setSaving(false);
++      setPending(next);
++      if (following >= 0) { setCurrentIndex(following); return; }
++      setVerificationOpen(false);
++      setLastSaved(RECOGNIZE_SECTIONS[docType]);
++      setFiles([]); setPending([]); setDocType(null); setStatus("idle");
++      setStatusText("Wszystkie dokumenty zostały zapisane.");
+     } catch (err: any) {
+       setSaving(false);
+       alert("Błąd zapisu: " + (err?.message || "nieznany błąd"));
+     }
+-  }, [add, pending, currentIndex]);
++  }, [add, data, pending, currentIndex]);
+ 
+   return (
+     <div className="space-y-6">
+@@ -502,6 +349,7 @@ export default function DocumentImport() {
+ 
+       {verificationOpen && pending.length > 0 && (
+         <DocumentVerificationModal
++          key={currentIndex}
+           isOpen={verificationOpen}
+           onClose={() => setVerificationOpen(false)}
+           document={pending[currentIndex]}
+diff --git a/src/pages/Receipts.tsx b/src/pages/Receipts.tsx
+index 14423d8..0c41552 100644
+--- a/src/pages/Receipts.tsx
++++ b/src/pages/Receipts.tsx
+@@ -34,7 +34,7 @@ const DOC_TYPE_MAP: Record<string, string> = {
+ };
+ 
+ export default function Receipts() {
+-  const { data, add, update, remove } = useStore();
++  const { data, add, update, remove, removeRelated } = useStore();
+   const documents = data.documents || [];
+ 
+   const [tab, setTab] = useState<"receipts" | "documents">("receipts");
+@@ -168,6 +168,7 @@ export default function Receipts() {
+       setDeleteId(null);
+       return;
+     }
++    if (option === "cascade") await removeRelated("documents", deleteId, ["receiptItems", "transactions", "obligations", "warranties"]);
+     await remove("documents", deleteId);
+     setDeleteId(null);
+     setDeleteName("");
