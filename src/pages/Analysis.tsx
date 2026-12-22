@@ -51,7 +51,7 @@ export default function Analysis() {
 
   let internet = 0, stacjonarny = 0;
   me.forEach((t) => {
-    if (t.kanał === "internet") internet += t.kwota;
+    if (t.kanal === "internet") internet += t.kwota;
     else stacjonarny += t.kwota;
   });
 

@@ -34,7 +34,7 @@ const DOC_TYPE_MAP: Record<string, string> = {
 };
 
 export default function Receipts() {
-  const { data, add, update, remove } = useStore();
+  const { data, add, update, remove, removeRelated } = useStore();
   const documents = data.documents || [];
 
   const [tab, setTab] = useState<"receipts" | "documents">("receipts");
@@ -168,6 +168,7 @@ export default function Receipts() {
       setDeleteId(null);
       return;
     }
+    if (option === "cascade") await removeRelated("documents", deleteId, ["receiptItems", "transactions", "obligations", "warranties"]);
     await remove("documents", deleteId);
     setDeleteId(null);
     setDeleteName("");

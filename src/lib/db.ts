@@ -377,7 +377,8 @@ export class DbService {
     let removed = 0;
     let kept = 0;
     for (const rKind of relatedKinds) {
-      const items = currentMode() === "local" ? lsRead<any>(rKind) : [];
+      const items: any[] = currentMode() === "local" ? lsRead<any>(rKind)
+        : Object.entries((await get(ref(db, collectionPath(rKind)))).val() ?? {}).map(([key, val]: any) => ({ ...val, id: key }));
       const toRemove = items.filter((i: any) => i.documentId === id || i.transactionId === id || i.templateId === id || i.obligationId === id);
       for (const item of toRemove) {
         await this.remove(rKind, item.id);

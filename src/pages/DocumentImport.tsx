@@ -21,6 +21,9 @@ import {
   parseOcrSpaceOverlay,
 } from "@/lib/ocr";
 import type { ParserResult } from "@/lib/parsers/base";
+import { enhance } from "@/lib/ocr/universalParser";
+import { pdfTextPages } from "@/lib/ocr/pdfText";
+import { persistDocument } from "@/lib/persistDocument";
 
 export interface PendingDocument {
   index: number;
@@ -130,15 +133,10 @@ export default function DocumentImport() {
       throw new OcrSpaceError("Nieobsługiwany format dokumentu.", "UNSUPPORTED_FILE");
     }
 
-    const ocrSpaceResponse = await sendToOcrSpace(uploadBlob, {
-      language: "pol",
-      engine: "2",
-      isOverlayRequired: true,
-      isTable: true,
-      scale: true,
-      fileName: uploadName,
-      onProgress: reportProgress,
-    });
+    const pdfPages = file.type === "application/pdf" ? await pdfTextPages(file).catch(() => []) : [];
+    const ocrSpaceResponse = pdfPages.length
+      ? ({ ParsedResults: pdfPages.map((ParsedText) => ({ ParsedText })) } as unknown as OcrSpaceResponse)
+      : await sendToOcrSpace(uploadBlob, { language: "pol", engine: "2", isOverlayRequired: true, isTable: true, scale: true, fileName: uploadName, onProgress: reportProgress });
 
     const resultText = extractAllResultsText(ocrSpaceResponse);
     if (!resultText.trim()) {
@@ -146,123 +144,13 @@ export default function DocumentImport() {
     }
 
     reportProgress("analiza danych przez parser dokumentów", 92);
-    let parsed = parser(resultText);
-
-    // Faktura może zostać dodana z poziomu importu paragonu. Rozpoznaj ją po
-    // jednoznacznych oznaczeniach faktury VAT i użyj danych fakturowych,
-    // mapując je do pól formularza paragonu zgodnie z oczekiwanym widokiem.
-    const isInvoiceInReceiptFlow =
-      docType === "Paragon sklepowy" &&
-      /faktura\\s+vat\\s+nr\\s+[a-z0-9/.-]+/i.test(resultText) &&
-      /nip\\s*:?\\s*\\d{10}/i.test(resultText) &&
-      /sprzedawca/i.test(resultText);
-
-    if (isInvoiceInReceiptFlow) {
-      const invoice = parseInvoiceDocument(resultText);
-      const value = (key: string) => invoice.pola[key]?.value ?? null;
-      const rawItems = Array.isArray(value("items")) ? value("items") : [];
-      const grossItems = rawItems.map((item: any) => ({
-        ...item,
-        cena: Math.round(Number(item.cena || 0) * 1.23 * 100) / 100,
-        wartość: Math.round(Number(item.wartość || 0) * 1.23 * 100) / 100,
-        kategoria: "Inne",
-        pewność: item.pewność || "średnia",
-      }));
-      const grossTotal = Number(value("brutto") ?? value("kwota") ?? 0);
-      if (grossItems.length > 0 && grossTotal > 0) {
-        const currentItemsTotal = grossItems.reduce((sum: number, item: any) => sum + item.wartość, 0);
-        const roundingDifference = Math.round((grossTotal - currentItemsTotal) * 100) / 100;
-        grossItems[grossItems.length - 1].wartość =
-          Math.round((grossItems[grossItems.length - 1].wartość + roundingDifference) * 100) / 100;
-      }
-
-      const supplier = value("dostawca") || value("sprzedawca") || "";
-      const issueDate = value("dataWystawienia") || value("data") || value("dataSprzedazy") || "";
-      const dueDate = value("terminPłatności") || "";
-      const invoiceNumber = value("numerFaktury") || value("numerDokumentu") || "";
-
-      parsed = {
-        ...invoice,
-        typ: "Paragon sklepowy" as any,
-        pola: {
-          ...invoice.pola,
-          sklep: { value: supplier, pewność: supplier ? "wysoka" : "niska" },
-          data: { value: issueDate, pewność: issueDate ? "wysoka" : "niska" },
-          suma: { value: grossTotal || null, pewność: grossTotal ? "wysoka" : "niska" },
-          nip: { value: value("nip"), pewność: value("nip") ? "wysoka" : "niska" },
-          płatność: { value: dueDate, pewność: dueDate ? "wysoka" : "niska" },
-          numerDokumentu: { value: invoiceNumber, pewność: invoiceNumber ? "wysoka" : "niska" },
-          description: { value: invoiceNumber, pewność: invoiceNumber ? "wysoka" : "niska" },
-          items: { value: grossItems, pewność: grossItems.length ? "średnia" : "niska" },
-        },
-        wymagająUwagi: [
-          ...(invoice.wymagająUwagi || []),
-          ...(grossItems.length ? [] : ["pozycje faktury"]),
-        ],
-        surowyTekst: resultText,
-      };
+    const type: ImportDocumentType = docType === "Paragon sklepowy" && /faktura/i.test(resultText) ? "Faktura/rachunek" : docType!;
+    let parsed: ParserResult = type === docType ? parser(resultText) : parseInvoiceDocument(resultText);
+    if (type === "Paragon sklepowy" && !pdfPages.length) {
+      const overlay = ocrSpaceResponse.ParsedResults.flatMap((page) => parseOcrSpaceOverlay(page).items);
+      if (overlay.length) parsed.pola.items = { value: overlay, pewność: "średnia" };
     }
-
-    if (docType === "Paragon sklepowy" && !isInvoiceInReceiptFlow) {
-      // Preferuj strukturę Overlay OCR.space: jej linie i współrzędne zachowują
-      // powiązanie nazwy produktu z kolumnami ilości, ceny i wartości.
-      const pages = ocrSpaceResponse.ParsedResults.map((page) => parseOcrSpaceOverlay(page));
-      const overlayItems = pages.flatMap((page) => page.items);
-      if (overlayItems.length > 0) {
-        const getLast = (key: "sklep" | "nip" | "data" | "suma" | "metodaPłatności") => {
-          for (let i = pages.length - 1; i >= 0; i--) {
-            const value = pages[i].header[key];
-            if (value !== null && value !== undefined && value !== "") return value;
-          }
-          return null;
-        };
-        const fallback = parsed.pola || {};
-        const fallbackValue = (key: string) => fallback[key]?.value ?? null;
-        const sklep = getLast("sklep") || fallbackValue("sklep");
-        const nip = getLast("nip") || fallbackValue("nip");
-        const data = getLast("data") || fallbackValue("data");
-        const suma = getLast("suma");
-        const platnosc = getLast("metodaPłatności") || fallbackValue("płatność");
-        const sumaPozycji = overlayItems.reduce((sum, item) => sum + item.wartość, 0);
-        const checks: Array<{ ok: boolean; message: string }> = [];
-        const warnings = pages.flatMap((page) => page.needsReview);
-        if (suma !== null && suma !== undefined) {
-          const difference = Math.abs(sumaPozycji - Number(suma));
-          const tolerance = Math.max(0.02, Number(suma) * 0.02);
-          if (difference > tolerance) {
-            checks.push({ ok: false, message: "Suma pozycji (" + sumaPozycji.toFixed(2) + " zł) różni się od sumy paragonu (" + Number(suma).toFixed(2) + " zł). Sprawdź pozycje." });
-            warnings.push("sumę (niezgodność z pozycjami)");
-          } else {
-            checks.push({ ok: true, message: "Suma pozycji zgadza się z sumą paragonu (" + Number(suma).toFixed(2) + " zł)." });
-          }
-        }
-        const confidence = (value: unknown) => value ? "wysoka" : "niska";
-        parsed = {
-          ...parsed,
-          typ: "Paragon sklepowy" as any,
-          pola: {
-            ...fallback,
-            sklep: { value: sklep, pewność: confidence(sklep) },
-            nip: { value: nip, pewność: confidence(nip) },
-            data: { value: data, pewność: confidence(data) },
-            suma: { value: suma, pewność: confidence(suma) },
-            płatność: { value: platnosc, pewność: confidence(platnosc) },
-            items: {
-              value: overlayItems.map((item) => ({
-                nazwa: item.nazwa, ilość: item.ilość, jednostka: item.jednostka,
-                cena: item.cena, wartość: item.wartość, kategoria: item.kategoria,
-                pewność: item.pewność, surowyWiersz: item.surowyWiersz,
-                needsReview: item.needsReview,
-              })),
-              pewność: overlayItems.every((item) => item.pewność === "wysoka") ? "wysoka" : "średnia",
-            },
-            checks: { value: checks, pewność: checks.length ? "wysoka" : "niska" },
-          },
-          wymagająUwagi: [...new Set([...(parsed.wymagająUwagi || []), ...warnings])],
-          surowyTekst: resultText,
-        };
-      }
-    }
+    parsed = enhance(type, resultText, parsed);
     const review = [...(parsed.wymagająUwagi || [])];
     if (ocrSpaceResponse.ParsedResults.length > 1) {
       reportProgress(`połączono tekst z ${ocrSpaceResponse.ParsedResults.length} stron PDF`, 96);
@@ -272,7 +160,7 @@ export default function DocumentImport() {
       index: fileIndex,
       file,
       dataUrl: files.find((entry) => entry.file === file)?.dataUrl || null,
-      docType: docType!,
+      docType: type,
       ocrText: resultText,
       parserResult: {
         ...parsed,
@@ -353,70 +241,29 @@ export default function DocumentImport() {
     setStatus("ready");
     setProgress(100);
     setStatusText(`Rozpoznano ${newPending.length} plik(i). Zweryfikuj dane przed zapisaniem.`);
+    setCurrentIndex(0);
     setVerificationOpen(true);
   }, [docType, files, processFileWithOcrSpace]);
 
   const handleSaveDocument = useCallback(async (entry: any, docType: ImportDocumentType, aliasesToSave?: Partial<ProductAlias>[]) => {
     setSaving(true);
     try {
-      let collection: string;
-      switch (docType) {
-        case "Paragon sklepowy": collection = "documents"; break;
-        case "Faktura/rachunek": collection = "transactions"; break;
-        case "Pasek wypłaty": collection = "transactions"; break;
-        case "Gwarancja/dowód zakupu": collection = "documents"; break;
-        case "Umowa": collection = "documents"; break;
-        case "Kredyt/harmonogram rat": collection = "obligations"; break;
-        case "Zakup internetowy": collection = "documents"; break;
-      }
-
-      // Komunikat o tym co zostanie wyłączone z obliczeń
-      if (entry.status === "do_uzupelnienia" && entry._wymagaUzupełnienia) {
-        setStatusText(`Rekord zapisany jako „do uzupełnienia”. Brakujące pola: ${entry._wymagaUzupełnienia.join(", ")} – wyłączony z budżetu i analizy.`);
-      }
-
-      // Nie zapisuj 내부 pól walidacji w bazie
-      const { _wymagaUzupełnienia, _komunikatWalidacji, ...entryCzysty } = entry;
-
-      await add(collection as any, entryCzysty);
-
-      // Zapisz aliasy (poprawki OCR) jeśli użytkownik wyraził zgodę
-      if (aliasesToSave && aliasesToSave.length > 0) {
-        for (const a of aliasesToSave) {
-          await add("aliases", a);
-        }
-      }
-
-      const completedIndex = pending.findIndex(p => p.index === currentIndex);
-      setPending((prev) => {
-        const next = [...prev];
-        if (completedIndex >= 0) next[completedIndex] = { ...next[completedIndex], status: "verified" };
-        return next;
-      });
-
-      const allVerified = pending.every(p => p.status === "verified" || p.status === "error");
-      if (allVerified && pending.length > 0) {
-        setSaving(false);
-        setVerificationOpen(false);
-        setLastSaved(RECOGNIZE_SECTIONS[docType]);
-        setFiles([]);
-        setPending([]);
-        setDocType(null);
-        setStatus("idle");
-        setStatusText("Wszystkie dokumenty zostały zapisane.");
-      } else {
-        setSaving(false);
-        const nextPending = pending.find((p, idx) => idx > currentIndex && p.status === "pending");
-        if (nextPending) {
-          setCurrentIndex(nextPending.index);
-          setVerificationOpen(true);
-        }
-      }
+      const twin = await persistDocument(entry, docType, data, add);
+      if (twin === false) { setSaving(false); return; }
+      const next = pending.map((p, i) => (i === currentIndex ? { ...p, status: "verified" as const } : p));
+      const following = next.findIndex((p) => p.status === "pending");
+      setSaving(false);
+      setPending(next);
+      if (following >= 0) { setCurrentIndex(following); return; }
+      setVerificationOpen(false);
+      setLastSaved(RECOGNIZE_SECTIONS[docType]);
+      setFiles([]); setPending([]); setDocType(null); setStatus("idle");
+      setStatusText("Wszystkie dokumenty zostały zapisane.");
     } catch (err: any) {
       setSaving(false);
       alert("Błąd zapisu: " + (err?.message || "nieznany błąd"));
     }
-  }, [add, pending, currentIndex]);
+  }, [add, data, pending, currentIndex]);
 
   return (
     <div className="space-y-6">
@@ -502,6 +349,7 @@ export default function DocumentImport() {
 
       {verificationOpen && pending.length > 0 && (
         <DocumentVerificationModal
+          key={currentIndex}
           isOpen={verificationOpen}
           onClose={() => setVerificationOpen(false)}
           document={pending[currentIndex]}
