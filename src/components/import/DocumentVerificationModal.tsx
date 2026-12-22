@@ -122,7 +122,7 @@ function ReceiptProductRow({ item, index, onUpdate, onRemove, categories }: Rece
   );
 }
 
-const EXPENSE_CATEGORIES = ["Spożywcze", "Chemia i kosmetyki", "Elektronika", "Odzież", "Paliwo", "Leki", "Opłaty mieszkaniowe", "Media", "Rozrywka", "Inne"];
+const EXPENSE_CATEGORIES = ["Mięso", "Nabiał", "Piekarnia", "Produkty spożywcze", "Owoce i warzywa", "Napoje", "Słodycze i przekąski", "Spożywcze", "Chemia", "Higiena", "Chemia i kosmetyki", "Elektronika", "Odzież", "Paliwo", "Leki i zdrowie", "Leki", "Opłaty mieszkaniowe", "Media", "Rozrywka", "Inne"];
 
 const RECEIPT_CATEGORIES = ["Żywność", "Chemia i kosmetyki", "Dom i wyposażenie", "Rachunki i media", "Transport", "Zdrowie", "Dzieci i rodzina", "Ubrania", "Rozrywka", "Inne"];
 
