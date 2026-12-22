@@ -37,7 +37,7 @@ function groupWordsIntoLines(overlay: OcrOverlay | undefined): { text: string; t
     const top = word.Top;
     const bottom = word.Top + Math.max(word.Height, 1);
     const center = (top + bottom) / 2;
-    let best: typeof groups[number] | null = null;
+    let best: { words: OcrWord[]; top: number; bottom: number; center: number } | null = null;
     let bestDistance = Number.POSITIVE_INFINITY;
 
     for (const group of groups) {
