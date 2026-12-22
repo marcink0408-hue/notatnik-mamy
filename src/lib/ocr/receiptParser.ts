@@ -4,7 +4,7 @@
 
 import type { OcrWord, OcrOverlay, OcrParsedResult, ReceiptItemOcr, ReceiptHeaderOcr } from "./receiptTypes";
 import { findAmountsPL, findDatesISO } from "@/utils/format";
-import { parseReceiptLine } from "./receiptLineParser";
+import { parseReceiptItemsFromText } from "./receiptLineParser";
 import { applyStoreCorrections } from "./storeProfiles";
 
 const SUMA_KEYWORDS = [
@@ -182,30 +182,17 @@ export function parseOcrSpaceOverlay(
   header.suma = sumaParagonu;
   if (!sumaParagonu) needsReview.push("sumę końcową");
 
-  const items: ReceiptItemOcr[] = [];
-
-  for (const line of lines) {
-    const text = line.text;
-    if (isHeaderFooterLine(text)) continue;
-
-    const correctedLine = applyStoreCorrections(text, nip).correctedText;
-    const parsedLine = parseReceiptLine(correctedLine);
-    if (!parsedLine) continue;
-
-    items.push({
-      nazwa: parsedLine.nazwa || "Nieznany produkt",
-      ilość: parsedLine.ilość,
-      jednostka: parsedLine.jednostka,
-      cena: parsedLine.cena,
-      wartość: parsedLine.wartość,
-      surowyWiersz: correctedLine,
-      surowyTekstOcr: text,
-      skorygowana: false,
-      needsReview: parsedLine.needsReview,
-      pewność: parsedLine.pewność,
-      kategoria: "Inne",
-    });
-  }
+  const parsedItems = parseReceiptItemsFromText(correctedText || rawText);
+  const items: ReceiptItemOcr[] = parsedItems.map((item) => {
+    const name = item.nazwa.toLocaleLowerCase("pl");
+    let category = "Produkty spożywcze";
+    if (/jaj|ser|mle|jogurt|masł|śmietan|twaróg|nabiał/.test(name)) category = "Nabiał";
+    else if (/filet|kurczak|mięs|wołow|wieprz|indyk|schab|kiełbas|szynk|wędlin/.test(name)) category = "Mięso";
+    else if (/bułk|chleb|pieczyw|tarta|mąk|piekarn/.test(name)) category = "Piekarnia";
+    else if (/jabł|banan|pomidor|ogórek|ziemniak|marchew|owoc|warzyw/.test(name)) category = "Owoce i warzywa";
+    else if (/woda|sok|napój|cola|kawa|herbat/.test(name)) category = "Napoje";
+    return { nazwa: item.nazwa, ilość: item.ilość, jednostka: item.jednostka, cena: item.cena, wartość: item.wartość, surowyWiersz: item.surowyWiersz, surowyTekstOcr: item.surowyWiersz, skorygowana: false, needsReview: item.needsReview, pewność: item.pewność, kategoria: category };
+  });
 
   const sumaPozycji = items.reduce((a, it) => a + it.wartość, 0);
   const diff = sumaParagonu ? Math.abs(sumaPozycji - sumaParagonu) : null;
@@ -273,29 +260,17 @@ export function parseOcrSpaceFallback(
   if (!data) needsReview.push("datę");
   if (!sumaParagonu) needsReview.push("sumę końcową");
 
-  const items: ReceiptItemOcr[] = [];
-
-  for (const line of lines) {
-    const text = line.text;
-    if (isHeaderFooterLine(text)) continue;
-
-    const parsedLine = parseReceiptLine(text);
-    if (!parsedLine) continue;
-
-    items.push({
-      nazwa: parsedLine.nazwa || "Nieznany produkt",
-      ilość: parsedLine.ilość,
-      jednostka: parsedLine.jednostka,
-      cena: parsedLine.cena,
-      wartość: parsedLine.wartość,
-      surowyWiersz: text,
-      surowyTekstOcr: text,
-      skorygowana: false,
-      needsReview: parsedLine.needsReview,
-      pewność: parsedLine.pewność,
-      kategoria: "Inne",
-    });
-  }
+  const parsedItems = parseReceiptItemsFromText(correctedText || parsedText);
+  const items: ReceiptItemOcr[] = parsedItems.map((item) => {
+    const name = item.nazwa.toLocaleLowerCase("pl");
+    let category = "Produkty spożywcze";
+    if (/jaj|ser|mle|jogurt|masł|śmietan|twaróg|nabiał/.test(name)) category = "Nabiał";
+    else if (/filet|kurczak|mięs|wołow|wieprz|indyk|schab|kiełbas|szynk|wędlin/.test(name)) category = "Mięso";
+    else if (/bułk|chleb|pieczyw|tarta|mąk|piekarn/.test(name)) category = "Piekarnia";
+    else if (/jabł|banan|pomidor|ogórek|ziemniak|marchew|owoc|warzyw/.test(name)) category = "Owoce i warzywa";
+    else if (/woda|sok|napój|cola|kawa|herbat/.test(name)) category = "Napoje";
+    return { nazwa: item.nazwa, ilość: item.ilość, jednostka: item.jednostka, cena: item.cena, wartość: item.wartość, surowyWiersz: item.surowyWiersz, surowyTekstOcr: item.surowyWiersz, skorygowana: false, needsReview: item.needsReview, pewność: item.pewność, kategoria: category };
+  });
 
   const checks: Array<{ ok: boolean; message: string }> = [];
   const sumaPozycji = items.reduce((a, it) => a + it.wartość, 0);
