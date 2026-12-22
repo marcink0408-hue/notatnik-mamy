@@ -212,6 +212,21 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
           base.vat = get("vat") || "";
           base.brutto = get("brutto") || get("kwota") || "";
           base.pozostaleDoZaplaty = get("pozostaleDoZaplaty") || "";
+          base.total = get("netto") || "";
+          const invoiceItems = pr.pola.items?.value;
+          if (Array.isArray(invoiceItems)) {
+            setItems(invoiceItems.map((it: any) => ({
+              nazwa: it.nazwa || "Pozycja faktury",
+              ilość: Number(it.ilość) || 1,
+              jednostka: it.jednostka || null,
+              cena: Number(it.cena) || 0,
+              wartość: Number(it.wartość) || 0,
+              kategoria: it.kategoria || "Rachunki i media",
+              pewność: it.pewność || "średnia",
+              surowyWiersz: it.surowyWiersz || "",
+              needsReview: Boolean(it.needsReview),
+            })));
+          }
         } else if (document.docType === "Pasek wypłaty") {
           base.pracodawca = get("pracodawca") || "";
           base.okresRozliczeniowy = get("okresRozliczeniowy") || "";
@@ -438,6 +453,8 @@ export function DocumentVerificationModal({ isOpen, onClose, document, aliases, 
           dataWystawienia: getF("dataWystawienia"), dataSprzedazy: getF("dataSprzedazy"),
           terminPłatności: getF("terminPłatności"), netto: getF("netto"), vat: getF("vat"),
           brutto: getF("brutto"), pozostaleDoZaplaty: getF("pozostaleDoZaplaty"),
+          pozycje: items.map((it) => ({ nazwa: it.nazwa, ilość: it.ilość, jednostka: it.jednostka, cenaNetto: it.cena, wartośćNetto: it.wartość, kategoria: it.kategoria })),
+          sumaPozycjiNetto: sumaPozycji,
         });
       } else if (typ === "Pasek wypłaty") {
         Object.assign(spec, {

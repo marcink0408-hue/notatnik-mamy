@@ -1,102 +1,152 @@
-// Notatnik Mamy – parser faktury/rachunku (parsers/invoice.ts).
-// Pola zgodnie z sekcją 2: sprzedawca, NIP, numer faktury, data wystawienia, data sprzedaży,
-// termin płatności, netto, VAT, brutto, pozostało do zapłaty.
-// Numer rachunku bankowego NIE jest zapisywany (redakcja).
-
+// Parser faktur i rachunków – obsługuje także faktury za media z tekstem PDF spłaszczonym do jednego wiersza.
 import type { DocumentType } from "../../types";
-import {
-  ParserResult,
-  ParsedField,
-  pole,
-  kwotaZTekstu,
-  dataZTekstu,
-  nipZTekstu,
-  numerDokumentuZTekstu,
-} from "./base";
+import { ParserResult, ParsedField, pole, dataZTekstu, nipZTekstu } from "./base";
 
-function parseAmountToken(token: string | null): number | null {
-  if (token == null) return null;
-  const v = parseFloat(token.replace(",", ".").replace(/\s/g, ""));
-  return Number.isFinite(v) ? v : null;
+function amount(value: string | null | undefined): number | null {
+  if (!value) return null;
+  const n = Number(value.replace(/\s/g, "").replace(",", "."));
+  return Number.isFinite(n) ? n : null;
+}
+function field(value: any): ParsedField {
+  return pole(value ?? null, false);
+}
+function firstMatch(text: string, patterns: RegExp[]): string | null {
+  for (const re of patterns) {
+    const m = text.match(re);
+    if (m?.[1]) return m[1].trim();
+  }
+  return null;
+}
+function isoDate(value: string | null): string | null {
+  if (!value) return null;
+  const m = value.match(/^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{2,4})$/);
+  if (!m) return value;
+  const year = m[3].length === 2 ? Number(m[3]) + 2000 : Number(m[3]);
+  return `${year}-${m[2].padStart(2,"0")}-${m[1].padStart(2,"0")}`;
+}
+function getDate(text: string, label: string): string | null {
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const raw = firstMatch(text, [new RegExp(escaped + "[^\\d]{0,50}(\\d{1,2}[.\\/-]\\d{1,2}[.\\/-]\\d{2,4})", "i")]);
+  return isoDate(raw);
 }
 
-function findAmountAfter(text: string, labelRe: RegExp): number | null {
-  const m = (text || "").match(new RegExp(labelRe.source + "[^\\d]{0,40}?(\\d+[.,]\\d{1,4})", "i"));
-  return m ? parseAmountToken(m[1]) : null;
+function parseUtilityItems(text: string): any[] {
+  const labels = [
+    { re: /opłata abonamentowa/i, name: "Opłata abonamentowa", unit: "mc" },
+    { re: /paliwo gazowe/i, name: "Paliwo gazowe", unit: "kWh" },
+    { re: /dystrybucyjna stała/i, name: "Dystrybucyjna stała", unit: "mc" },
+    { re: /dystrybucyjna zmienna/i, name: "Dystrybucyjna zmienna", unit: "kWh" },
+  ];
+  const found: any[] = [];
+  for (const item of labels) {
+    const match = item.re.exec(text);
+    if (!match) continue;
+    const start = match.index + match[0].length;
+    const nextPositions = labels.map(x => {
+      const m = x.re.exec(text);
+      return m && m.index > match.index ? m.index : Infinity;
+    });
+    const next = Math.min(...nextPositions);
+    const segment = text.slice(start, Math.min(next, start + 500));
+    const numbers = [...segment.matchAll(/\b(\d{1,7}(?:[.,]\d{1,6})?)\b/g)].map(m => amount(m[1])).filter((n): n is number => n !== null);
+    const unitPriceRate = segment.match(/(\d+[.,]\d{3,6})\s+23\s+(\d+[.,]\d{2})/);
+    if (!unitPriceRate) continue;
+    const unitPrice = amount(unitPriceRate[1]);
+    const lineTotal = amount(unitPriceRate[2]);
+    let quantity = 1;
+    const qtyMatch = segment.match(/(\d+(?:[.,]\d+)?)\s*(?:kWh|mc|m3|m³)/i);
+    if (qtyMatch) quantity = amount(qtyMatch[1]) ?? 1;
+    if (lineTotal == null || unitPrice == null) continue;
+    found.push({
+      nazwa: item.name, ilość: quantity, jednostka: item.unit,
+      cena: unitPrice, wartość: lineTotal, kategoria: "Rachunki i media",
+      pewność: "średnia", surowyWiersz: segment.trim(), needsReview: false,
+    });
+  }
+  return found;
 }
 
-export function parseInvoiceDocument(text: string): ParserResult {
+export function parseInvoiceDocument(input: string): ParserResult {
+  const text = (input || "").replace(/\u00a0/g, " ").replace(/[\t ]+/g, " ");
+  const lines = text.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
   const pola: Record<string, ParsedField> = {};
   const wymagająUwagi: string[] = [];
   const pageSources: Record<string, number> = {};
 
-  const lines = (text || "").split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const supplier = firstMatch(text, [
+    /(?:^|\s)sprzedawca\s+((?:myORLEN|ORLEN)[^\n]{2,100}?)(?=\s+NIP\s*:|\s+NIP\b)/i,
+    /wystawca\s+([^\n]{2,100}?)(?=\s+sprzedawca\b)/i,
+  ]) || null;
+  pola.dostawca = field(supplier);
+  pola.sprzedawca = field(supplier);
+  if (!supplier) wymagająUwagi.push("sprzedawcę");
 
-  // Sprzedawca / dostawca
-  const dostawca = pole(lines.length ? lines[0] : null, true);
-  pola.dostawca = dostawca;
-  pola.sprzedawca = dostawca;
-  if (!dostawca.value) wymagająUwagi.push("sprzedawcę");
+  pola.nip = nipZTekstu(text);
+  if (!pola.nip.value) wymagająUwagi.push("NIP sprzedawcy");
 
-  // NIP sprzedawcy
-  const nip = nipZTekstu(text);
-  pola.nip = nip;
-  if (!nip.value) wymagająUwagi.push("NIP sprzedawcy");
+  const invoiceNo = firstMatch(text, [
+    /faktura\s*(?:vat)?\s*nr\s*([A-Z0-9][A-Z0-9\/-]{5,})/i,
+    /numer\s+faktury\s*[:#]?\s*([A-Z0-9][A-Z0-9\/-]{5,})/i,
+  ]);
+  pola.numerDokumentu = field(invoiceNo);
+  pola.numerFaktury = field(invoiceNo);
+  if (!invoiceNo) wymagająUwagi.push("numer faktury");
 
-  // Numer dokumentu / faktury
-  const numer = numerDokumentuZTekstu(text);
-  pola.numerDokumentu = numer;
-  pola.numerFaktury = numer;
-  if (!numer.value) wymagająUwagi.push("numer faktury");
+  const issueDate = getDate(text, "z dnia|data wystawienia");
+  const saleDate = getDate(text, "data sprzedaży");
+  pola.data = field(issueDate || saleDate);
+  pola.dataWystawienia = field(issueDate || saleDate);
+  pola.dataSprzedazy = field(saleDate || issueDate);
+  const dueDate = getDate(text, "termin płatności");
+  pola.terminPłatności = field(dueDate);
 
-  // Daty – wystawienia i sprzedaży
-  const data = dataZTekstu(text);
-  pola.data = data;
-  pola.dataWystawienia = data;
-  if (!data.value) wymagająUwagi.push("datę wystawienia");
+  // Wiersz podsumowania VAT zawiera kolejno netto, VAT i brutto.
+  const summary = text.match(/sprzedaż\s+ogółem\s+(\d+[.,]\d{2})\s+(\d+[.,]\]\d{2}|\d+[.,]\d{2})\s+(\d+[.,]\d{2})/i);
+  const summaryFixed = summary || text.match(/sprzedaż\s+ogółem\s+(\d+[.,]\d{2})\s+(\d+[.,]\d{2})\s+(\d+[.,]\d{2})/i);
+  let netto = summaryFixed ? amount(summaryFixed[1]) : null;
+  let vat = summaryFixed ? amount(summaryFixed[2]) : null;
+  let brutto = summaryFixed ? amount(summaryFixed[3]) : null;
 
-  const dataSprzedazyMatch =
-    (text || "").match(/data[^\d]{0,40}(sprzedaży|wykonania|dostawy)[^\d]{0,40}(\d{1,2}[.\/-]\d{1,2}[.\/-]\d{2,4})/i) ||
-    (text || "").match(/(\d{1,2}[.\/-]\d{1,2}[.\/-]\d{2,4})[^\d]{0,40}(sprzedaży|wykonania|dostawy)/i);
-  const dataSprzedazy = dataSprzedazyMatch ? pole(dataSprzedazyMatch[dataSprzedazyMatch.length - 1], false) : pole(null, false);
-  pola.dataSprzedazy = dataSprzedazy;
-
-  // Termin płatności
-  const termMatch = (text || "").match(/termin[^\d]{0,40}płatności[^\d]{0,40}(\d{1,2}[.\/-]\d{1,2}[.\/-]\d{2,4})/i);
-  pola.terminPłatności = pole(termMatch ? termMatch[1] : null, false);
-
-  // Kwoty – netto, VAT, brutto
-  const kwotaNetto = findAmountAfter(text, /netto/i);
-  const vatKwota = findAmountAfter(text, /vat/i);
-  const kwotaBrutto = findAmountAfter(text, /brutto|razem|do zapł|suma/i);
-
-  const fallbackKwota = kwotaZTekstu(text);
-  if (kwotaBrutto == null && fallbackKwota.value != null) {
-    pola.brutto = pole(fallbackKwota.value, false);
-    pola.kwota = fallbackKwota;
-  } else {
-    pola.brutto = pole(kwotaBrutto, false);
-    pola.kwota = pole(kwotaBrutto ?? null, false);
+  if (netto == null) {
+    const m = text.match(/razem\s+sprzedaż[^\d]{0,100}(\d+[.,]\d{2})/i);
+    netto = m ? amount(m[1]) : null;
   }
-
-  pola.netto = pole(kwotaNetto, false);
-  pola.vat = pole(vatKwota, false);
-
-  // Kwota pozostała do zapłaty
-  const pozostaleMatch = (text || "").match(/pozostał[^\d]{0,40}?(\d+[.,]\\d{1,4})/i) ||
-    (text || "").match(/do zapłaty[^\d]{0,40}?(\d+[.,]\\d{1,4})/i);
-  const pozostale = pozostaleMatch ? parseAmountToken(pozostaleMatch[1]) : null;
-  pola.pozostaleDoZaplaty = pole(pozostale, false);
-
-  if (!dostawca.value || !data.value || !pola.brutto.value) {
-    wymagająUwagi.push("sprzedawcę, datę lub kwotę");
+  if (brutto == null) {
+    const m = firstMatch(text, [
+      /łącznie\s+do\s+zapłaty\s*:?\s*(\d+[.,]\d{2})/i,
+      /do\s+zapłaty\s*:?\s*(\d+[.,]\d{2})/i,
+      /wartość\s+do\s+zapłaty\s*:?\s*(\d+[.,]\d{2})/i,
+    ]);
+    brutto = amount(m);
   }
+  if (vat == null && netto != null && brutto != null) vat = Math.round((brutto - netto) * 100) / 100;
+
+  const dueAmountText = firstMatch(text, [
+    /pozostało\s+do\s+zapłaty\s*:?\s*(\d+[.,]\d{2})/i,
+    /do\s+zapłaty\s*:?\s*(\d+[.,]\]\d{2}|\d+[.,]\d{2})/i,
+    /łącznie\s+do\s+zapłaty\s*:?\s*(\d+[.,]\d{2})/i,
+  ]);
+  const dueAmount = amount(dueAmountText) ?? brutto;
+
+  pola.netto = field(netto);
+  pola.vat = field(vat);
+  pola.brutto = field(brutto);
+  pola.kwota = field(brutto);
+  pola.pozostaleDoZaplaty = field(dueAmount);
+
+  const items = parseUtilityItems(text);
+  pola.items = field(items);
+  pola.sumaPozycjiNetto = field(items.length ? Math.round(items.reduce((s, x) => s + x.wartość, 0) * 100) / 100 : null);
+
+  if (!supplier || !issueDate || brutto == null) wymagająUwagi.push("sprzedawcę, datę lub kwotę");
+  if (netto == null || vat == null) wymagająUwagi.push("kwoty netto lub VAT");
+  if (!dueDate) wymagająUwagi.push("termin płatności");
 
   return {
     typ: "Faktura/rachunek" as DocumentType,
     pola,
     wymagająUwagi: [...new Set(wymagająUwagi)],
-    surowyTekst: text,
+    surowyTekst: input,
     pageSources,
   };
 }
