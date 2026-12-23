@@ -5,6 +5,7 @@
 
 import { createContext, useContext, useEffect, useState, useCallback, ReactNode, useMemo, createElement } from "react";
 import { dbService, type StorageMode, type EntityKind, subscribeToasts, successToast, errorToast, currentMode, setStorageMode, exportAllData, exportAllDataOnline, importJsonDataLocal, importJsonDataOnline, validateImportSchema, checkFirebaseAvailability, COLLECTIONS } from "./db";
+import { generateSecureId } from "./secureId";
 import { subscribeAllBankTransactions, subscribeSyncMetadata, bankTransactionToNotatnikTransaction } from "./bankData";
 import type {
   Transaction, Document, ReceiptItem, RecurringTemplate, Obligation, Warranty,
@@ -89,8 +90,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       try {
         let bankUnsub: (() => void) | null = null;
 
-        bankUnsub = subscribeAllBankTransactions((transactions) => {
-          const converted = transactions.map((bt: any) => bankTransactionToNotatnikTransaction(bt));
+        bankUnsub = subscribeAllBankTransactions(async (transactions) => {
+          const converted = await Promise.all(
+            transactions.map(async (bt) => {
+              const safeId = await generateSecureId(bt.signature || bt.id || "");
+              return bankTransactionToNotatnikTransaction(bt, safeId);
+            })
+          );
 
           setData((d) => ({
             ...d,

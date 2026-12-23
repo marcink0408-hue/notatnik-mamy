@@ -18,6 +18,7 @@ import {
   deduplicateTransactions, computeKPI, bankTransactionToTransaction,
   fmtDatePL, formatPLN as formatPLNParser,
 } from "@/lib/bankParser";
+import { generateSecureId } from "@/lib/secureId";
 import {
   DEFAULT_PERMANENT_RULES, DEFAULT_PATTERN_RULES, DEFAULT_RULES,
 } from "@/lib/bankRules";
@@ -110,15 +111,26 @@ export default function BankZestawienia() {
         return r;
       });
 
-      const existingSigs = new Set(bankTx.map((t: any) => t.signature).filter(Boolean));
+      const existingSigs = new Set(
+        bankTx
+          .map((t: any) => t.signature || t.sourceSignature)
+          .filter(Boolean)
+      );
       const { newRows } = deduplicateTransactions(existingSigs ? [] : [], classified);
       allIncoming.push(...newRows);
     }
 
     for (const bt of allIncoming) {
-      const tx = bankTransactionToTransaction(bt, bt.signature || `${bt.data}-${bt.contractorRaw}-${bt.title}`);
+      const safeId = await generateSecureId(bt.signature || `${bt.data}-${bt.contractorRaw}-${bt.title}`);
+      const tx = bankTransactionToTransaction(bt, safeId);
       try {
-        const exists = bankTx.find((t: any) => t.signature === bt.signature);
+        // Rozpoznaj istniejący rekord po oryginalnej sygnaturze (sourceSignature lub signature)
+        const exists = bankTx.find(
+          (t: any) =>
+            t.sourceSignature === bt.signature ||
+            t.signature === bt.signature ||
+            t.id === bt.signature
+        );
         if (exists) {
           await update("transactions", exists.id, tx as any);
         } else {

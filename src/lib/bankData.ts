@@ -245,8 +245,11 @@ export async function getAvailableBanks(): Promise<string[]> {
 
 // ---------- Konwersja BankTransaction -> Notatnik Transaction ----------
 export function bankTransactionToNotatnikTransaction(bt: BankTransaction, id?: string): any {
+  const secureId = id || bt.id || bt.signature || "";
   return {
-    id: id || bt.id || bt.signature || "",
+    id: secureId,
+    // Oryginalna sygnatura z ZESTAWIENIA zachowana jako pole danych – nie jest kluczem Firebase
+    sourceSignature: bt.signature,
     data: bt.dateISO ? bt.dateISO.slice(0, 10) : (bt.date || ""),
     kwota: Math.abs(bt.amount || 0),
     kierunek: (bt.amount || 0) < 0 ? "wydatek" : "przychód",

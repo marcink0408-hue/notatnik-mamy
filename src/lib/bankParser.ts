@@ -389,6 +389,8 @@ export function computeKPI(rows: BankTransaction[]) {
 export function bankTransactionToTransaction(bt: BankTransaction, id: string) {
   return {
     id,
+    // Oryginalna sygnatura zachowana jako pole danych – nie jest używana jako klucz Firebase
+    sourceSignature: bt.signature,
     data: bt.data,
     kwota: Math.abs(bt.kwota),
     kierunek: bt.kierunek,
