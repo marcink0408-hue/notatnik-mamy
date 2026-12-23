@@ -59,13 +59,13 @@ export function enhance(type: string, text: string, base: any) {
   const date = (l: RegExp[]) => labelled(lines, l, datesIn);
   const total = money([/do zapłaty/i, /suma\s*(pln|:|\d)/i, /razem brutto|wartość brutto|kwota brutto/i, /razem|ogółem/i, /kwota/i]);
   const issued = date([/data wystawienia/i, /data sprzedaży/i, /z dnia/i]) ?? datesIn(text)[0] ?? null;
-  const sellerLabel = lines.findIndex((l) => /\\bsprzedawca\\b/i.test(l));
-  const companyPattern = /([\\p{L}][\\p{L}\\p{N} .,&-]{2,100}?(?:sp\\.\\s*z\\s*o\\.?\\s*o\\.?|S\\.\\s*A\\.|sp\\.\\s*j\\.))/iu;
+  const sellerLabel = lines.findIndex((l) => /\bsprzedawca\b/i.test(l));
+  const companyPattern = /([\p{L}][\p{L}\p{N} .,&-]{2,100}?(?:sp\.\s*z\s*o\.?\s*o\.?|S\.\s*A\.|sp\.\s*j\.))/iu;
   const sellerCandidates = sellerLabel >= 0 ? lines.slice(sellerLabel, sellerLabel + 5) : [];
-  const seller = sellerCandidates.map((l) => l.replace(/^.*?\\bsprzedawca\\b\\s*/i, "").trim()).map((l) => l.match(companyPattern)?.[1]?.trim() || "").find(Boolean)
+  const seller = sellerCandidates.map((l) => l.replace(/^.*?\bsprzedawca\b\s*/i, "").trim()).map((l) => l.match(companyPattern)?.[1]?.trim() || "").find(Boolean)
     ?? lines.find((l, i) => i < 12 && companyPattern.test(l))?.match(companyPattern)?.[1]?.trim()
-    ?? lines.find((l, i) => i < 8 && /\\b(?:sklep|market|firma)\\b/i.test(l)) ?? null;
-  const number = text.match(/(?:numer\\s+faktury|faktura\\s*(?:vat)?\\s*(?:nr|numer)|rachunek\\s*(?:nr|numer)|umowa\\s*(?:nr|numer)|zamówienie\\s*(?:nr|numer))\\s*[:#]?\\s*([A-Z0-9][A-Z0-9/_-]{5,})/i)?.[1] ?? null;
+    ?? lines.find((l, i) => i < 8 && /\b(?:sklep|market|firma)\b/i.test(l)) ?? null;
+  const number = text.match(/(?:numer\s+faktury|faktura\s*(?:vat)?\s*(?:nr|numer)|rachunek\s*(?:nr|numer)|umowa\s*(?:nr|numer)|zamówienie\s*(?:nr|numer))\s*[:#]?\s*([A-Z0-9][A-Z0-9/_-]{5,})/i)?.[1] ?? null;
   const due = date([/termin płatności/i, /płatne do/i, /zapłaty do/i]);
   const pola: any = { ...base.pola };
   const fill = (key: string, value: any, force = false) => {
