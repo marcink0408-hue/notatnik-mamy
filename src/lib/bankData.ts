@@ -123,6 +123,29 @@ export async function getAllBankTransactions(bank?: string): Promise<BankTransac
   return result;
 }
 
+// ---------- Subskrypcja wszystkich transakcji bankowych (płaska struktura) ----------
+
+export type AllBankTransactionsListener = (transactions: BankTransaction[], metadata: { total: number; lastUpdate: string | null }) => void;
+
+export function subscribeAllBankTransactions(
+  callback: AllBankTransactionsListener
+): () => void {
+  const r = ref(db, bankPath("transactions"));
+  const unsubscribe = onValue(r, (snapshot: DataSnapshot) => {
+    const data = snapshot.val() ?? {};
+    const entries: BankTransaction[] = Object.entries(data).map(([key, val]: any) => ({
+      id: key,
+      ...val,
+    })) as BankTransaction[];
+    entries.sort(
+      (a, b) =>
+        String(b.dateISO || b.date || "").localeCompare(String(a.dateISO || a.date || ""))
+    );
+    callback(entries, { total: entries.length, lastUpdate: new Date().toISOString() });
+  });
+  return () => off(r, "value", unsubscribe as any);
+}
+
 // ---------- Subskrypcja w czasie rzeczywistym (dla pojedynczego banku, ograniczona) ----------
 export type BankTransactionsListener = (transactions: BankTransaction[], metadata: { total: number; lastUpdate: string | null }) => void;
 
@@ -211,7 +234,13 @@ export function subscribeBankContractors(callback: (contractors: Record<string, 
 export async function getAvailableBanks(): Promise<string[]> {
   const snap = await get(ref(db, bankPath("transactions")));
   if (!snap.exists()) return [];
-  return Object.keys(snap.val() ?? {});
+  const data = snap.val() ?? {};
+  const banks = new Set<string>();
+  for (const val of Object.values(data)) {
+    const v = val as any;
+    if (v && v.bank) banks.add(v.bank);
+  }
+  return Array.from(banks).sort();
 }
 
 // ---------- Konwersja BankTransaction -> Notatnik Transaction ----------

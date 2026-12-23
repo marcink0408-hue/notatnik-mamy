@@ -5,7 +5,7 @@
 
 import { createContext, useContext, useEffect, useState, useCallback, ReactNode, useMemo, createElement } from "react";
 import { dbService, type StorageMode, type EntityKind, subscribeToasts, successToast, errorToast, currentMode, setStorageMode, exportAllData, exportAllDataOnline, importJsonDataLocal, importJsonDataOnline, validateImportSchema, checkFirebaseAvailability, COLLECTIONS } from "./db";
-import { getAvailableBanks, subscribeBankTransactions, bankTransactionToNotatnikTransaction } from "./bankData";
+import { subscribeAllBankTransactions, subscribeSyncMetadata, bankTransactionToNotatnikTransaction } from "./bankData";
 import type {
   Transaction, Document, ReceiptItem, RecurringTemplate, Obligation, Warranty,
   BudgetSnapshot, ProductAlias, ChangelogEntry, StoredEntity, OcrStoreTemplate,
@@ -87,47 +87,34 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     let bankResolved = false;
     const loadBankData = async () => {
       try {
-        const banks = await getAvailableBanks();
-        const bankUnsubs: (() => void)[] = [];
-        let allBankTx: any[] = [];
-        let banksResolved = 0;
+        let bankUnsub: (() => void) | null = null;
 
-        if (banks.length === 0) {
-          setBankLoading(false);
-          return;
-        }
+        bankUnsub = subscribeAllBankTransactions((transactions) => {
+          const converted = transactions.map((bt: any) => bankTransactionToNotatnikTransaction(bt));
 
-        banks.forEach((bank) => {
-          const unsub = subscribeBankTransactions(bank, (transactions, meta) => {
-            banksResolved++;
-            const converted = transactions.map((bt: any) => bankTransactionToNotatnikTransaction(bt));
-            allBankTx = allBankTx.filter((t) => t.bankSourceName !== bank);
-            allBankTx = [...allBankTx, ...converted];
+          setData((d) => ({
+            ...d,
+            transactions: [
+              ...d.transactions.filter((t: any) => !t.bankSource),
+              ...converted,
+            ],
+          }));
 
-            setData((d) => ({
-              ...d,
-              transactions: [
-                ...d.transactions.filter((t: any) => !t.bankSource),
-                ...allBankTx,
-              ],
-            }));
-
-            if (banksResolved >= banks.length) {
-              setBankLoading(false);
-              bankResolved = true;
-            }
-          });
-          bankUnsubs.push(unsub);
+          if (!bankResolved) {
+            setBankLoading(false);
+            bankResolved = true;
+          }
         });
 
         // Subskrybuj metadata synchronizacji
-        const { subscribeSyncMetadata } = await import("./bankData");
         const metaUnsub = subscribeSyncMetadata((meta) => {
           if (meta) setBankSyncStatus({ lastSync: meta.lastSync, transactionCount: meta.transactionCount, status: meta.status });
         });
-        bankUnsubs.push(metaUnsub);
 
-        return () => { bankUnsubs.forEach((u) => u()); };
+        return () => {
+          if (bankUnsub) bankUnsub();
+          metaUnsub();
+        };
       } catch (e) {
         console.error("[Notatnik] Błąd ładowania danych bankowych:", e);
         setBankLoading(false);
