@@ -97,6 +97,9 @@ function detectSeparator(headerLine: string): string {
   const sc = headerLine.split(";").length;
   const co = headerLine.split(",").length;
   const tb = headerLine.split("\t").length;
+  if (tb > sc && tb > co) return "\t";
+  return sc > co ? ";" : ",";
+}
 
 export function parseCsvText(text: string, fileName: string): { rows: BankTransaction[]; info: { name: string; rows: number; noDateCount: number } } {
   const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
