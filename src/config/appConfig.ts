@@ -19,6 +19,10 @@ export const NAV_ITEMS = [
   { path: "/umowy", label: "Umowy i kredyty", icon: "file-text" },
   { path: "/budzet", label: "Budżet", icon: "save" },
   { path: "/budzet-historia", label: "Historia budżetu", icon: "clock" },
+  { path: "/zestawienia", label: "Zestawienia bankowe", icon: "bar-chart-2" },
+  { path: "/transfer-rodzinny", label: "Transfer rodzinny", icon: "users" },
+  { path: "/bank-audyt", label: "Audyt bankowy", icon: "alert-circle" },
+  { path: "/bank-reguly", label: "Reguły bankowe", icon: "file-text" },
 ] as const;
 
 export type NavItem = (typeof NAV_ITEMS)[number];

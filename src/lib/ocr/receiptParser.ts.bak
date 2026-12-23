@@ -1,0 +1,369 @@
+﻿// Notatnik Mamy â€“ parser paragonĂłw z wykorzystaniem Overlay (wspĂłĹ‚rzÄ™dne OCR.space).
+// Grupuje sĹ‚owa w wiersze na podstawie wspĂłĹ‚rzÄ™dnej Top i Height, zachowuje kolejnoĹ›Ä‡ produktĂłw,
+// oddziela nagĹ‚Ăłwek, sekcje VAT, rabaty i stopkÄ™ pĹ‚atnoĹ›ci.
+
+import type { OcrWord, OcrOverlay, OcrParsedResult, ReceiptItemOcr, ReceiptHeaderOcr } from "./receiptTypes";
+import { findAmountsPL, findDatesISO, parseAmountPL } from "@/utils/format";
+
+import { applyStoreCorrections } from "./storeProfiles";
+
+const SUMA_KEYWORDS = [
+  /do\s*zapĹ‚/i,
+  /do\s*zapĹ‚ac/i,
+  /razem/i,
+  /suma\s*pln/i,
+  /suma/i,
+  /total/i,
+  /naleĹĽn/i,
+];
+
+const SKIP_LINE_KEYWORDS = [
+  /nip/i, /data/i, /godzina/i, /kasjer/i, /kasa\s/i, /fiskal/i,
+  /podatek|vat/i, /sprzedaĹĽ/i, /gotĂłw|karta|blik|przelew/i,
+  /reszta/i, /terminal/i, /kwota/i,
+];
+
+function groupWordsIntoLines(overlay: OcrOverlay | undefined): { text: string; top: number; height: number; words: OcrWord[] }[] {
+  if (!overlay?.Lines?.length) return [];
+
+  const allWords: OcrWord[] = overlay.Lines.flatMap((line) => line.Words || []);
+  if (allWords.length === 0) return [];
+
+  allWords.sort((a, b) => a.Top - b.Top || a.Left - b.Left);
+
+  const rows: { text: string; top: number; height: number; words: OcrWord[] }[] = [];
+
+  for (const word of allWords) {
+    let placed = false;
+    for (const row of rows) {
+      const halfHeight = Math.max(row.height, word.Height) / 2;
+      if (Math.abs(word.Top - row.top) <= halfHeight + 4) {
+        row.words.push(word);
+        row.top = Math.min(row.top, word.Top);
+        row.height = Math.max(row.height, word.Height);
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) {
+      rows.push({
+        text: word.WordText,
+        top: word.Top,
+        height: word.Height,
+        words: [word],
+      });
+    }
+  }
+
+  for (const row of rows) {
+    row.words.sort((a, b) => a.Left - b.Left);
+    row.text = row.words.map((w) => w.WordText).join(" ");
+  }
+
+  rows.sort((a, b) => a.top - b.top);
+
+  return rows;
+}
+
+function isHeaderFooterLine(text: string): boolean {
+  const low = text.toLowerCase();
+  if (SKIP_LINE_KEYWORDS.some((re) => re.test(low))) return true;
+  if (/^\d{1,2}[.\/-]\d{1,2}[.\/-]\d{2,4}/.test(text)) return true;
+  if (/^\d{1,2}:\d{2}/.test(text)) return true;
+  if (/NIP/i.test(text)) return true;
+  return false;
+}
+
+function extractNip(text: string): string | null {
+  const patterns = [
+    /NIP\s*[:]?\s*(\d{2}[\s\-]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2}|\d{10})/i,
+    /\b(\d{3}[\s\-]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2})\b/,
+  ];
+  for (const re of patterns) {
+    const m = text.match(re);
+    if (m) {
+      const norm = m[m.length - 1].replace(/[\s\-]/g, "");
+      if (norm.length === 10) return norm;
+    }
+  }
+  return null;
+}
+
+function extractDate(text: string): string | null {
+  const dates = findDatesISO(text);
+  if (dates.length) return dates[0];
+  return null;
+}
+
+function extractTotal(lines: { text: string; top: number }[]): number | null {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const low = lines[i].text.toLowerCase();
+    if (SUMA_KEYWORDS.some((re) => re.test(low))) {
+      const amounts = findAmountsPL(lines[i].text);
+      if (amounts.length > 0) {
+        return amounts[amounts.length - 1];
+      }
+    }
+  }
+  return null;
+}
+
+function extractStore(lines: { text: string; top: number }[]): string | null {
+  for (const line of lines.slice(0, 4)) {
+    if (isHeaderFooterLine(line.text)) continue;
+    if (line.text.length >= 2 && line.text.length <= 60 && /[a-zÄ…Ä‡Ä™Ĺ‚Ĺ„ĂłĹ›ĹşĹĽA-ZÄ„Ä†ÄĹĹĂ“ĹšĹąĹ»]/.test(line.text)) {
+      return line.text.trim();
+    }
+  }
+  return null;
+}
+
+export function parseOcrSpaceOverlay(
+  ocrResult: OcrParsedResult,
+  nipHint?: string | null
+): {
+  header: ReceiptHeaderOcr;
+  items: ReceiptItemOcr[];
+  needsReview: string[];
+  checks: Array<{ ok: boolean; message: string }>;
+  storeProfileMatched: boolean;
+} {
+  const needsReview: string[] = [];
+  const checks: Array<{ ok: boolean; message: string }> = [];
+  const rawText = ocrResult.ParsedText || "";
+
+  const nip = nipHint || extractNip(rawText);
+  const { correctedText, applied: storeMatched } = applyStoreCorrections(rawText, nip);
+
+  const rows = groupWordsIntoLines(ocrResult.Overlay);
+
+  let lines: { text: string; top: number }[];
+  if (rows.length === 0) {
+    const textLines = (correctedText || rawText).split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0);
+    lines = textLines.map((t, i) => ({ text: t, top: i * 20 }));
+  } else {
+    lines = rows.map((r) => ({ text: r.text, top: r.top }));
+  }
+
+  const sklep = extractStore(lines);
+  const data = extractDate(rawText);
+
+  const header: ReceiptHeaderOcr = {
+    sklep: sklep || "",
+    nip,
+    data,
+    numerDokumentu: null,
+    suma: null,
+    metodaPĹ‚atnoĹ›ci: null,
+  };
+
+  if (!sklep) needsReview.push("sprzedawcÄ™ (sklep)");
+  if (!nip) needsReview.push("NIP");
+  if (!data) needsReview.push("datÄ™");
+
+  const sumaParagonu = extractTotal(lines);
+  header.suma = sumaParagonu;
+  if (!sumaParagonu) needsReview.push("sumÄ™ koĹ„cowÄ…");
+
+  const PRODUCT_SEGMENT_RE =
+  /(?<name>[A-ZÄ„Ä†ÄĹĹĂ“ĹšĹąĹ»][A-ZÄ„Ä†ÄĹĹĂ“ĹšĹąĹ»0-9 ,.&\-()'â€™]+?)\s+(?<qty>\d+[.,]\d+|\d+)\s*[Ă—x\*]\s*(?<price>\d+[.,]\d{1,4})\s*(?:zĹ‚|pln)?\s*=\s*(?<total>\d+[.,]\d{1,4})\s*(?:zĹ‚|pln)?/gi;
+
+const PRODUCT_NO_EQ_RE =
+  /(?<name>[A-ZÄ„Ä†ÄĹĹĂ“ĹšĹąĹ»][A-ZÄ„Ä†ÄĹĹĂ“ĹšĹąĹ»0-9 ,.&\-()'â€™]+?)\s+(?<qty>\d+[.,]\d+|\d+)\s+(?:kg|szt|szt\.\s?)?\s+(?<price>\d+[.,]\d{1,4})\s+(?<total>\d+[.,]\d{1,4})/gi;
+
+const ADRES_RE = /^ul\.\s|^al\.\s|^pl\.\s|\d{2}-\d{3}/;
+const NIP_RE = /\b\d{2}[\s\-]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2}\b|\b\d{10}\b/;
+const TECH_ID_RE = /\b[A-F0-9]{20,}\b/;
+const VAT_CTX_RE = /(podatek|vat|sprzedaĹĽ|opodatkowan|ptu|sp\.op\.c)/i;
+
+function isNonProductOcr(text: string): boolean {
+  const t = text.trim();
+  if (!t) return true;
+  if (ADRES_RE.test(t)) return true;
+  if (NIP_RE.test(t) && t.length < 40) return true;
+  if (TECH_ID_RE.test(t)) return true;
+  if (VAT_CTX_RE.test(t) && !PRODUCT_SEGMENT_RE.test(t) && !PRODUCT_NO_EQ_RE.test(t)) return true;
+  if (/^(razem|suma|do zapĹ‚|total|naleĹĽn|nip|data|godzina|nr|numer|kasjer|kasa|fiskal|reszta|zwrot|bon|paragon|terminal|transakcja|kwota)/i.test(t.toLowerCase())) return true;
+  return false;
+}
+
+function cleanOcrLine(line: string): string {
+  return line
+    .replace(/[\x00-\x1f]+/g, " ")
+    .replace(/[|â€˘Â·Â¶Â¦]+/g, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+function segmentItemsOcr(lines: { text: string; top: number }[]): ReceiptItemOcr[] {
+  const items: ReceiptItemOcr[] = [];
+
+  for (const lineObj of lines) {
+    const line = cleanOcrLine(lineObj.text);
+    if (!line) continue;
+
+    let lastIndex = 0;
+    let foundAny = false;
+    let match: RegExpExecArray | null;
+
+    PRODUCT_SEGMENT_RE.lastIndex = 0;
+    PRODUCT_NO_EQ_RE.lastIndex = 0;
+
+    while ((match = PRODUCT_SEGMENT_RE.exec(line))) {
+      foundAny = true;
+      lastIndex = PRODUCT_SEGMENT_RE.lastIndex;
+
+      const nazwa = cleanOcrLine(match.groups!.name);
+      if (!nazwa || nazwa.length < 2 || !/[a-zÄ…Ä‡Ä™Ĺ‚Ĺ„ĂłĹ›ĹşĹĽ]/i.test(nazwa)) continue;
+      const iloĹ›Ä‡ = parseAmountPL(match.groups!.qty) || 1;
+      const cena = parseAmountPL(match.groups!.price) || 0;
+      const wartoĹ›Ä‡ = parseAmountPL(match.groups!.total) || 0;
+      if (iloĹ›Ä‡ <= 0 || cena <= 0 || wartoĹ›Ä‡ <= 0) continue;
+      const needsReview = Math.abs(iloĹ›Ä‡ * cena - wartoĹ›Ä‡) > Math.max(0.01, wartoĹ›Ä‡ * 0.05);
+      items.push({
+        nazwa,
+        iloĹ›Ä‡,
+        jednostka: null,
+        cena,
+        wartoĹ›Ä‡,
+        surowyWiersz: match[0],
+        surowyTekstOcr: line,
+        skorygowana: false,
+        needsReview,
+        pewnoĹ›Ä‡: needsReview ? "niska" : "wysoka",
+        kategoria: "Inne",
+      });
+    }
+
+    if (!foundAny) {
+      PRODUCT_NO_EQ_RE.lastIndex = 0;
+      while ((match = PRODUCT_NO_EQ_RE.exec(line))) {
+        foundAny = true;
+        lastIndex = PRODUCT_NO_EQ_RE.lastIndex;
+
+        const nazwa = cleanOcrLine(match.groups!.name);
+        if (!nazwa || nazwa.length < 2 || !/[a-zÄ…Ä‡Ä™Ĺ‚Ĺ„ĂłĹ›ĹşĹĽ]/i.test(nazwa)) continue;
+        const iloĹ›Ä‡ = parseAmountPL(match.groups!.qty) || 1;
+        const cena = parseAmountPL(match.groups!.price) || 0;
+        const wartoĹ›Ä‡ = parseAmountPL(match.groups!.total) || 0;
+        if (iloĹ›Ä‡ <= 0 || cena <= 0 || wartoĹ›Ä‡ <= 0) continue;
+        const needsReview = Math.abs(iloĹ›Ä‡ * cena - wartoĹ›Ä‡) > Math.max(0.01, wartoĹ›Ä‡ * 0.05);
+        items.push({
+          nazwa,
+          iloĹ›Ä‡,
+          jednostka: null,
+          cena,
+          wartoĹ›Ä‡,
+          surowyWiersz: match[0],
+          surowyTekstOcr: line,
+          skorygowana: false,
+          needsReview,
+          pewnoĹ›Ä‡: needsReview ? "niska" : "Ĺ›rednia",
+          kategoria: "Inne",
+        });
+      }
+    }
+  }
+
+  return items;
+}
+
+const items: ReceiptItemOcr[] = segmentItemsOcr(lines);
+
+  const sumaPozycji = items.reduce((a, it) => a + it.wartoĹ›Ä‡, 0);
+  const diff = sumaParagonu ? Math.abs(sumaPozycji - sumaParagonu) : null;
+
+  if (items.length && sumaParagonu != null) {
+    const tolerance = Math.max(0.02, sumaParagonu * 0.02);
+    if (diff! > tolerance) {
+      checks.push({
+        ok: false,
+        message: `Suma pozycji (${sumaPozycji.toFixed(2)} zĹ‚) rĂłĹĽni siÄ™ od sumy paragonu (${sumaParagonu.toFixed(2)} zĹ‚) â€“ sprawdĹş rozpoznane produkty.`,
+      });
+      needsReview.push("sumÄ™ (niezgodnoĹ›Ä‡ z pozycjami)");
+    } else {
+      checks.push({ ok: true, message: `Suma pozycji zgadza siÄ™ z sumÄ… koĹ„cowÄ… (${sumaParagonu.toFixed(2)} zĹ‚).` });
+    }
+  } else if (!items.length && sumaParagonu) {
+    checks.push({ ok: false, message: "Nie wykryto pozycji paragonu â€“ wpisz je rÄ™cznie przed zapisaniem." });
+    needsReview.push("pozycje");
+  }
+
+  return {
+    header,
+    items,
+    needsReview: [...new Set(needsReview)],
+    checks,
+    storeProfileMatched: storeMatched,
+  };
+}
+
+export function parseOcrSpaceFallback(
+  parsedText: string,
+  nipHint?: string | null
+): {
+  header: ReceiptHeaderOcr;
+  items: ReceiptItemOcr[];
+  needsReview: string[];
+  checks: Array<{ ok: boolean; message: string }>;
+  storeProfileMatched: boolean;
+} {
+  const lines = parsedText
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l.length > 0)
+    .map((t, i) => ({ text: t, top: i * 20 }));
+
+  const nip = nipHint || extractNip(parsedText);
+  const { correctedText, applied: storeMatched } = applyStoreCorrections(parsedText, nip);
+
+  const sklep = extractStore(lines);
+  const data = extractDate(correctedText);
+  const sumaParagonu = extractTotal(lines);
+
+  const header: ReceiptHeaderOcr = {
+    sklep: sklep || "",
+    nip,
+    data,
+    numerDokumentu: null,
+    suma: sumaParagonu,
+    metodaPĹ‚atnoĹ›ci: null,
+  };
+
+  const needsReview: string[] = [];
+  if (!sklep) needsReview.push("sprzedawcÄ™ (sklep)");
+  if (!nip) needsReview.push("NIP");
+  if (!data) needsReview.push("datÄ™");
+  if (!sumaParagonu) needsReview.push("sumÄ™ koĹ„cowÄ…");
+
+  const items: ReceiptItemOcr[] = segmentItemsOcr(lines);
+
+  const checks: Array<{ ok: boolean; message: string }> = [];
+  const sumaPozycji = items.reduce((a, it) => a + it.wartoĹ›Ä‡, 0);
+  const diff = sumaParagonu ? Math.abs(sumaPozycji - sumaParagonu) : null;
+
+  if (items.length && sumaParagonu != null) {
+    const tolerance = Math.max(0.02, sumaParagonu * 0.02);
+    if (diff! > tolerance) {
+      checks.push({
+        ok: false,
+        message: `Suma pozycji (${sumaPozycji.toFixed(2)} zĹ‚) rĂłĹĽni siÄ™ od sumy paragonu (${sumaParagonu.toFixed(2)} zĹ‚) â€“ sprawdĹş rozpoznane produkty.`,
+      });
+      needsReview.push("sumÄ™ (niezgodnoĹ›Ä‡ z pozycjami)");
+    } else {
+      checks.push({ ok: true, message: `Suma pozycji zgadza siÄ™ z sumÄ… koĹ„cowÄ… (${sumaParagonu.toFixed(2)} zĹ‚).` });
+    }
+  } else if (!items.length && sumaParagonu) {
+    checks.push({ ok: false, message: "Nie wykryto pozycji paragonu â€“ wpisz je rÄ™cznie przed zapisaniem." });
+    needsReview.push("pozycje");
+  }
+
+  return {
+    header,
+    items,
+    needsReview: [...new Set(needsReview)],
+    checks,
+    storeProfileMatched: storeMatched,
+  };
+}
+

@@ -1,8 +1,88 @@
 {
   "rules": {
     "notatnik_mamy": {
-      ".read": true,
-      ".write": true
+      ".read": false,
+      ".write": false,
+      "documents": {
+        ".read": true,
+        ".write": true,
+        "$documentId": {
+          ".read": true,
+          ".write": true
+        }
+      },
+      "transactions": {
+        ".read": true,
+        ".write": true,
+        "$transactionId": {
+          ".read": true,
+          ".write": true
+        }
+      },
+      "receiptItems": {
+        ".read": true,
+        ".write": true,
+        "$itemId": {
+          ".read": true,
+          ".write": true
+        }
+      },
+      "templates": {
+        ".read": true,
+        ".write": true,
+        "$templateId": {
+          ".read": true,
+          ".write": true
+        }
+      },
+      "obligations": {
+        ".read": true,
+        ".write": true,
+        "$obligationId": {
+          ".read": true,
+          ".write": true
+        }
+      },
+      "warranties": {
+        ".read": true,
+        ".write": true,
+        "$warrantyId": {
+          ".read": true,
+          ".write": true
+        }
+      },
+      "aliases": {
+        ".read": true,
+        ".write": true,
+        "$aliasId": {
+          ".read": true,
+          ".write": true
+        }
+      },
+      "ocrStoreTemplates": {
+        ".read": true,
+        ".write": true,
+        "$templateId": {
+          ".read": true,
+          ".write": true
+        }
+      },
+      "budgetSnapshots": {
+        ".read": true,
+        ".write": true,
+        "$snapshotId": {
+          ".read": true,
+          ".write": true
+        }
+      },
+      "changelog": {
+        ".read": true,
+        ".write": true,
+        "$changelogId": {
+          ".read": true,
+          ".write": true
+        }
+      }
     }
   }
 }

@@ -11,19 +11,19 @@ import { ProgressBar } from "@/components/ui/ProgressBar";
 import { DocumentTypeSelector, ImportDocumentType } from "@/components/import/DocumentTypeSelector";
 import { MultiFileDropZone } from "@/components/import/MultiFileDropZone";
 import { DocumentVerificationModal } from "@/components/import/DocumentVerificationModal";
+import { recognizeFile } from "@/services/ocr";
+import { readPdfDocument } from "@/services/ocr/pdf";
 import { parseReceiptDocument, parseInvoiceDocument, parsePayslipDocument, parseWarrantyDocument, parseContractDocument, parseLoanDocument, parseOnlinePurchaseDocument } from "@/lib/parsers";
 import {
   optimizeImageForOcr,
   sendToOcrSpace,
-  extractAllResultsText,
-  type OcrSpaceResponse,
-  OcrSpaceError,
+  extractFirstResult,
   parseOcrSpaceOverlay,
+  type OcrSpaceResponse,
+  type ImageOptimizationProgress,
+  OcrSpaceError,
 } from "@/lib/ocr";
 import type { ParserResult } from "@/lib/parsers/base";
-import { enhance } from "@/lib/ocr/universalParser";
-import { pdfTextPages } from "@/lib/ocr/pdfText";
-import { persistDocument } from "@/lib/persistDocument";
 
 export interface PendingDocument {
   index: number;
@@ -101,78 +101,93 @@ export default function DocumentImport() {
     setPending((p) => p.filter((d) => d.index !== index));
   }, []);
 
-  // OCR.space pipeline dla wszystkich dokumentów i wszystkich stron PDF
-  const processFileWithOcrSpace = useCallback(async (
+  // OCR.space pipeline dla paragonów (obrazki)
+  const processReceiptWithOcrSpace = useCallback(async (
     file: File,
     fileIndex: number,
-    totalFiles: number,
-    parser: (text: string) => ParserResult
-  ): Promise<PendingDocument> => {
-    const reportProgress = (stage: string, percent: number) => {
-      setOcrSpaceStage(stage.includes("optymal") ? "optymalizacja" : stage.includes("wysył") ? "wysyłanie" : "analiza");
-      setOcrSpaceStageText(stage);
-      setProgress(percent);
-      setStatusText(`Plik ${fileIndex + 1} z ${totalFiles}: ${stage}…`);
+    totalFiles: number
+  ): Promise<PendingDocument | null> => {
+    const stageProgress = (p: ImageOptimizationProgress) => {
+      setOcrSpaceStage(p.stage as any);
+      setOcrSpaceStageText(p.message);
+      setProgress(p.percent);
+      setStatusText(`Plik ${fileIndex + 1} z ${totalFiles}: ${p.message}`);
     };
 
-    let uploadBlob: Blob = file;
-    let uploadName = file.name;
-    if (file.type.startsWith("image/")) {
-      setOcrSpaceStage("optymalizacja");
-      reportProgress("optymalizacja zdjęcia", 10);
-      uploadBlob = await optimizeImageForOcr(file, {
-        maxSizeBytes: 980 * 1024,
-        maxLongSide: 2600,
-        onProgress: (p) => reportProgress(p.message, p.percent),
-      });
-      uploadName = file.name.replace(/\.[^.]+$/, "") + ".jpg";
-      uploadBlob = new Blob([uploadBlob], { type: "image/jpeg" });
-    } else if (file.type === "application/pdf") {
-      reportProgress("przygotowanie wielostronicowego PDF", 15);
-    } else {
-      throw new OcrSpaceError("Nieobsługiwany format dokumentu.", "UNSUPPORTED_FILE");
-    }
+    setStatusText(`Plik ${fileIndex + 1} z ${totalFiles}: optymalizacja zdjęcia…`);
+    const optimizedBlob = await optimizeImageForOcr(file, {
+      maxSizeBytes: 900 * 1024,
+      maxLongSide: 1500,
+      onProgress: stageProgress,
+    });
 
-    const pdfPages = file.type === "application/pdf" ? await pdfTextPages(file).catch(() => []) : [];
-    const ocrSpaceResponse = pdfPages.length
-      ? ({ ParsedResults: pdfPages.map((ParsedText) => ({ ParsedText })) } as unknown as OcrSpaceResponse)
-      : await sendToOcrSpace(uploadBlob, { language: "pol", engine: "2", isOverlayRequired: true, isTable: true, scale: true, fileName: uploadName, onProgress: reportProgress });
+    setOcrSpaceStage("wysyłanie");
+    setOcrSpaceStageText("Wysyłanie do OCR.space…");
+    setStatusText(`Plik ${fileIndex + 1} z ${totalFiles}: wysyłanie do OCR.space…`);
+    setProgress(80);
 
-    const resultText = extractAllResultsText(ocrSpaceResponse);
-    if (!resultText.trim()) {
-      throw new OcrSpaceError("OCR.space nie rozpoznał tekstu na żadnej stronie dokumentu.", "NO_TEXT");
-    }
+    const ocrSpaceResponse = await sendToOcrSpace(optimizedBlob, {
+      language: "pol",
+      engine: "2",
+      isOverlayRequired: true,
+      isTable: true,
+      scale: true,
+      onProgress: (stage, percent) => {
+        setOcrSpaceStage("analiza" as any);
+        setOcrSpaceStageText(stage);
+        setProgress(percent);
+        setStatusText(`Plik ${fileIndex + 1} z ${totalFiles}: ${stage}…`);
+      },
+    });
 
-    reportProgress("analiza danych przez parser dokumentów", 92);
-    const type: ImportDocumentType = docType === "Paragon sklepowy" && /faktura/i.test(resultText) ? "Faktura/rachunek" : docType!;
-    let parsed: ParserResult = type === docType ? parser(resultText) : parseInvoiceDocument(resultText);
-    if (type === "Paragon sklepowy" && !pdfPages.length) {
-      const overlay = ocrSpaceResponse.ParsedResults.flatMap((page) => parseOcrSpaceOverlay(page).items);
-      if (overlay.length) parsed.pola.items = { value: overlay, pewność: "średnia" };
-    }
-    parsed = enhance(type, resultText, parsed);
-    const review = [...(parsed.wymagająUwagi || [])];
-    if (ocrSpaceResponse.ParsedResults.length > 1) {
-      reportProgress(`połączono tekst z ${ocrSpaceResponse.ParsedResults.length} stron PDF`, 96);
-    }
+    setOcrSpaceStage("gotowe");
+    setOcrSpaceStageText("Analiza paragonu zakończona");
+    setProgress(100);
+
+    const firstResult = extractFirstResult(ocrSpaceResponse);
+    const overlayResult = parseOcrSpaceOverlay(firstResult);
+
+    const resultText = firstResult.ParsedText || "";
+
+    const parsed: ParserResult = {
+      typ: docType!,
+      pola: {
+        sklep: { value: overlayResult.header.sklep, pewność: overlayResult.header.sklep ? "wysoka" : "niska" },
+        nip: { value: overlayResult.header.nip || null, pewność: overlayResult.header.nip ? "wysoka" : "niska" },
+        data: { value: overlayResult.header.data, pewność: overlayResult.header.data ? "wysoka" : "niska" },
+        suma: { value: overlayResult.header.suma, pewność: overlayResult.header.suma != null ? "wysoka" : "niska" },
+        numerDokumentu: { value: overlayResult.header.numerDokumentu, pewność: overlayResult.header.numerDokumentu ? "średnia" : "niska" },
+        płatność: { value: overlayResult.header.metodaPłatności, pewność: "średnia" },
+        items: {
+          value: overlayResult.items.map(it => ({
+            nazwa: it.nazwa,
+            ilość: it.ilość,
+            cena: it.cena,
+            wartość: it.wartość,
+            kategoria: it.kategoria,
+            pewność: it.pewność,
+            surowyWiersz: it.surowyWiersz,
+            needsReview: it.needsReview,
+          })),
+          pewność: overlayResult.items.length ? "wysoka" : "niska",
+        },
+      },
+      wymagająUwagi: overlayResult.needsReview,
+      surowyTekst: resultText,
+    };
 
     return {
       index: fileIndex,
       file,
-      dataUrl: files.find((entry) => entry.file === file)?.dataUrl || null,
-      docType: type,
+      dataUrl: URL.createObjectURL(file),
+      docType: docType!,
       ocrText: resultText,
-      parserResult: {
-        ...parsed,
-        wymagająUwagi: review,
-        surowyTekst: resultText,
-      },
+      parserResult: parsed,
       status: "pending",
       ocrSpaceResponse,
       ocrSpaceStage: "gotowe",
-      pdfPages: file.type === "application/pdf" ? ocrSpaceResponse.ParsedResults.length : undefined,
     };
-  }, [docType, files]);
+  }, [docType]);
 
   const handleRecognize = useCallback(async () => {
     if (!docType) {
@@ -194,14 +209,68 @@ export default function DocumentImport() {
 
     const parser = PARSERS[docType];
     const newPending: PendingDocument[] = [];
+    const useOcrSpace = docType === "Paragon sklepowy";
 
     for (let i = 0; i < imageFiles.length; i++) {
       const f = imageFiles[i];
       setCurrentIndex(i);
 
       try {
-        const ocrDoc = await processFileWithOcrSpace(f.file, i, imageFiles.length, parser);
-        newPending.push(ocrDoc);
+        if (useOcrSpace && f.file.type.startsWith("image/")) {
+          const ocrDoc = await processReceiptWithOcrSpace(f.file, i, imageFiles.length);
+          if (ocrDoc) {
+            newPending.push(ocrDoc);
+          }
+          continue;
+        }
+
+        setProgress(Math.round((i / imageFiles.length) * 100));
+        setStatusText(`Rozpoznawanie pliku ${i + 1} z ${imageFiles.length} (${f.file.name})…`);
+
+        let resultText = "";
+        let pdfPages: number | undefined;
+        let pdfHasTextLayer: boolean | undefined;
+
+        if (f.file.type === "application/pdf") {
+          const pdf = await readPdfDocument(f.file, {
+            lang: "pol+eng",
+            onProgress: (p) => {
+              setProgress(Math.round(((i + p.progress / 100) / imageFiles.length) * 100));
+              setStatusText(`PDF ${f.file.name} — przetwarzanie…`);
+            },
+          });
+          resultText = pdf.combinedText;
+          pdfPages = pdf.pages;
+          pdfHasTextLayer = pdf.hasAnyTextLayer;
+          setStatusText(
+            `Plik ${i + 1} z ${imageFiles.length} (${f.file.name}) — ${pdf.pages} stron${pdf.ocrPages.length ? `, OCR na ${pdf.ocrPages.length}` : ""}`
+          );
+        } else {
+          const result = await recognizeFile(f.file, {
+            lang: "pol",
+            forceOcr: false,
+            onProgress: (p) => {
+              setProgress(Math.round(((i + p.progress / 100) / imageFiles.length) * 100));
+              if (p.status === "loading...") setStatusText(`Ładowanie modelu OCR (plik ${i + 1} z ${imageFiles.length})…`);
+              else if (p.status === "recognizing text") setStatusText(`OCR pliku ${i + 1} z ${imageFiles.length}…`);
+            },
+          });
+          resultText = result.text;
+        }
+
+        const parsed = parser(resultText);
+
+        newPending.push({
+          index: i,
+          file: f.file,
+          dataUrl: f.dataUrl || null,
+          docType,
+          ocrText: resultText,
+          parserResult: parsed,
+          status: "pending",
+          pdfPages,
+          pdfHasTextLayer,
+        });
       } catch (err: any) {
         if (err instanceof OcrSpaceError) {
           newPending.push({
@@ -241,29 +310,70 @@ export default function DocumentImport() {
     setStatus("ready");
     setProgress(100);
     setStatusText(`Rozpoznano ${newPending.length} plik(i). Zweryfikuj dane przed zapisaniem.`);
-    setCurrentIndex(0);
     setVerificationOpen(true);
-  }, [docType, files, processFileWithOcrSpace]);
+  }, [docType, files, processReceiptWithOcrSpace]);
 
   const handleSaveDocument = useCallback(async (entry: any, docType: ImportDocumentType, aliasesToSave?: Partial<ProductAlias>[]) => {
     setSaving(true);
     try {
-      const twin = await persistDocument(entry, docType, data, add);
-      if (twin === false) { setSaving(false); return; }
-      const next = pending.map((p, i) => (i === currentIndex ? { ...p, status: "verified" as const } : p));
-      const following = next.findIndex((p) => p.status === "pending");
-      setSaving(false);
-      setPending(next);
-      if (following >= 0) { setCurrentIndex(following); return; }
-      setVerificationOpen(false);
-      setLastSaved(RECOGNIZE_SECTIONS[docType]);
-      setFiles([]); setPending([]); setDocType(null); setStatus("idle");
-      setStatusText("Wszystkie dokumenty zostały zapisane.");
+      let collection: string;
+      switch (docType) {
+        case "Paragon sklepowy": collection = "documents"; break;
+        case "Faktura/rachunek": collection = "transactions"; break;
+        case "Pasek wypłaty": collection = "transactions"; break;
+        case "Gwarancja/dowód zakupu": collection = "documents"; break;
+        case "Umowa": collection = "documents"; break;
+        case "Kredyt/harmonogram rat": collection = "obligations"; break;
+        case "Zakup internetowy": collection = "documents"; break;
+      }
+
+      // Komunikat o tym co zostanie wyłączone z obliczeń
+      if (entry.status === "do_uzupelnienia" && entry._wymagaUzupełnienia) {
+        setStatusText(`Rekord zapisany jako „do uzupełnienia”. Brakujące pola: ${entry._wymagaUzupełnienia.join(", ")} – wyłączony z budżetu i analizy.`);
+      }
+
+      // Nie zapisuj 내부 pól walidacji w bazie
+      const { _wymagaUzupełnienia, _komunikatWalidacji, ...entryCzysty } = entry;
+
+      await add(collection as any, entryCzysty);
+
+      // Zapisz aliasy (poprawki OCR) jeśli użytkownik wyraził zgodę
+      if (aliasesToSave && aliasesToSave.length > 0) {
+        for (const a of aliasesToSave) {
+          await add("aliases", a);
+        }
+      }
+
+      const completedIndex = pending.findIndex(p => p.index === currentIndex);
+      setPending((prev) => {
+        const next = [...prev];
+        if (completedIndex >= 0) next[completedIndex] = { ...next[completedIndex], status: "verified" };
+        return next;
+      });
+
+      const allVerified = pending.every(p => p.status === "verified" || p.status === "error");
+      if (allVerified && pending.length > 0) {
+        setSaving(false);
+        setVerificationOpen(false);
+        setLastSaved(RECOGNIZE_SECTIONS[docType]);
+        setFiles([]);
+        setPending([]);
+        setDocType(null);
+        setStatus("idle");
+        setStatusText("Wszystkie dokumenty zostały zapisane.");
+      } else {
+        setSaving(false);
+        const nextPending = pending.find((p, idx) => idx > currentIndex && p.status === "pending");
+        if (nextPending) {
+          setCurrentIndex(nextPending.index);
+          setVerificationOpen(true);
+        }
+      }
     } catch (err: any) {
       setSaving(false);
       alert("Błąd zapisu: " + (err?.message || "nieznany błąd"));
     }
-  }, [add, data, pending, currentIndex]);
+  }, [add, pending, currentIndex]);
 
   return (
     <div className="space-y-6">
@@ -271,7 +381,7 @@ export default function DocumentImport() {
         <div>
           <h2 className="font-black text-2xl text-[#eaeaea]">Import dokumentów</h2>
           <p className="text-[#8a8a8a] text-sm">
-            Wybierz typ dokumentu, dodaj plik(i) (JPG, PNG, WEBP, PDF), rozpoznaj dokument przez OCR.space (zdjęcia i wielostronicowe PDF) i zweryfikuj przed zapisaniem.
+            Wybierz typ dokumentu, dodaj plik(i) (JPG, PNG, WEBP, PDF), rozpoznaj treść lokalnie (OCR / PDF) i zweryfikuj przed zapisaniem.
           </p>
         </div>
       </div>
@@ -349,14 +459,11 @@ export default function DocumentImport() {
 
       {verificationOpen && pending.length > 0 && (
         <DocumentVerificationModal
-          key={currentIndex}
           isOpen={verificationOpen}
           onClose={() => setVerificationOpen(false)}
           document={pending[currentIndex]}
-          aliases={aliases}
           onSave={handleSaveDocument}
           saving={saving}
-          ocrSpaceStage={ocrSpaceStage}
           ocrSpaceStageText={ocrSpaceStageText}
         />
       )}

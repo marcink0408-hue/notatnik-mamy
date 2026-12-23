@@ -26,7 +26,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         className={cn(base, variants[variant], sizes[size], className)}
         disabled={disabled}
         {...props}
-      />
+      >
+        {children}
+      </button>
     );
   }
 );

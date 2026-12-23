@@ -8,7 +8,8 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PieChart, Pie, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid } from "recharts";
-import { ShoppingCart, Store, CreditCard, Monitor, TrendingUp, AlertTriangle } from "lucide-react";
+import { ShoppingCart, Store, CreditCard, Monitor, TrendingUp, AlertTriangle, Wallet, Activity, PieChart as PieIcon } from "lucide-react";
+import { computeKPI } from "@/lib/bankParser";
 
 export default function Analysis() {
   const { data } = useStore();
@@ -301,6 +302,95 @@ export default function Analysis() {
           )}
         </div>
       </Card>
+
+      {/* Sekcja bankowa - dane z importu CSV */}
+      {(() => {
+        const bankTx = transactions.filter((t: any) => t.bankSource);
+        if (!bankTx.length) return null;
+        const kpi = computeKPI(bankTx);
+        const cats: Record<string, number> = {};
+        bankTx.filter((t: any) => t.kwota < 0 && !["Smart Saver","Transfer własny","Transfer rodzinny","Transfer bankowy","Spłata karty","Ignoruj"].includes(t.kategoria))
+          .forEach((t) => { cats[t.kategoria] = (cats[t.kategoria] || 0) + Math.abs(t.kwota); });
+        const months = [...new Set(bankTx.map((t: any) => t.data.slice(0, 7)).filter(Boolean))].sort();
+        const ssByM = months.map((m) => bankTx.filter((t: any) => t.data.startsWith(m) && t.kategoria === "Smart Saver" && t.kwota < 0).reduce((s, r) => s + Math.abs(r.kwota), 0));
+        const incByM = months.map((m) => bankTx.filter((t: any) => t.data.startsWith(m) && t.kwota > 0 && !["Smart Saver","Transfer własny","Transfer rodzinny","Transfer bankowy","Spłata karty","Wypłata","Ignoruj"].includes(t.kategoria)).reduce((s, r) => s + r.kwota, 0));
+        const expByM = months.map((m) => bankTx.filter((t: any) => t.data.startsWith(m) && t.kwota < 0 && !["Smart Saver","Transfer własny","Transfer rodzinny","Transfer bankowy","Spłata karty","Ignoruj"].includes(t.kategoria)).reduce((s, r) => s + Math.abs(r.kwota), 0));
+
+        return (
+          <Card header="Zestawienia bankowe (CSV)">
+            <div className="p-4">
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+                <div className="rounded-xl border border-[#2a2a2a] bg-[#141414] p-4 text-center">
+                  <div className="text-xs font-bold text-[#a78bfa] uppercase">Wypłata</div>
+                  <div className="text-2xl font-bold text-[#eaeaea]">{formatPLN(kpi.payroll)}</div>
+                </div>
+                <div className="rounded-xl border border-[#2a2a2a] bg-[#141414] p-4 text-center">
+                  <div className="text-xs font-bold text-[#22c55e] uppercase">Wpływy (bez transferów)</div>
+                  <div className="text-2xl font-bold text-[#eaeaea]">{formatPLN(kpi.incomeAll)}</div>
+                </div>
+                <div className="rounded-xl border border-[#2a2a2a] bg-[#141414] p-4 text-center">
+                  <div className="text-xs font-bold text-[#ef4444] uppercase">Realne wydatki</div>
+                  <div className="text-2xl font-bold text-[#eaeaea]">{formatPLN(kpi.spendReal)}</div>
+                </div>
+                <div className="rounded-xl border border-[#2a2a2a] bg-[#141414] p-4 text-center">
+                  <div className="text-xs font-bold text-[#38bdf8] uppercase">Smart Saver</div>
+                  <div className="text-2xl font-bold text-[#eaeaea]">{formatPLN(kpi.smartSaverOut)}</div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div>
+                  <div className="h-64">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <LineChart data={months.map((m, i) => ({ month: m, value: ssByM[i] }))}>
+                        <CartesianGrid strokeDasharray="3 3" />
+                        <XAxis dataKey="month" tick={{ fontSize: 10 }} />
+                        <YAxis tickFormatter={(v) => formatPLN(v).replace("PLN", "")} tick={{ fontSize: 10 }} />
+                        <Tooltip />
+                        <Line type="monotone" dataKey="value" stroke="#38bdf8" strokeWidth={2} dot={false} />
+                      </LineChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <p className="text-[11px] text-[#8a8a8a] text-center mt-2">Smart Saver w czasie</p>
+                </div>
+                <div>
+                  <div className="h-64">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={months.map((m, i) => ({ month: m, income: incByM[i], expenses: expByM[i] }))}>
+                        <CartesianGrid strokeDasharray="3 3" />
+                        <XAxis dataKey="month" tick={{ fontSize: 10 }} />
+                        <YAxis tickFormatter={(v) => formatPLN(v).replace("PLN", "")} tick={{ fontSize: 10 }} />
+                        <Tooltip />
+                        <Bar name="Wpływy" dataKey="income" fill="#22c55e" radius={[4, 4, 0, 0]} />
+                        <Bar name="Realne wydatki" dataKey="expenses" fill="#ef4444" radius={[4, 4, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <p className="text-[11px] text-[#8a8a8a] text-center mt-2">Wpływy kontra realne wydatki</p>
+                </div>
+              </div>
+
+              <div className="mt-6">
+                <h3 className="text-xs font-bold text-[#8a8a8a] uppercase mb-3">Wydatki według kategorii (bank)</h3>
+                <div className="h-72">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Tooltip />
+                      <Pie
+                        data={Object.entries(cats).sort((a, b) => b[1] - a[1]).slice(0, 8).map(([n, v]) => ({ name: n, value: v }))}
+                        dataKey="value"
+                        nameKey="name"
+                        innerRadius={60}
+                        outerRadius={80}
+                      />
+                    </PieChart>
+                  </ResponsiveContainer>
+                </div>
+              </div>
+            </div>
+          </Card>
+        );
+      })()}
     </div>
   );
 }

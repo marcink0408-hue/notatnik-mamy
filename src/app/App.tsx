@@ -23,6 +23,10 @@ import Settings from "@/pages/Settings";
 import Budget from "@/pages/Budget";
 import BudgetHistory from "@/pages/BudgetHistory";
 import Archive from "@/pages/Archive";
+import BankZestawienia from "@/pages/BankZestawienia";
+import BankTransferRodzinny from "@/pages/BankTransferRodzinny";
+import BankAudyt from "@/pages/BankAudyt";
+import BankReguly from "@/pages/BankReguly";
 import { Button } from "@/components/ui/Button";
 import { RefreshCw } from "lucide-react";
 import { validateImportSchema } from "@/lib/db";
@@ -125,6 +129,10 @@ function AppContent() {
                 <Route path="/budzet" element={<ErrorBoundary><Budget /></ErrorBoundary>} />
                 <Route path="/budzet-historia" element={<ErrorBoundary><BudgetHistory /></ErrorBoundary>} />
                 <Route path="/archiwum" element={<ErrorBoundary><Archive /></ErrorBoundary>} />
+                <Route path="/zestawienia" element={<ErrorBoundary><BankZestawienia /></ErrorBoundary>} />
+                <Route path="/transfer-rodzinny" element={<ErrorBoundary><BankTransferRodzinny /></ErrorBoundary>} />
+                <Route path="/bank-audyt" element={<ErrorBoundary><BankAudyt /></ErrorBoundary>} />
+                <Route path="/bank-reguly" element={<ErrorBoundary><BankReguly /></ErrorBoundary>} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </DataProvider>

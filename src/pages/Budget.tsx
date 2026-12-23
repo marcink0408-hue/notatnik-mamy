@@ -8,7 +8,8 @@ import { Input } from "@/components/ui/Input";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { AlertCircle, CheckCircle2, RefreshCw } from "lucide-react";
+import { AlertCircle, CheckCircle2, RefreshCw, Wallet, Activity, CreditCard } from "lucide-react";
+import { computeKPI } from "@/lib/bankParser";
 
 export default function Budget() {
   const { data, add } = useStore();
@@ -124,6 +125,82 @@ export default function Budget() {
           </div>
         </Card>
       </div>
+
+      {/* Sekcja bankowa - realne dane z importu CSV */}
+      {(() => {
+        const bankTx = data.transactions.filter((t: any) => t.bankSource);
+        if (!bankTx.length) return null;
+        const kpi = computeKPI(bankTx);
+        const familyTx = bankTx.filter((t: any) => t.kategoria === "Transfer rodzinny");
+        const familyIn = familyTx.filter((t: any) => t.kwota > 0).reduce((s, r) => s + r.kwota, 0);
+        const familyOut = familyTx.filter((t: any) => t.kwota < 0).reduce((s, r) => s + Math.abs(r.kwota), 0);
+
+        return (
+          <Card header="Dane bankowe w budżecie">
+            <div className="p-4">
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+                <div className="rounded-xl border border-[#2a2a2a] bg-[#141414] p-4 text-center">
+                  <div className="text-xs font-bold text-[#a78bfa] uppercase">Wypłata (NOVIA)</div>
+                  <div className="text-2xl font-bold text-[#eaeaea]">{formatPLN(kpi.payroll)}</div>
+                </div>
+                <div className="rounded-xl border border-[#2a2a2a] bg-[#141414] p-4 text-center">
+                  <div className="text-xs font-bold text-[#22c55e] uppercase">Wpływy (bez transferów)</div>
+                  <div className="text-2xl font-bold text-[#eaeaea]">{formatPLN(kpi.incomeAll)}</div>
+                </div>
+                <div className="rounded-xl border border-[#2a2a2a] bg-[#141414] p-4 text-center">
+                  <div className="text-xs font-bold text-[#ef4444] uppercase">Realne wydatki</div>
+                  <div className="text-2xl font-bold text-[#eaeaea]">{formatPLN(kpi.spendReal)}</div>
+                </div>
+                <div className="rounded-xl border border-[#2a2a2a] bg-[#141414] p-4 text-center">
+                  <div className="text-xs font-bold text-[#38bdf8] uppercase">Smart Saver</div>
+                  <div className="text-2xl font-bold text-[#eaeaea]">{formatPLN(kpi.smartSaverOut)}</div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <Card header="Transfery rodzinne w budżecie">
+                  <div className="p-4 space-y-3">
+                    <div className="flex justify-between text-sm">
+                      <span className="text-[#8a8a8a]">Łączne wpływy rodzinne:</span>
+                      <span className="font-bold text-[#22c55e]">{formatPLN(familyIn)}</span>
+                    </div>
+                    <div className="flex justify-between text-sm">
+                      <span className="text-[#8a8a8a]">Łączne wypływy rodzinne:</span>
+                      <span className="font-bold text-[#ef4444]">{formatPLN(familyOut)}</span>
+                    </div>
+                    <div className="flex justify-between text-sm pt-2 border-t border-[#2a2a2a]">
+                      <span className="text-[#8a8a8a]">Bilans transferów:</span>
+                      <span className={`font-bold ${familyIn - familyOut >= 0 ? "text-[#22c55e]" : "text-[#ef4444]"}`}>
+                        {formatPLN(familyIn - familyOut)}
+                      </span>
+                    </div>
+                    <div className="flex justify-between text-sm">
+                      <span className="text-[#8a8a8a]">Liczba operacji:</span>
+                      <span className="font-bold text-[#eaeaea]">{familyTx.length}</span>
+                    </div>
+                    <p className="text-[11px] text-[#8a8a8a] mt-3">Transfery rodzinne są wyłączone z realnych wydatków w obliczeniach budżetu.</p>
+                  </div>
+                </Card>
+
+                <Card header="Realne wydatki (bez transferów)">
+                  <div className="p-4 space-y-3">
+                    <div className="flex justify-between text-sm">
+                      <span className="text-[#8a8a8a]">Wydatki konsumpcyjne:</span>
+                      <span className="font-bold text-[#ef4444]">{formatPLN(kpi.spendReal)}</span>
+                    </div>
+                    <div className="flex justify-between text-sm pt-2 border-t border-[#2a2a2a]">
+                      <span className="text-[#8a8a8a]">Procent budżetu:</span>
+                      <span className="font-bold text-[#eaeaea]">
+                        {kpi.incomeAll > 0 ? ((kpi.spendReal / kpi.incomeAll) * 100).toFixed(0) : "0"}%
+                      </span>
+                    </div>
+                  </div>
+                </Card>
+              </div>
+            </div>
+          </Card>
+        );
+      })()}
     </div>
   );
 }

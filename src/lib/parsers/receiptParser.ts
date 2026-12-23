@@ -3,13 +3,12 @@
 // Każde pole i pozycja posiada osobny wskaźnik pewności (wysoka / średnia / niska).
 // Nie wymyśla danych – zachowuje rozpoznany tekst i oznacza pozycje do sprawdzenia.
 
-import type { DocumentType } from "../../types";
+import type { DocumentType } from "@/lib/types";
 import { ParserResult, ParsedField, pole, Pewność } from "./base";
-import { parseReceiptLine } from "@/lib/ocr/receiptLineParser";
 import {
   parseDateToISO,
   parseTime,
-  findDatesISO,
+  parseAmountPL,
   findAmountsPL,
 } from "@/utils/format";
 
@@ -61,11 +60,6 @@ function toDate(token: string | null | undefined): string | null {
   return parseDateToISO(token);
 }
 
-function pewnośćZTekstu(znaleziono: boolean, puste: boolean): Pewność {
-  if (puste) return "niska";
-  return znaleziono ? "wysoka" : "średnia";
-}
-
 // ---------- Wykrywanie kwoty końcowej (priorytet: DO ZAPŁATY > SUMA PLN > RAZEM > SUMA) ----------
 
 const SUMA_KEYWORDS = [
@@ -111,7 +105,7 @@ function extractDate(lines: string[]): { value: string | null; pewność: Pewno�
       if (iso) return { value: iso, pewność: "średnia", line };
     }
   }
-  return { value: null, pewność: "niska" };
+  return { value: "", pewność: "niska" };
 }
 
 // ---------- Wykrywanie godziny ----------
@@ -123,7 +117,7 @@ function extractTime(lines: string[]): { value: string | null; pewność: Pewno�
       return { value: parseTime(m[1]) ?? null, pewność: "wysoka" };
     }
   }
-  return { value: null, pewność: "niska" };
+  return { value: "", pewność: "niska" };
 }
 
 // ---------- Wykrywanie NIP ----------
@@ -145,7 +139,7 @@ function extractNip(text: string): { value: string | null; pewność: Pewność 
       }
     }
   }
-  return { value: null, pewność: "niska" };
+  return { value: "", pewność: "niska" };
 }
 
 // ---------- Wykrywanie sprzedawcy (tylko górna część paragonu) ----------
@@ -165,7 +159,7 @@ function extractSklep(lines: string[]): { value: string | null; pewność: Pewno
       }
     }
   }
-  return { value: null, pewność: "niska" };
+  return { value: "", pewność: "niska" };
 }
 
 // ---------- Wykrywanie numeru dokumentu ----------
@@ -185,7 +179,7 @@ function extractNumerDokumentu(text: string, lines: string[]): { value: string |
       }
     }
   }
-  return { value: null, pewność: "niska" };
+  return { value: "", pewność: "niska" };
 }
 
 // ---------- Wykrywanie metody płatności ----------
@@ -201,30 +195,134 @@ function extractPłatność(lines: string[]): { value: string | null; pewność:
       return { value: cleanOcrLine(line), pewność: "średnia" };
     }
   }
-  return { value: null, pewność: "niska" };
+  return { value: "", pewność: "niska" };
 }
 
-// ---------- Parsowanie pozycji paragonu ----------
+// ---------- Parsowanie pozycji paragonu z segmentacją ----------
 
-function parseItems(lines: string[]): ReceiptItemParsed[] {
+// Wzorzec pozycji: NAZWA qty * price = total
+const PRODUCT_SEGMENT_RE =
+  /(?<name>[A-ZĄĆĘŁŃÓŚŹŻ][A-ZĄĆĘŁŃÓŚŹŻ0-9 ,.&\-()'’]+?)\s+(?<qty>\d+[.,]\d+|\d+)\s*[×x\*]\s*(?<price>\d+[.,]\d{1,4})\s*(?:zł|pln)?\s*=\s*(?<total>\d+[.,]\d{1,4})\s*(?:zł|pln)?/gi;
+
+// Wzorzec pozycji bez znaku "=" (np. "NAZWA qty cena total")
+const PRODUCT_NO_EQ_RE =
+  /(?<name>[A-ZĄĆĘŁŃÓŚŹŻ][A-ZĄĆĘŁŃÓŚŹŻ0-9 ,.&\-()'’]+?)\s+(?<qty>\d+[.,]\d+|\d+)\s+(?:kg|szt|szt\.\s?)?\s+(?<price>\d+[.,]\d{1,4})\s+(?<total>\d+[.,]\d{1,4})/gi;
+
+// Adres: zaczyna się od ul./al./pl. lub zawiera kod pocztowy
+const ADRES_RE = /^ul\.\s|^al\.\s|^pl\.\s|\d{2}-\d{3}/;
+
+// NIP: 10 cyfr
+const NIP_RE = /\b\d{2}[\s\-]?\d{3}[\s\-]?\d{2}[\s\-]?\d{2}\b|\b\d{10}\b/;
+
+// Identyfikator techniczny: długi ciąg hex alfanumeryczny
+const TECH_ID_RE = /\b[A-F0-9]{20,}\b/;
+
+// Informacje podatkowe / fiskalne
+const VAT_CTX_RE = /(podatek|vat|sprzedaż|opodatkowan|ptu|sp\.op\.c)/i;
+
+function cleanOcrLine2(line: string): string {
+  return line
+    .replace(/[\x00-\x1f]+/g, " ")
+    .replace(/[|•·¶¦]+/g, " ")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+function isNonProduct2(text: string): boolean {
+  const t = text.trim();
+  if (!t) return true;
+  if (ADRES_RE.test(t)) return true;
+  if (NIP_RE.test(t) && t.length < 40) return true;
+  if (TECH_ID_RE.test(t)) return true;
+  if (VAT_CTX_RE.test(t) && !PRODUCT_SEGMENT_RE.test(t) && !PRODUCT_NO_EQ_RE.test(t)) return true;
+  if (/^(razem|suma|do zapł|total|należn|nip|data|godzina|nr|numer|kasjer|kasa|fiskal|reszta|zwrot|bon|paragon|terminal|transakcja|kwota)/i.test(t.toLowerCase())) return true;
+  return false;
+}
+
+function segmentTextIntoProducts(lines: string[]): { items: ReceiptItemParsed[]; remaining: string[] } {
   const items: ReceiptItemParsed[] = [];
+  const remaining: string[] = [];
 
   for (const rawLine of lines) {
-    const parsed = parseReceiptLine(rawLine);
-    if (!parsed) continue;
-    items.push({
-      nazwa: parsed.nazwa,
-      ilość: parsed.ilość,
-      jednostka: parsed.jednostka,
-      cena: parsed.cena,
-      wartość: parsed.wartość,
-      kategoria: "inne",
-      pewność: parsed.pewność,
-      surowyWiersz: parsed.surowyWiersz,
-      needsReview: parsed.needsReview,
-    });
+    const line = cleanOcrLine2(rawLine);
+    if (!line) continue;
+
+    let match: RegExpExecArray | null;
+
+    PRODUCT_SEGMENT_RE.lastIndex = 0;
+
+    while ((match = PRODUCT_SEGMENT_RE.exec(line))) {
+      const przed = line.slice(0, match.index).trim();
+      if (przed && !isNonProduct2(przed)) {
+        remaining.push(przed);
+      }
+
+      const nazwa = cleanOcrLine2(match.groups!.name);
+      if (!nazwa || nazwa.length < 2 || !/[a-ząćęłńóśźż]/i.test(nazwa)) continue;
+      const ilość = parsePolishNumber(match.groups!.qty) || 1;
+      const cena = parsePolishNumber(match.groups!.price) || 0;
+      const wartość = parsePolishNumber(match.groups!.total) || 0;
+      if (ilość <= 0 || cena <= 0 || wartość <= 0) continue;
+      const needsReview = !sprawdzZgodnosc(ilość, cena, wartość);
+      items.push({
+        nazwa,
+        ilość,
+        jednostka: null,
+        cena,
+        wartość,
+        kategoria: "inne",
+        pewność: needsReview ? "niska" : "wysoka",
+        needsReview,
+        surowyWiersz: match[0],
+      });
+    }
+
+    if (PRODUCT_SEGMENT_RE.lastIndex > 0) {
+      const po = line.slice(PRODUCT_SEGMENT_RE.lastIndex).trim();
+      if (po && !isNonProduct2(po)) {
+        remaining.push(po);
+      }
+      continue;
+    }
+
+    PRODUCT_NO_EQ_RE.lastIndex = 0;
+    while ((match = PRODUCT_NO_EQ_RE.exec(line))) {
+      const nazwa = cleanOcrLine2(match.groups!.name);
+      if (!nazwa || nazwa.length < 2 || !/[a-ząćęłńóśźż]/i.test(nazwa)) continue;
+      const ilość = parsePolishNumber(match.groups!.qty) || 1;
+      const cena = parsePolishNumber(match.groups!.price) || 0;
+      const wartość = parsePolishNumber(match.groups!.total) || 0;
+      if (ilość <= 0 || cena <= 0 || wartość <= 0) continue;
+      const needsReview = !sprawdzZgodnosc(ilość, cena, wartość);
+      items.push({
+        nazwa,
+        ilość,
+        jednostka: null,
+        cena,
+        wartość,
+        kategoria: "inne",
+        pewność: needsReview ? "niska" : "średnia",
+        needsReview,
+        surowyWiersz: match[0],
+      });
+    }
+
+    if (PRODUCT_NO_EQ_RE.lastIndex > 0) {
+      const po = line.slice(PRODUCT_NO_EQ_RE.lastIndex).trim();
+      if (po && !isNonProduct2(po)) {
+        remaining.push(po);
+      }
+      continue;
+    }
+
+    remaining.push(line);
   }
 
+  return { items, remaining };
+}
+
+function parseItems(lines: string[]): ReceiptItemParsed[] {
+  const { items } = segmentTextIntoProducts(lines);
   return items;
 }
 
@@ -275,6 +373,9 @@ export function parseReceiptDocumentAdvanced(text: string): ReceiptOcrParsed {
   // Sprzedawca
   const sklep = extractSklep(lines);
 
+  // Adres
+  const adres: ParsedField<string> | undefined = undefined;
+
   // NIP
   const nip = extractNip(rawText);
 
@@ -287,8 +388,14 @@ export function parseReceiptDocumentAdvanced(text: string): ReceiptOcrParsed {
   // Godzina
   const godzina = extractTime(lines);
 
-  // Suma końcowa (priorytet: DO ZAPŁATY > SUMA PLN > RAZEM > SUMA)
-  let suma: ParsedField<number> = { value: null, pewność: "niska" };
+  // Pozycje (muszą być przed sumą, bo suma może z nich wynikać jako fallback)
+  const items = parseItems(lines);
+
+  // Suma końcowa (priorytet: SUMA PLN > DO ZAPŁATY > RAZEM > SUMA > total/należn)
+  // Nigdy nie bierz pierwszej/ostatniej przypadkowej liczby z całego tekstu.
+  let suma: ParsedField<number> = { value: 0, pewność: "niska" };
+
+  // 1. Szukaj wyraźnie oznaczonej linii sumy
   for (let i = lines.length - 1; i >= 0; i--) {
     if (isSumaLine(lines[i])) {
       const amt = extractSumaAmount(lines[i]);
@@ -298,11 +405,23 @@ export function parseReceiptDocumentAdvanced(text: string): ReceiptOcrParsed {
       }
     }
   }
-  // Fallback: jeśli nie znaleziono przez słowa kluczowe, bierzemy ostatnią kwotę w tekście
+
+  // 2. Jeśli nie znaleziono, spróbuj znaleźć "SUMA PLN" w surowym tekście
   if (!suma.value) {
-    const allAmounts = findAmountsPL(rawText);
-    if (allAmounts.length > 0) {
-      suma = { value: allAmounts[allAmounts.length - 1], pewność: "średnia" };
+    const sumaPlnMatch = rawText.match(/suma\s*pln[^\d]*(\d+[.,]\d{1,4})/i);
+    if (sumaPlnMatch) {
+      const amt = parseAmountPL(sumaPlnMatch[1]);
+      if (amt != null) {
+        suma = { value: amt, pewność: "wysoka" };
+      }
+    }
+  }
+
+  // 3. Fallback: jeśli są pozycje, zsumuj je (nie wymyślaj z przypadkowej liczby)
+  if (!suma.value && items.length > 0) {
+    const s = items.reduce((a, it) => a + it.wartość, 0);
+    if (s > 0) {
+      suma = { value: s, pewność: "średnia" };
     }
   }
 
@@ -311,9 +430,6 @@ export function parseReceiptDocumentAdvanced(text: string): ReceiptOcrParsed {
 
   // Płatność
   const płatność = extractPłatność(lines);
-
-  // Pozycje
-  const items = parseItems(lines);
 
   // Kontrola sum
   const checks = sprawdźSumę(items, suma.value ?? null);
@@ -349,7 +465,7 @@ export function parseReceiptDocumentAdvanced(text: string): ReceiptOcrParsed {
   return {
     sklep,
     nip,
-    adres: undefined,
+    adres,
     numerDokumentu,
     data,
     godzina,
@@ -405,4 +521,185 @@ export function parseReceiptDocumentToParserResult(text: string): ParserResult {
     wymagająUwagi: [...new Set([...wymagająUwagi, ...parsed.wymagająUwagi])],
     surowyTekst: parsed.surowyTekst,
   };
+}
+
+// ---------- Parsowanie pozycji paragonu (format: NAZWA qty * price = total) ----------
+
+const SKIP_LINE_RE = /^(razem|suma|do zapł|do zapłac|total|należn|podatek|vat|gotów|karta|blik|nip|data|godzina|nr|numer|kasjer|kasa|fiskal|reszta|zwrot|bon|paragon|terminal|transakcja|platn|sposób|sposob|gotówka|karta płatnicza|blik|przelew|reszta do|wydano|kwota|ptu|sp\.op\.c)/i;
+
+const PRODUCT_EXCLUDE_RE = /\b(vat|ptu|podatek|razem|suma|do zapł|total|należn|nip|data|godzina|nr |numer|kasjer|kasa |fiskal|reszta|zwrot|bon |paragon|terminal|transakcja|platn|sposób|sposob|gotówka|karta |blik|przelew|kwota)\b/i;
+
+function isProductLine(line: string): boolean {
+  const low = line.toLowerCase().trim();
+  if (!low) return false;
+  if (SKIP_LINE_RE.test(low)) return false;
+  if (PRODUCT_EXCLUDE_RE.test(low)) return false;
+  if (/^\d{1,2}[.\/-]\d{1,2}[.\/-]\d{2,4}/.test(low)) return false;
+  if (/^\d{1,2}:\d{2}/.test(low)) return false;
+  if (/nip\s*[:]?\s*\d/i.test(low)) return false;
+  return /[a-ząćęłńóśźż]/i.test(low);
+}
+
+function parsePolishNumber(token: string): number | null {
+  return parseAmountPL(token);
+}
+
+function kwotyWLinii(line: string): number[] {
+  const out: number[] = [];
+  const re = /(\d{1,3}(?:\s?\d{3})*(?:[.,]\d{1,4})?|\d+[.,]\d{1,4})/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(line))) {
+    const v = parsePolishNumber(m[0]);
+    if (v !== null && v > 0 && v < 10_000_000 && !out.includes(v)) out.push(v);
+  }
+  return out;
+}
+
+function znajdzJednostke(line: string): string | null {
+  const m = line.match(/\b(kg|szt|sztuki|szt\.|sztuk|l|litr|litry|ml|mililitr|mililitry|szt)\b/i);
+  if (!m) return null;
+  const u = m[0].toLowerCase();
+  if (u === "kg") return "kg";
+  if (u === "szt" || u === "szt." || u === "sztuki" || u === "sztuk") return "szt";
+  if (u === "l" || u === "litr" || u === "litry") return "l";
+  if (u === "ml" || u === "mililitr" || u === "mililitry") return "ml";
+  return u;
+}
+
+function wyciagnijNazwe(
+  line: string,
+  firstNumberIndex: number
+): { nazwa: string; rest: string } {
+  const przed = line.slice(0, firstNumberIndex).trim();
+  const po = line.slice(firstNumberIndex).trim();
+  const nazwa = przed.replace(/[-:.,]\s*$/, "").trim();
+  return { nazwa, rest: po };
+}
+
+function sprawdzZgodnosc(ilość: number, cena: number, wartość: number): boolean {
+  const obliczona = ilość * cena;
+  const tolerance = Math.max(0.01, Math.abs(wartość) * 0.05);
+  return Math.abs(obliczona - wartość) <= tolerance;
+}
+
+export function parseReceiptLine(line: string): ReceiptItemParsed | null {
+  const raw = cleanOcrLine(line);
+  if (!raw) return null;
+  if (!isProductLine(raw)) return null;
+
+  const low = raw.toLowerCase();
+
+  const reEq =
+    /^(?<name>.+?)\s+(?<qty>\d+[.,]\d+|\d+)\s*[×x\*]\s*(?<price>\d+[.,]\d{1,4})\s*(?:zł|pln)?\s*=\s*(?<total>\d+[.,]\d{1,4})\s*(?:zł|pln)?\s*$/i;
+  const mEq = raw.match(reEq);
+  if (mEq && mEq.groups) {
+    const nazwa = cleanOcrLine(mEq.groups.name);
+    if (!nazwa || nazwa.length < 2 || !/[a-ząćęłńóśźż]/i.test(nazwa)) return null;
+    const ilość = parsePolishNumber(mEq.groups.qty) || 1;
+    const cena = parsePolishNumber(mEq.groups.price) || 0;
+    const wartość = parsePolishNumber(mEq.groups.total) || 0;
+    if (ilość <= 0 || cena <= 0 || wartość <= 0) return null;
+    const needsReview = !sprawdzZgodnosc(ilość, cena, wartość);
+    return {
+      nazwa,
+      ilość,
+      jednostka: null,
+      cena,
+      wartość,
+      pewność: needsReview ? "niska" : "wysoka",
+      needsReview,
+      surowyWiersz: raw,
+    };
+  }
+
+  const kwoty = kwotyWLinii(raw);
+  if (kwoty.length === 0) return null;
+
+  if (kwoty.length >= 3) {
+    const firstQty = kwoty[0];
+    const firstPrice = kwoty[1];
+    // Szukaj total takiego, że qty × cena ≈ total (uniknij błędu, gdy OCR dorzuci stawkę VAT na końcu linii)
+    const expected = firstQty * firstPrice;
+    let total = kwoty[kwoty.length - 1];
+    if (kwoty.length > 3) {
+      let bestTotal = null;
+      let bestDiff = Infinity;
+      for (let i = 2; i < kwoty.length; i++) {
+        const diff = Math.abs(kwoty[i] - expected);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          bestTotal = kwoty[i];
+        }
+      }
+      if (bestTotal !== null && bestDiff <= Math.max(0.01, Math.abs(expected) * 0.05)) {
+        total = bestTotal;
+      }
+    }
+    const qtyToken = String(firstQty).replace(/[.,]/g, "[.,]");
+    const idxQty = raw.search(new RegExp(escapeRegex(qtyToken)));
+    let nazwa = "";
+    let jednostka: string | null = null;
+    let cena = firstPrice;
+
+    if (idxQty > 0) {
+      const { nazwa: n, rest } = wyciagnijNazwe(raw, idxQty);
+      nazwa = n;
+      const poQtyRe = new RegExp(`^\\s*${qtyToken}\\s*(kg|szt|szt\\.|sztuki|sztuk|l|litr|litry|ml|mililitr|mililitry)?\\s+`);
+      const mUnit = rest.match(poQtyRe);
+      if (mUnit) {
+        jednostka = znajdzJednostke(mUnit[0]) ?? null;
+      }
+      cena = firstPrice;
+    } else {
+      nazwa = cleanOcrLine(raw);
+    }
+
+    if (!nazwa || nazwa.length < 2 || !/[a-ząćęłńóśźż]/i.test(nazwa)) return null;
+    if (cena <= 0 || total <= 0) return null;
+    const ilość = firstQty > 0 ? firstQty : 1;
+    const needsReview = !sprawdzZgodnosc(ilość, cena, total);
+    return {
+      nazwa,
+      kategoria: "inne",
+      ilość,
+      jednostka,
+      cena,
+      wartość: total,
+      pewność: needsReview ? "niska" : "średnia",
+      needsReview,
+      surowyWiersz: raw,
+    };
+  }
+
+  if (kwoty.length === 1) {
+    const total = kwoty[0];
+    const totalToken = String(total).replace(/[.,]/g, "[.,]");
+    const idx = raw.search(new RegExp(escapeRegex(totalToken)));
+    let nazwa = "";
+    if (idx > 0) {
+      nazwa = cleanOcrLine(raw.slice(0, idx));
+    } else {
+      nazwa = cleanOcrLine(raw.replace(String(total), "").trim());
+    }
+    if (!nazwa || nazwa.length < 2 || !/[a-ząćęłńóśźż]/i.test(nazwa)) return null;
+    if (/razem|suma|do zapł|total|należn/i.test(nazwa.toLowerCase())) return null;
+    if (total <= 0) return null;
+    return {
+      nazwa,
+      kategoria: "inne",
+      ilość: 1,
+      jednostka: null,
+      cena: total,
+      wartość: total,
+      pewność: "średnia",
+      needsReview: true,
+      surowyWiersz: raw,
+    };
+  }
+
+  return null;
+}
+
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }

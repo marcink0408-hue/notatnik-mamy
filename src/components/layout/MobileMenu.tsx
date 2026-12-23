@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { NavLink } from "react-router-dom";
-import { Menu, X, LayoutDashboard, CreditCard, FileText, Receipt, TrendingUp, PiggyBank, MinusCircle, BarChart2, Calendar, LogOut, Scan } from "lucide-react";
+import { Menu, X, LayoutDashboard, CreditCard, FileText, Receipt, TrendingUp, PiggyBank, MinusCircle, BarChart2, Calendar, LogOut, Scan, Users, AlertCircle } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { NAV_ITEMS } from "@/config/appConfig";
 
@@ -15,6 +15,8 @@ const ICONS: Record<string, React.ReactNode> = {
   "bar-chart-2": <BarChart2 size={20} />,
   calendar: <Calendar size={20} />,
   scan: <Scan size={20} />,
+  users: <Users size={20} />,
+  "alert-circle": <AlertCircle size={20} />,
 };
 
 export default function MobileMenu() {

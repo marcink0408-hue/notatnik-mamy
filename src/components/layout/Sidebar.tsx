@@ -14,6 +14,8 @@ import {
   Archive,
   ShieldAlert,
   Clock,
+  Users,
+  AlertCircle,
 } from "lucide-react";
 import { cn } from "@/utils/cn";
 import { NAV_ITEMS } from "@/config/appConfig";
@@ -33,6 +35,8 @@ const ICONS: Record<string, React.ReactNode> = {
   archive: <Archive size={20} />,
   "shield-alert": <ShieldAlert size={20} />,
   clock: <Clock size={20} />,
+  users: <Users size={20} />,
+  "alert-circle": <AlertCircle size={20} />,
 };
 
 export default function Sidebar({ isOpen, onClose, disableBackdrop }: { isOpen: boolean; onClose: () => void; disableBackdrop?: boolean }) {
