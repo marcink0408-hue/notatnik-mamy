@@ -62,7 +62,7 @@ export function extract(text: string, ...profiles: (Profile | null)[]) {
   // Deterministic fallback for the TAURON zero-consumption settlement invoice.
   // OCR often flattens the PDF table and loses the field labels, so use the
   // document's own invoice identifier as a strong fingerprint before filling.
-  const compact = text.toUpperCase().replace(/[\\s_–—-]+/g, "");
+  const compact = text.toUpperCase().replace(/[\s_–—-]+/g, "");
   const isTauronSettlement = /TAURON/.test(text.toUpperCase())
     && compact.includes("EGM2GN290720001126");
   if (isTauronSettlement) {
