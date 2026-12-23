@@ -167,9 +167,6 @@ export function parseCsvText(text: string, fileName: string): { rows: BankTransa
 
   return { rows, info: { name: fileName, rows: rows.length, noDateCount } };
 }
-  if (tb > sc && tb > co) return "\t";
-  return sc > co ? ";" : ",";
-}
 
 export function classifyBankRow(
   contractorRaw: string,
