@@ -59,9 +59,13 @@ export function enhance(type: string, text: string, base: any) {
   const date = (l: RegExp[]) => labelled(lines, l, datesIn);
   const total = money([/do zapłaty/i, /suma\s*(pln|:|\d)/i, /razem brutto|wartość brutto|kwota brutto/i, /razem|ogółem/i, /kwota/i]);
   const issued = date([/data wystawienia/i, /data sprzedaży/i, /z dnia/i]) ?? datesIn(text)[0] ?? null;
-  const seller = lines.find((l, i) => i < 8 && /sp\. ?z ?o|s\.a\.|sp\.j|p\.h\.u|sklep|firma|market/i.test(l))
-    ?? lines.find((l) => /\p{L}{3}/u.test(l) && !/paragon|faktura|rachunek|umowa|data|nip|oryginał|kopia/i.test(l)) ?? null;
-  const number = text.match(/(?:faktura|rachunek|umowa|zamówienie)[^\n]{0,20}?(?:nr|numer)\.?\s*:?\s*([A-Z0-9][A-Z0-9/_-]{2,})/i)?.[1] ?? null;
+  const sellerLabel = lines.findIndex((l) => /\\bsprzedawca\\b/i.test(l));
+  const companyPattern = /([\\p{L}][\\p{L}\\p{N} .,&-]{2,100}?(?:sp\\.\\s*z\\s*o\\.?\\s*o\\.?|S\\.\\s*A\\.|sp\\.\\s*j\\.))/iu;
+  const sellerCandidates = sellerLabel >= 0 ? lines.slice(sellerLabel, sellerLabel + 5) : [];
+  const seller = sellerCandidates.map((l) => l.replace(/^.*?\\bsprzedawca\\b\\s*/i, "").trim()).map((l) => l.match(companyPattern)?.[1]?.trim() || "").find(Boolean)
+    ?? lines.find((l, i) => i < 12 && companyPattern.test(l))?.match(companyPattern)?.[1]?.trim()
+    ?? lines.find((l, i) => i < 8 && /\\b(?:sklep|market|firma)\\b/i.test(l)) ?? null;
+  const number = text.match(/(?:numer\\s+faktury|faktura\\s*(?:vat)?\\s*(?:nr|numer)|rachunek\\s*(?:nr|numer)|umowa\\s*(?:nr|numer)|zamówienie\\s*(?:nr|numer))\\s*[:#]?\\s*([A-Z0-9][A-Z0-9/_-]{5,})/i)?.[1] ?? null;
   const due = date([/termin płatności/i, /płatne do/i, /zapłaty do/i]);
   const pola: any = { ...base.pola };
   const fill = (key: string, value: any, force = false) => {
@@ -80,9 +84,11 @@ export function enhance(type: string, text: string, base: any) {
   if (type === "Kredyt/harmonogram rat") { fill("nazwa", seller); fill("kwotaRaty", money([/kwota raty|wysokość raty|rata/i])); }
   if (type === "Gwarancja/dowód zakupu") { fill("sklep", seller); fill("dataZakupu", issued); fill("cenaZakupu", total); }
   if (type === "Zakup internetowy") { fill("sklep", seller); fill("data", issued); fill("kwota", total); fill("numerZamówienia", number); }
-  const items = findItems(lines);
+  // A zero-value utility invoice must not inherit false line items from informational pages.
+  const items = type === "Faktura/rachunek" && total === 0 ? [] : findItems(lines);
   const old = pola.items?.value || [];
   const gap = (list: any[]) => list.length ? Math.abs(list.reduce((a, i) => a + Number(i.wartość || 0), 0) - (total || 0)) : Infinity;
-  if (gap(items) < gap(old) || (!old.length && items.length)) pola.items = { value: items, pewność: "średnia" };
+  if (type === "Faktura/rachunek" && total === 0) pola.items = { value: [], pewność: "wysoka" };
+  else if (gap(items) < gap(old) || (!old.length && items.length)) pola.items = { value: items, pewność: "średnia" };
   return { ...base, pola };
 }

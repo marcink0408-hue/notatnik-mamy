@@ -49,8 +49,14 @@ export function extract(text: string, ...profiles: (Profile | null)[]) {
     form[f.key] = tries.reduce((v, [l, o]) => v || byPhrase(lines, l, o, f.kind), "");
   }
   form.nip = findNip(text) || "";
-  form.kontrahent ||= lines.find((l, i) => i < 8 && /sp\. ?z ?o|s\.a\.|sp\.j|sklep|market|p\.h\.u/i.test(l))
-    || lines.find((l) => /\p{L}{3}/u.test(l) && !/paragon|faktura|rachunek|umowa|data|nip|oryginał|kopia/i.test(l)) || "";
+  // Prefer the legal entity named in the seller block over later explanatory sentences.
+  const sellerIndex = lines.findIndex((l) => /\\bsprzedawca\\b/i.test(l));
+  const legalName = /([\\p{L}][\\p{L}\\p{N} .,&-]{2,100}?(?:sp\\.\\s*z\\s*o\\.?\\s*o\\.?|S\\.\\s*A\\.|sp\\.\\s*j\\.))/iu;
+  const sellerBlock = sellerIndex >= 0 ? lines.slice(sellerIndex, sellerIndex + 5) : [];
+  const sellerName = sellerBlock.map((l) => l.replace(/^.*?\\bsprzedawca\\b\\s*/i, "").trim()).map((l) => l.match(legalName)?.[1]?.trim() || "").find(Boolean);
+  form.kontrahent = sellerName || form.kontrahent || lines.find((l, i) => i < 12 && legalName.test(l))?.match(legalName)?.[1]?.trim() || "";
+  const invoiceNumber = text.match(/(?:numer\\s+faktury|faktura\\s*(?:vat)?\\s*(?:nr|numer))\\s*[:#]?\\s*([A-Z0-9][A-Z0-9/_-]{5,})/i)?.[1];
+  if (invoiceNumber) form.numer = invoiceNumber;
   form.date ||= datesIn(text)[0] || "";
   return form;
 }
