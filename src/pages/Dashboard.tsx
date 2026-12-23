@@ -1,22 +1,39 @@
 // Notatnik Mamy – Pulpit (pages/Dashboard.tsx).
-// Odczytuje dane wyłącznie ze wspólnego magazynu (useStore / @/lib/store).
+// Odczytuje dane ze wspólnego magazynu (useStore / @/lib/store) oraz agregaty bankowe z Firebase (notatnik_mamy/bank_data).
 
-import { useMemo } from "react";
+import { useMemo, useEffect, useState } from "react";
 import { useStore } from "@/lib/store";
 import { formatPLN, formatDatePL } from "@/utils/format";
 import { StatCard } from "@/components/ui/StatCard";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { LayoutDashboard, CreditCard, TrendingUp, PiggyBank, MinusCircle, FileText, Receipt, AlertTriangle, ShieldAlert, Clock, Calendar } from "lucide-react";
+import { LayoutDashboard, CreditCard, TrendingUp, PiggyBank, MinusCircle, FileText, Receipt, AlertTriangle, ShieldAlert, Clock, Calendar, RefreshCw, Database, Zap } from "lucide-react";
+import { getBankAggregates, subscribeBankAggregates, getSyncMetadata, subscribeSyncMetadata } from "@/lib/bankData";
 
 export default function Dashboard() {
-  const { data } = useStore();
+  const { data, bankLoading, bankSyncStatus } = useStore();
   const transactions = data.transactions || [];
   const obligations = data.obligations || [];
   const warranties = data.warranties || [];
   const templates = data.templates || [];
   const documents = data.documents || [];
+
+  const [bankAgg, setBankAgg] = useState<any>(null);
+  const [bankMeta, setBankMeta] = useState<any>(null);
+
+  useEffect(() => {
+    const unsubAgg = subscribeBankAggregates((agg) => setBankAgg(agg));
+    const unsubMeta = subscribeSyncMetadata((meta) => setBankMeta(meta));
+    return () => { unsubAgg(); unsubMeta(); };
+  }, []);
+
+  // Użyj bankSyncStatus ze store jeśli dostępne
+  const syncStatus = bankSyncStatus || (bankMeta ? { lastSync: bankMeta.lastSync, transactionCount: bankMeta.transactionCount, status: bankMeta.status } : null);
+
+  const monthlyVals = bankAgg ? Object.values(bankAgg.monthly) : [];
+  const totalInc = monthlyVals.reduce((a: any, m: any) => a + m.income, 0);
+  const totalExp = monthlyVals.reduce((a: any, m: any) => a + m.expense, 0);
 
   const expenses = transactions.filter((t) => t.kierunek === "wydatek" && t.status === "potwierdzony");
   const incomes = transactions.filter((t) => t.kierunek === "przychód" && t.status === "potwierdzony");
@@ -110,6 +127,71 @@ export default function Dashboard() {
         <StatCard value={formatPLN(totalDebts)} label="Zadłużenie" icon={<MinusCircle size={20} strokeWidth={2} />} className="text-[#ef4444]" />
         <StatCard value={expenses.length + incomes.length + bills.length} label="Transakcje" icon={<FileText size={20} strokeWidth={2} />} className="text-[#e61e1e]" />
       </div>
+
+      {/* Bank sync status (ZESTAWIENIA → Firebase) */}
+      {bankAgg || syncStatus ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <Card header="Synchronizacja bankowa (ZESTAWIENIA)" className="border-[#38bdf8]/50 bg-[#141414]/30">
+            <div className="p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-[#8a8a8a]">Status</span>
+                <span className={`text-xs font-bold px-2 py-1 rounded ${syncStatus?.status === 'synced' ? 'bg-[#14532d] text-[#bbf7d0]' : syncStatus?.status === 'syncing' ? 'bg-[#78350f] text-[#fde68a]' : 'bg-[#334155] text-[#94a3b8]'}`}>
+                  {syncStatus?.status === 'synced' ? 'Połączono' : syncStatus?.status === 'syncing' ? 'Synchronizacja...' : 'Brak danych'}
+                </span>
+              </div>
+              {syncStatus?.lastSync && (
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-[#8a8a8a]">Ostatnia sync.</span>
+                  <span className="text-xs text-[#eaeaea]">{new Date(syncStatus.lastSync).toLocaleString('pl-PL')}</span>
+                </div>
+              )}
+              {syncStatus?.transactionCount !== undefined && (
+                <div className="flex items-center justify-between">
+                  <span className="text-xs text-[#8a8a8a]">Transakcje</span>
+                  <span className="text-xs font-bold text-[#eaeaea]">{syncStatus.transactionCount}</span>
+                </div>
+              )}
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-[#8a8a8a]">Źródło</span>
+                <span className="text-xs text-[#eaeaea]">ZESTAWIENIA → Firebase</span>
+              </div>
+            </div>
+          </Card>
+          {bankAgg && (
+            <Card header="Wpływy (miesiąc)" className="border-[#22c55e]/50 bg-[#141414]/30">
+              <div className="p-4">
+                <div className="text-2xl font-bold text-[#22c55e]">{formatPLN(Object.values(bankAgg.monthly).reduce((a: any, m: any) => a + m.income, 0))}</div>
+                <div className="text-xs text-[#8a8a8a] mt-2">Z danych bankowych ZESTAWIENIA</div>
+              </div>
+            </Card>
+          )}
+          {bankAgg && (
+            <Card header="Realne wydatki (miesiąc)" className="border-[#ef4444]/50 bg-[#141414]/30">
+              <div className="p-4">
+                <div className="text-2xl font-bold text-[#ef4444]">{formatPLN(Object.values(bankAgg.monthly).reduce((a: any, m: any) => a + m.expense, 0))}</div>
+                <div className="text-xs text-[#8a8a8a] mt-2">Bez transferów i Smart Saver</div>
+              </div>
+            </Card>
+          )}
+          {bankAgg && (
+            <Card header="Bilans bankowy" className="border-[#38bdf8]/50 bg-[#141414]/30">
+              <div className="p-4">
+                <div className="text-2xl font-bold" style={{ color: totalInc >= totalExp ? '#22c55e' : '#ef4444' }}>{formatPLN(totalInc - totalExp)}</div>
+                <div className="text-xs text-[#8a8a8a] mt-2">Wpływy minus wydatki</div>
+              </div>
+            </Card>
+          )}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+          <Card header="Synchronizacja bankowa (ZESTAWIENIA)" className="border-[#334155] bg-[#141414]/30">
+            <div className="p-4 text-center">
+              <div className="text-xs text-[#8a8a8a]">Oczekiwanie na dane z Firebase...</div>
+              {bankLoading && <div className="text-xs text-[#f59e0b]" mt-2>Ładowanie...</div>}
+            </div>
+          </Card>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2">
