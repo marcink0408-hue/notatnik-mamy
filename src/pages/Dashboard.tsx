@@ -9,7 +9,8 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { LayoutDashboard, CreditCard, TrendingUp, PiggyBank, MinusCircle, FileText, Receipt, AlertTriangle, ShieldAlert, Clock, Calendar, RefreshCw, Database, Zap } from "lucide-react";
-import { getBankAggregates, subscribeBankAggregates, getSyncMetadata, subscribeSyncMetadata } from "@/lib/bankData";
+import { subscribeBankAggregates, getSyncMetadata, subscribeSyncMetadata } from "@/lib/bankData";
+import { computeDashboardStats, EXCLUDED_FROM_REAL } from "@/lib/bankAggregates";
 
 export default function Dashboard() {
   const { data, bankLoading, bankSyncStatus } = useStore();
@@ -35,19 +36,25 @@ export default function Dashboard() {
   const totalInc = monthlyVals.reduce((a: any, m: any) => a + m.income, 0);
   const totalExp = monthlyVals.reduce((a: any, m: any) => a + m.expense, 0);
 
-  const expenses = transactions.filter((t) => t.kierunek === "wydatek" && t.status === "potwierdzony");
-  const incomes = transactions.filter((t) => t.kierunek === "przychód" && t.status === "potwierdzony");
+  const bankTransactions = data.bankTransactions || [];
+  const stats = computeDashboardStats(
+    { manualTransactions: transactions, bankTransactions },
+    obligations,
+    ""
+  );
+
+  const totalExpenses = stats.wydatki;
+  const totalIncomes = stats.przychody;
+  const balance = stats.bilans;
+  const totalSavings = stats.oszczędności;
+  const totalDebts = stats.zadłużenie;
+
+  const bankWydatki = bankTransactions.filter((t) => t.kierunek === "wydatek" && !EXCLUDED_FROM_REAL.has(t.kategoria));
+  const manualWydatki = transactions.filter((t) => t.kierunek === "wydatek");
+  const expenses = [...manualWydatki, ...bankWydatki].filter((t) => t.status !== "do_uzupelnienia" || !t.status);
   const bills = transactions.filter((t) => (t.kategoria === "Rachunki i media" || t.kategoria === "Rachunki") && t.status === "potwierdzony");
 
-  const totalExpenses = expenses.reduce((a, e) => a + e.kwota, 0);
-  const totalIncomes = incomes.reduce((a, i) => a + i.kwota, 0);
-  const balance = totalIncomes - totalExpenses;
-  const totalDebts = obligations.reduce((a, d) => a + (d.pozostałeRat || d.saldo || 0), 0);
-  const totalSavings = transactions
-    .filter((t) => t.kierunek === "oszczędności" || (t.kategoria === "Oszczędności" && t.kierunek === "przychód"))
-    .reduce((a, t) => a + t.kwota, 0);
-
-  const recentExpenses = [...expenses].slice(0, 5);
+  const recentExpenses = [...expenses].sort((a, b) => String(b.data || "").localeCompare(String(a.data || ""))).slice(0, 5);
   const upcomingBills = [...bills].slice(0, 5);
   const documentsDoUzupełnienia = (documents as any[]).filter((d) => d.status === "do_uzupelnienia");
 
@@ -99,12 +106,8 @@ export default function Dashboard() {
 
   // Wydatki wg kategorii
   const expensesByCategory = useMemo(() => {
-    const g: Record<string, number> = {};
-    expenses.forEach((e) => {
-      g[e.kategoria] = (g[e.kategoria] || 0) + e.kwota;
-    });
-    return Object.entries(g).sort((a, b) => b[1] - a[1]);
-  }, [expenses]);
+    return stats.wydatkiWgKategorii.map((c) => [c.nazwa, c.kwota] as [string, number]);
+  }, [stats.wydatkiWgKategorii]);
 
   return (
     <div className="space-y-6">
@@ -125,7 +128,7 @@ export default function Dashboard() {
         <StatCard value={formatPLN(balance)} label="Bilans" icon={<LayoutDashboard size={20} strokeWidth={2} />} className={balance >= 0 ? "text-[#22c55e]" : "text-[#ef4444]"} />
         <StatCard value={formatPLN(totalSavings)} label="Oszczędności" icon={<PiggyBank size={20} strokeWidth={2} />} className="text-[#f59e0b]" />
         <StatCard value={formatPLN(totalDebts)} label="Zadłużenie" icon={<MinusCircle size={20} strokeWidth={2} />} className="text-[#ef4444]" />
-        <StatCard value={expenses.length + incomes.length + bills.length} label="Transakcje" icon={<FileText size={20} strokeWidth={2} />} className="text-[#e61e1e]" />
+        <StatCard value={stats.liczbaWszystkichTransakcji} label="Transakcje" icon={<FileText size={20} strokeWidth={2} />} className="text-[#e61e1e]" />
       </div>
 
       {/* Bank sync status (ZESTAWIENIA → Firebase) */}

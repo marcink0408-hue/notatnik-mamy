@@ -48,8 +48,7 @@ const EXCLUDED_FROM_INCOME = new Set([
 
 export default function BankZestawienia() {
   const { data, add, update, remove } = useStore();
-  const transactions = data.transactions || [];
-  const bankTx = transactions.filter((t: any) => t.bankSource);
+  const bankTx = data.bankTransactions || [];
 
   const [files, setFiles] = useState<string[]>([]);
   const [catFilter, setCatFilter] = useState<string>("ALL");

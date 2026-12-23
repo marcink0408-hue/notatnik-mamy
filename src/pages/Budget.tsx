@@ -9,7 +9,7 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { AlertCircle, CheckCircle2, RefreshCw, Wallet, Activity, CreditCard } from "lucide-react";
-import { computeKPI } from "@/lib/bankParser";
+import { computeBankKPI, EXCLUDED_FROM_REAL, EXCLUDED_FROM_INCOME } from "@/lib/bankAggregates";
 
 export default function Budget() {
   const { data, add } = useStore();
@@ -126,11 +126,11 @@ export default function Budget() {
         </Card>
       </div>
 
-      {/* Sekcja bankowa - realne dane z importu CSV */}
+      {/* Sekcja bankowa - realne dane z ZESTAWIENIA (Firebase) */}
       {(() => {
-        const bankTx = data.transactions.filter((t: any) => t.bankSource);
+        const bankTx = data.bankTransactions || [];
         if (!bankTx.length) return null;
-        const kpi = computeKPI(bankTx);
+        const kpi = computeBankKPI(bankTx);
         const familyTx = bankTx.filter((t: any) => t.kategoria === "Transfer rodzinny");
         const familyIn = familyTx.filter((t: any) => t.kwota > 0).reduce((s, r) => s + r.kwota, 0);
         const familyOut = familyTx.filter((t: any) => t.kwota < 0).reduce((s, r) => s + Math.abs(r.kwota), 0);

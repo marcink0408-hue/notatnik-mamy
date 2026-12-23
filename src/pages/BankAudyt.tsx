@@ -10,8 +10,7 @@ import { Search, AlertCircle, Copy, FileText, Plus } from "lucide-react";
 
 export default function BankAudyt() {
   const { data } = useStore();
-  const transactions = data.transactions || [];
-  const bankTx = transactions.filter((t: any) => t.bankSource);
+  const bankTx = data.bankTransactions || [];
 
   const [selectedContractor, setSelectedContractor] = useState<string | null>(null);
   const [search, setSearch] = useState<string>("");

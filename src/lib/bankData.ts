@@ -243,6 +243,12 @@ export async function getAvailableBanks(): Promise<string[]> {
   return Array.from(banks).sort();
 }
 
+// ---------- Stabilny identyfikator źródłowy transakcji bankowej ----------
+
+export function extractBankId(bt: BankTransaction): string {
+  return bt.signature || bt.originalTxId || bt.id || "";
+}
+
 // ---------- Konwersja BankTransaction -> Notatnik Transaction ----------
 export function bankTransactionToNotatnikTransaction(bt: BankTransaction, id?: string): any {
   const secureId = id || bt.id || bt.signature || "";

@@ -6,7 +6,12 @@
 import { createContext, useContext, useEffect, useState, useCallback, ReactNode, useMemo, createElement } from "react";
 import { dbService, type StorageMode, type EntityKind, subscribeToasts, successToast, errorToast, currentMode, setStorageMode, exportAllData, exportAllDataOnline, importJsonDataLocal, importJsonDataOnline, validateImportSchema, checkFirebaseAvailability, COLLECTIONS } from "./db";
 import { generateSecureId } from "./secureId";
-import { subscribeAllBankTransactions, subscribeSyncMetadata, bankTransactionToNotatnikTransaction } from "./bankData";
+import {
+  subscribeAllBankTransactions,
+  subscribeSyncMetadata,
+  bankTransactionToNotatnikTransaction,
+} from "./bankData";
+import type { BankTransaction } from "./bankTypes";
 import type {
   Transaction, Document, ReceiptItem, RecurringTemplate, Obligation, Warranty,
   BudgetSnapshot, ProductAlias, ChangelogEntry, StoredEntity, OcrStoreTemplate,
@@ -14,6 +19,7 @@ import type {
 
 type EntityMap = {
   transactions: Transaction[];
+  bankTransactions: BankTransaction[];
   documents: Document[];
   receiptItems: ReceiptItem[];
   templates: RecurringTemplate[];
@@ -56,11 +62,12 @@ const StoreContext = createContext<Ctx | undefined>(undefined);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<EntityMap>({
-    transactions: [], documents: [], receiptItems: [], templates: [], obligations: [],
+    transactions: [], bankTransactions: [], documents: [], receiptItems: [], templates: [], obligations: [],
     warranties: [], aliases: [], ocrStoreTemplates: [], budgetSnapshots: [], changelog: [],
   });
   const [loading, setLoading] = useState(true);
   const [bankLoading, setBankLoading] = useState(true);
+  const [bankTransactions, setBankTransactions] = useState<BankTransaction[]>([]);
   const [bankSyncStatus, setBankSyncStatus] = useState<{ lastSync: string | null; transactionCount: number; status: string } | null>(null);
   const [storageMode, setStorageModeState] = useState<StorageMode>("online");
   const [toasts, setToasts] = useState<Array<{ id: string; message: string; type: "success" | "error" | "warning" }>>([]);
@@ -93,18 +100,25 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         bankUnsub = subscribeAllBankTransactions(async (transactions) => {
           const converted = await Promise.all(
             transactions.map(async (bt) => {
-              const safeId = await generateSecureId(bt.signature || bt.id || "");
+              const safeId = await generateSecureId(bt.signature || bt.originalTxId || "");
               return bankTransactionToNotatnikTransaction(bt, safeId);
             })
           );
 
-          setData((d) => ({
-            ...d,
-            transactions: [
-              ...d.transactions.filter((t: any) => !t.bankSource),
-              ...converted,
-            ],
-          }));
+          // Transakcje bankowe przechowywane są OSOBNO od transakcji ręcznych i OCR.
+          // Nie są scalane z data.transactions – unika się podwójnego zliczania.
+          // Deduplikacja po stabilnym identyfikatorze źródłowym (sourceSignature / signature).
+          const bySource = new Map<string, any>();
+          for (const tx of converted) {
+            const key = tx.sourceSignature || tx.signature || tx.id;
+            if (key) {
+              bySource.set(key, tx);
+            } else {
+              bySource.set(tx.id, tx);
+            }
+          }
+          const unique = Array.from(bySource.values());
+          setBankTransactions(unique);
 
           if (!bankResolved) {
             setBankLoading(false);
@@ -227,13 +241,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const contextValue = useMemo(() => ({
-    data, loading, bankLoading, bankSyncStatus, storageMode, setStorageMode: setStorageModeState,
+    data, loading, bankLoading, bankTransactions, bankSyncStatus,
+    storageMode, setStorageMode: setStorageModeState,
     firebaseAvailable: true, firebaseReason: null,
     toasts,
     add, set: setRecord, update: updateRecord, remove: removeRecord,
     getOnce: getRecord, removeRelated, getChangelogFor,
     exportAll, importAll, requestSync,
-  }), [data, loading, bankLoading, bankSyncStatus, storageMode, toasts, add, setRecord, updateRecord, removeRecord, getRecord, removeRelated, getChangelogFor]);
+  }), [data, loading, bankLoading, bankTransactions, bankSyncStatus, storageMode, toasts, add, setRecord, updateRecord, removeRecord, getRecord, removeRelated, getChangelogFor]);
 
   return createElement(StoreContext.Provider, { value: contextValue }, children);
 }
