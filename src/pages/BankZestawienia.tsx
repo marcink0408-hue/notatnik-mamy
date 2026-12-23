@@ -4,8 +4,11 @@ import { useStore } from "@/lib/store";
 import {
   formatPLN, formatDatePL, parseDateToISO, esc,
 } from "@/utils/format";
-import { Card, StatCard, EmptyState } from "@/components/ui";
-import { Button, Input } from "@/components/ui";
+import { Card } from "@/components/ui/Card";
+import { StatCard } from "@/components/ui/StatCard";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
 import {
   FileText, Plus, RefreshCw, Filter, Search, Trash2, PieChart as PieIcon,
   BarChart, Activity, CreditCard, Wallet, AlertCircle, Download, Upload,

@@ -1,8 +1,10 @@
 // Notatnik Mamy – Reguły i słownik kontrahentów
 import { useState, useEffect, useMemo } from "react";
 import { useStore } from "@/lib/store";
-import { Card, EmptyState } from "@/components/ui";
-import { Button, Input } from "@/components/ui";
+import { Card } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
 import { FileText, Download, Plus, Trash2, Edit3, Save, Search } from "lucide-react";
 
 export default function BankReguly() {

@@ -2,8 +2,10 @@
 import { useState, useMemo } from "react";
 import { useStore } from "@/lib/store";
 import { formatPLN, formatDatePL } from "@/utils/format";
-import { Card, EmptyState } from "@/components/ui";
-import { Button, Input } from "@/components/ui";
+import { Card } from "@/components/ui/Card";
+import { EmptyState } from "@/components/ui/EmptyState";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
 import {
   ArrowLeft, Users, User, Plus, PieChart as PieIcon, BarChart, Activity,
   CreditCard, Wallet, AlertCircle, Search,
