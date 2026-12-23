@@ -50,7 +50,7 @@ export default function Sidebar({ isOpen, onClose, disableBackdrop }: { isOpen: 
             <span className="font-bold text-[#eaeaea] text-sm">NOTATNIK</span>
           </div>
         </div>
-        <nav className="p-4 space-y-1">
+        <nav className="p-4 space-y-1 overflow-y-auto h-[calc(100dvh-105px)] pb-8">
           {NAV_ITEMS.map((item) => (
             <NavLink
               key={item.path}

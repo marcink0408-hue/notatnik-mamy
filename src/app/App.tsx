@@ -52,12 +52,19 @@ function AppContent() {
 
   const handleSyncConfirm = useCallback(async () => {
     setSyncing(true);
-    const data = await exportAll();
-    const result = await importAll(data, true);
-    setSyncing(false);
-    setSyncOpen(false);
-    if (result.valid) {
-      window.location.reload();
+    try {
+      const data = await exportAll();
+      const result = await importAll(data, true);
+      if (result.valid) {
+        setSyncOpen(false);
+        window.location.reload();
+      } else {
+        window.alert(result.errors?.join("\n") || "Nie udało się zsynchronizować danych.");
+      }
+    } catch (error: any) {
+      window.alert(error?.message || "Synchronizacja nie powiodła się. Dane nie zostały potwierdzone.");
+    } finally {
+      setSyncing(false);
     }
   }, [exportAll, importAll]);
 
@@ -126,14 +133,14 @@ function AppContent() {
 
         {syncOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center">
-            <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={handleSyncCancel} />
-            <div className="bg-[#1a1a1a] border border-[#2a2a2a] rounded-xl p-6 max-w-lg w-full shadow-2xl">
+            <div className="fixed inset-0 bg-black/70" onClick={syncing ? undefined : handleSyncCancel} />
+            <div role="dialog" aria-modal="true" className="relative z-10 bg-[#1a1a1a] border border-[#2a2a2a] rounded-xl p-6 max-w-lg w-[calc(100%-2rem)] shadow-2xl">
               <h3 className="text-[#eaeaea] font-bold text-lg mb-2">Synchronizacja danych</h3>
               <p className="text-[#8a8a8a] text-sm mb-4">
                 Eksportuj dane lokalne i zsynchronizuj z bazą online. Operacja nadpisze dane online.
               </p>
               <div className="flex justify-end gap-2">
-                <Button variant="ghost" onClick={handleSyncCancel}>Anuluj</Button>
+                <Button variant="ghost" onClick={handleSyncCancel} disabled={syncing}>Anuluj</Button>
                 <Button variant="primary" onClick={handleSyncConfirm} disabled={syncing}>
                   {syncing ? <RefreshCw size={14} className="animate-spin" /> : <RefreshCw size={14} />} Synchronizuj
                 </Button>

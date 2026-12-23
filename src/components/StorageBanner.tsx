@@ -68,7 +68,7 @@ export function StorageBanner() {
   }, [mode]);
 
   const handleStartSync = useCallback(() => {
-    setShowSync(false);
+    // Baner pozostaje widoczny, aby można było ponowić próbę po anulowaniu.
     // Synchronizacja jest obsługiwana przez rodzica (App.tsx) lub przez zdarzenie
     window.dispatchEvent(new CustomEvent("notatnik:sync-requested"));
   }, []);

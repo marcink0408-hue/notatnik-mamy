@@ -25,7 +25,7 @@ const DOCUMENT_TYPE_LABELS: Record<string, string> = {
 };
 
 export default function Archive() {
-  const { data, remove } = useStore();
+  const { data, remove, update } = useStore();
   const documents = data.documents || [];
 
   const [search, setSearch] = useState("");
@@ -36,6 +36,8 @@ export default function Archive() {
   const [kategoriaFilter, setKategoriaFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [openDocId, setOpenDocId] = useState<string | null>(null);
+  const [editForm, setEditForm] = useState({ nazwaPliku: "", typ: "Paragon sklepowy", sprzedawca: "", kategoria: "", rok: "", miesiac: "", polaRozpoznane: "{}" });
+  const [savingEdit, setSavingEdit] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleteName, setDeleteName] = useState("");
   const [logId, setLogId] = useState<string | null>(null);
@@ -82,7 +84,53 @@ export default function Archive() {
   }, [documents, search, rokFilter, miesiacFilter, sprzedawcaFilter, typFilter, kategoriaFilter, statusFilter]);
 
   const handleOpenDoc = (id: string) => {
+    const d = documents.find((item) => item.id === id);
+    if (!d) return;
+    setEditForm({
+      nazwaPliku: d.nazwaPliku || "",
+      typ: d.typ || "Paragon sklepowy",
+      sprzedawca: d.sprzedawca || "",
+      kategoria: d.kategoria || "",
+      rok: String(d.rok || ""),
+      miesiac: String(d.miesiąc || ""),
+      polaRozpoznane: JSON.stringify(d.polaRozpoznane || {}, null, 2),
+    });
     setOpenDocId(id);
+  };
+
+  const handleSaveDocument = async () => {
+    if (!openDocId || savingEdit) return;
+    let polaRozpoznane: Record<string, any>;
+    try {
+      polaRozpoznane = JSON.parse(editForm.polaRozpoznane || "{}");
+      if (!polaRozpoznane || typeof polaRozpoznane !== "object" || Array.isArray(polaRozpoznane)) throw new Error("Nieprawidłowy format");
+    } catch {
+      window.alert("Pole danych rozpoznanych musi zawierać poprawny obiekt JSON. Popraw składnię przed zapisem.");
+      return;
+    }
+    const rok = Number(editForm.rok);
+    const miesiąc = Number(editForm.miesiac);
+    if (!editForm.nazwaPliku.trim() || !Number.isInteger(rok) || rok < 1900 || !Number.isInteger(miesiąc) || miesiąc < 1 || miesiąc > 12) {
+      window.alert("Uzupełnij nazwę dokumentu oraz prawidłowy rok i miesiąc.");
+      return;
+    }
+    setSavingEdit(true);
+    try {
+      await update("documents", openDocId, {
+        nazwaPliku: editForm.nazwaPliku.trim(),
+        typ: editForm.typ as Document["typ"],
+        sprzedawca: editForm.sprzedawca.trim(),
+        kategoria: editForm.kategoria.trim(),
+        rok,
+        miesiąc,
+        polaRozpoznane,
+      } as Partial<Document>);
+      setOpenDocId(null);
+    } catch (error: any) {
+      window.alert(error?.message || "Nie udało się zapisać zmian dokumentu.");
+    } finally {
+      setSavingEdit(false);
+    }
   };
 
   const handleCloseDoc = () => {
@@ -212,54 +260,46 @@ export default function Archive() {
       )}
 
       {openDocId && (
-        <Modal isOpen={true} onClose={handleCloseDoc} title="Dokument – szczegóły">
-          <div className="space-y-4">
-            {(() => {
-              const d = documents.find((x) => x.id === openDocId);
-              if (!d) return <div className="text-center py-8 text-[#8a8a8a]">Ładowanie…</div>;
-              return (
-                <>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <div className="text-xs font-bold text-[#8a8a8a] uppercase">Nazwa</div>
-                      <div className="font-bold text-[#eaeaea] text-sm">{d.nazwaPliku}</div>
-                    </div>
-                    <div>
-                      <div className="text-xs font-bold text-[#8a8a8a] uppercase">Rodzaj</div>
-                      <div className="font-bold text-[#eaeaea] text-sm">{DOCUMENT_TYPE_LABELS[d.typ] || d.typ}</div>
-                    </div>
-                    <div>
-                      <div className="text-xs font-bold text-[#8a8a8a] uppercase">Sprzedawca</div>
-                      <div className="font-bold text-[#eaeaea] text-sm">{d.sprzedawca || "-"}</div>
-                    </div>
-                    <div>
-                      <div className="text-xs font-bold text-[#8a8a8a] uppercase">Data</div>
-                      <div className="font-bold text-[#eaeaea] text-sm">{`${String(d.miesiąc).padStart(2, "0")}.${d.rok}`}</div>
-                    </div>
-                    <div>
-                      <div className="text-xs font-bold text-[#8a8a8a] uppercase">Kategoria</div>
-                      <div className="font-bold text-[#eaeaea] text-sm">{d.kategoria || "-"}</div>
-                    </div>
-                    <div>
-                      <div className="text-xs font-bold text-[#8a8a8a] uppercase">Status</div>
-                      <div className={`font-bold text-[10px] ${d.status === "potwierdzony" ? "text-[#22c55e]" : "text-[#f59e0b]"}`} uppercase>
-                        {d.status === "potwierdzony" ? "Potwierdzony" : "Do uzupełnienia"}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="pt-2 border-t border-[#2a2a2a]">
-                    <div className="text-xs font-bold text-[#8a8a8a] uppercase mb-2">Powiązane rekordy i historia zmian</div>
-                    <ChangeLogView isOpen={true} onClose={handleCloseLog} rekordId={d.id} _typ="document" />
-                  </div>
-                  <div className="flex justify-end gap-2">
-                    <button onClick={handleCloseDoc} className="px-3 py-1.5 rounded-lg text-xs font-bold border border-[#2a2a2a] text-[#8a8a8a] hover:text-white hover:border-[#e61e1e]">Zamknij</button>
-                  </div>
-                </>
-              );
-            })()}
+        <Modal isOpen={true} onClose={handleCloseDoc} title="Edytuj zapisany dokument">
+          <div className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
+            <p className="text-xs text-[#8a8a8a]">Edytujesz istniejący rekord. Zapis aktualizuje dokument w archiwum — nie tworzy drugiej kopii i nie uruchamia ponownie OCR.</p>
+            <label className="block text-xs font-bold text-[#8a8a8a]">Nazwa dokumentu
+              <input value={editForm.nazwaPliku} onChange={(e) => setEditForm({ ...editForm, nazwaPliku: e.target.value })} className="mt-1 w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea]" />
+            </label>
+            <label className="block text-xs font-bold text-[#8a8a8a]">Rodzaj dokumentu
+              <select value={editForm.typ} onChange={(e) => setEditForm({ ...editForm, typ: e.target.value })} className="mt-1 w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea]">
+                {typy.map((t) => <option key={t} value={t}>{t}</option>)}
+              </select>
+            </label>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <label className="block text-xs font-bold text-[#8a8a8a]">Sprzedawca / kontrahent
+                <input value={editForm.sprzedawca} onChange={(e) => setEditForm({ ...editForm, sprzedawca: e.target.value })} className="mt-1 w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea]" />
+              </label>
+              <label className="block text-xs font-bold text-[#8a8a8a]">Kategoria
+                <input value={editForm.kategoria} onChange={(e) => setEditForm({ ...editForm, kategoria: e.target.value })} className="mt-1 w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea]" />
+              </label>
+              <label className="block text-xs font-bold text-[#8a8a8a]">Rok
+                <input type="number" value={editForm.rok} onChange={(e) => setEditForm({ ...editForm, rok: e.target.value })} className="mt-1 w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea]" />
+              </label>
+              <label className="block text-xs font-bold text-[#8a8a8a]">Miesiąc
+                <input type="number" min="1" max="12" value={editForm.miesiac} onChange={(e) => setEditForm({ ...editForm, miesiac: e.target.value })} className="mt-1 w-full px-3 py-2 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea]" />
+              </label>
+            </div>
+            <label className="block text-xs font-bold text-[#8a8a8a]">Dane dokumentu (JSON — pola OCR, kwota, numer, pozycje)
+              <textarea rows={12} spellCheck={false} value={editForm.polaRozpoznane} onChange={(e) => setEditForm({ ...editForm, polaRozpoznane: e.target.value })} className="mt-1 w-full px-3 py-3 rounded-xl border border-[#2a2a2a] bg-[#101010] text-[#eaeaea] font-mono text-xs" />
+            </label>
+            <div className="flex flex-wrap justify-between gap-2 pt-2 border-t border-[#2a2a2a]">
+              <button onClick={() => { setOpenDocId(null); setLogId(openDocId); }} className="px-3 py-2 rounded-lg text-xs font-bold border border-[#2a2a2a] text-[#8a8a8a] hover:text-white">Historia zmian</button>
+              <div className="flex gap-2">
+                <button onClick={handleCloseDoc} disabled={savingEdit} className="px-3 py-2 rounded-lg text-xs font-bold border border-[#2a2a2a] text-[#8a8a8a] hover:text-white disabled:opacity-50">Anuluj</button>
+                <button onClick={handleSaveDocument} disabled={savingEdit} className="px-4 py-2 rounded-lg text-xs font-bold bg-[#e61e1e] text-white disabled:opacity-50">{savingEdit ? "Zapisuję…" : "Zapisz zmiany"}</button>
+              </div>
+            </div>
           </div>
         </Modal>
       )}
+
+      <ChangeLogView isOpen={!!logId} onClose={handleCloseLog} rekordId={logId || ""} _typ="document" />
 
       <DeleteConfirm
         isOpen={!!deleteId}
