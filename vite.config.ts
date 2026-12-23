@@ -2,10 +2,10 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
 
-// GitHub Pages: https://marcink0408-hue.github.io/ZESTAWIENIA/
+// GitHub Pages: https://marcink0408-hue.github.io/notatnik-mamy/
 export default defineConfig({
   plugins: [react()],
-  base: '/ZESTAWIENIA/',
+  base: '/notatnik-mamy/',
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
