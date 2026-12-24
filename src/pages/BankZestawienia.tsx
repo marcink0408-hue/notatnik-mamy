@@ -294,7 +294,7 @@ export default function BankZestawienia() {
                           <td className="px-4 py-2 text-xs text-[#8a8a8a] truncate max-w-[150px]">{t.contractorRaw || "-"}</td>
                           <td className="px-4 py-2 text-xs text-[#eaeaea]">{t.opis || t.originalTitle || "-"}</td>
                           <td className="px-4 py-2 text-xs font-bold text-right">
-                            {t.kwota < 0 ? "-" : "+"}{formatPLN(Math.abs(t.kwota))}
+                            {t.kierunek === "wydatek" ? "-" : "+"}{formatPLN(t.kwota)}
                           </td>
                           <td className="px-4 py-2 text-xs text-[#8a8a8a]">{t.kategoria}</td>
                           <td className="px-4 py-2 text-xs text-[#8a8a8a] truncate max-w-[120px]">{t.bankSource || "-"}</td>

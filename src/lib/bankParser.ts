@@ -370,18 +370,21 @@ export function deduplicateTransactions(
 
 export function computeKPI(rows: BankTransaction[]) {
   const payroll = rows
-    .filter((r) => r.kategoria === "Wypłata" && r.kwota > 0)
+    .filter((r) => r.kategoria === "Wypłata" && r.kierunek === "przychód")
     .reduce((s, r) => s + r.kwota, 0);
   const incomeAll = rows
-    .filter((r) => r.kwota > 0 && !EXCLUDED_FROM_INCOME.has(r.kategoria))
+    .filter((r) => r.kierunek === "przychód" && !EXCLUDED_FROM_INCOME.has(r.kategoria))
     .reduce((s, r) => s + r.kwota, 0);
   const spendReal = rows
-    .filter((r) => r.kwota < 0 && !EXCLUDED_FROM_REAL.has(r.kategoria))
-    .reduce((s, r) => s + Math.abs(r.kwota), 0);
+    .filter((r) => r.kierunek === "wydatek" && !EXCLUDED_FROM_REAL.has(r.kategoria))
+    .reduce((s, r) => s + r.kwota, 0);
   const smartSaverRows = rows.filter((r) => r.isSmartSaver || r.kategoria === "Smart Saver");
-  const smartSaverOut = smartSaverRows.filter((r) => r.kwota < 0).reduce((s, r) => s + Math.abs(r.kwota), 0);
-  const smartSaverIn = smartSaverRows.filter((r) => r.kwota > 0).reduce((s, r) => s + r.kwota, 0);
-  const familyTransfers = rows.filter((r) => r.kategoria === "Transfer rodzinny").reduce((s, r) => s + r.kwota, 0);
+  const smartSaverOut = smartSaverRows.filter((r) => r.kierunek === "wydatek").reduce((s, r) => s + r.kwota, 0);
+  const smartSaverIn = smartSaverRows.filter((r) => r.kierunek === "przychód").reduce((s, r) => s + r.kwota, 0);
+  const familyTransfers = rows.filter((r) => r.kategoria === "Transfer rodzinny").reduce(
+    (s, r) => s + (r.kierunek === "przychód" ? r.kwota : -r.kwota),
+    0
+  );
 
   return { payroll, incomeAll, spendReal, smartSaverOut, smartSaverIn, familyTransfers };
 }

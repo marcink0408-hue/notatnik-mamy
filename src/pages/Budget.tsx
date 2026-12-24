@@ -132,8 +132,8 @@ export default function Budget() {
         if (!bankTx.length) return null;
         const kpi = computeBankKPI(bankTx);
         const familyTx = bankTx.filter((t: any) => t.kategoria === "Transfer rodzinny");
-        const familyIn = familyTx.filter((t: any) => t.kwota > 0).reduce((s, r) => s + r.kwota, 0);
-        const familyOut = familyTx.filter((t: any) => t.kwota < 0).reduce((s, r) => s + Math.abs(r.kwota), 0);
+        const familyIn = familyTx.filter((t: any) => t.kierunek === "przychód").reduce((s, r) => s + r.kwota, 0);
+        const familyOut = familyTx.filter((t: any) => t.kierunek === "wydatek").reduce((s, r) => s + r.kwota, 0);
 
         return (
           <Card header="Dane bankowe w budżecie">

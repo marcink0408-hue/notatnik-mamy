@@ -311,12 +311,12 @@ export default function Analysis() {
         if (!bankTx.length) return null;
         const kpi = computeBankKPI(bankTx);
         const cats: Record<string, number> = {};
-        bankTx.filter((t: any) => t.kwota < 0 && !["Smart Saver","Transfer własny","Transfer rodzinny","Transfer bankowy","Spłata karty","Ignoruj"].includes(t.kategoria))
-          .forEach((t) => { cats[t.kategoria] = (cats[t.kategoria] || 0) + Math.abs(t.kwota); });
+        bankTx.filter((t: any) => t.kierunek === "wydatek" && !["Smart Saver","Transfer własny","Transfer rodzinny","Transfer bankowy","Spłata karty","Ignoruj"].includes(t.kategoria))
+          .forEach((t) => { cats[t.kategoria] = (cats[t.kategoria] || 0) + t.kwota; });
         const months = [...new Set(bankTx.map((t: any) => t.data.slice(0, 7)).filter(Boolean))].sort();
-        const ssByM = months.map((m) => bankTx.filter((t: any) => t.data.startsWith(m) && t.kategoria === "Smart Saver" && t.kwota < 0).reduce((s, r) => s + Math.abs(r.kwota), 0));
-        const incByM = months.map((m) => bankTx.filter((t: any) => t.data.startsWith(m) && t.kwota > 0 && !["Smart Saver","Transfer własny","Transfer rodzinny","Transfer bankowy","Spłata karty","Wypłata","Ignoruj"].includes(t.kategoria)).reduce((s, r) => s + r.kwota, 0));
-        const expByM = months.map((m) => bankTx.filter((t: any) => t.data.startsWith(m) && t.kwota < 0 && !["Smart Saver","Transfer własny","Transfer rodzinny","Transfer bankowy","Spłata karty","Ignoruj"].includes(t.kategoria)).reduce((s, r) => s + Math.abs(r.kwota), 0));
+        const ssByM = months.map((m) => bankTx.filter((t: any) => t.data.startsWith(m) && t.kategoria === "Smart Saver" && t.kierunek === "wydatek").reduce((s, r) => s + r.kwota, 0));
+        const incByM = months.map((m) => bankTx.filter((t: any) => t.data.startsWith(m) && t.kierunek === "przychód" && !["Smart Saver","Transfer własny","Transfer rodzinny","Transfer bankowy","Spłata karty","Wypłata","Ignoruj"].includes(t.kategoria)).reduce((s, r) => s + r.kwota, 0));
+        const expByM = months.map((m) => bankTx.filter((t: any) => t.data.startsWith(m) && t.kierunek === "wydatek" && !["Smart Saver","Transfer własny","Transfer rodzinny","Transfer bankowy","Spłata karty","Ignoruj"].includes(t.kategoria)).reduce((s, r) => s + r.kwota, 0));
 
         return (
           <Card header="Zestawienia bankowe (CSV)">

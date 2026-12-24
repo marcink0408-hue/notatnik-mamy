@@ -69,20 +69,18 @@ export interface BankKPI {
 }
 
 export function computeBankKPI(rows: BankTransaction[]): BankKPI {
-  const payroll = rows.filter((r) => r.kategoria === "Wypłata" && r.kwota > 0).reduce((s, r) => s + r.kwota, 0);
-  const incomeAll = rows
-    .filter((r) => r.kwota > 0 && !EXCLUDED_FROM_INCOME.has(r.kategoria))
+  const payroll = rows.filter(isPayroll).reduce((s, r) => s + r.kwota, 0);
+  const incomeAll = rows.filter(isRealIncome).reduce((s, r) => s + r.kwota, 0);
+  const spendReal = rows.filter(isRealExpense).reduce((s, r) => s + r.kwota, 0);
+  const smartSaverOut = rows.filter(isSmartSaverOut).reduce((s, r) => s + r.kwota, 0);
+  const smartSaverIn = rows
+    .filter((r) => (r.isSmartSaver || r.kategoria === "Smart Saver") && r.kierunek === "przychód")
     .reduce((s, r) => s + r.kwota, 0);
-  const spendReal = rows
-    .filter((r) => r.kwota < 0 && !EXCLUDED_FROM_REAL.has(r.kategoria))
-    .reduce((s, r) => s + Math.abs(r.kwota), 0);
-  const smartSaverOut = rows.filter((r) => r.isSmartSaver || r.kategoria === "Smart Saver")
-    .filter((r) => r.kwota < 0)
-    .reduce((s, r) => s + Math.abs(r.kwota), 0);
-  const smartSaverIn = rows.filter((r) => r.isSmartSaver || r.kategoria === "Smart Saver")
-    .filter((r) => r.kwota > 0)
-    .reduce((s, r) => s + r.kwota, 0);
-  const familyTransfers = rows.filter((r) => r.kategoria === "Transfer rodzinny").reduce((s, r) => s + r.kwota, 0);
+  // Bilans transferów rodzinnych = wpływy minus wypływy (nie suma bezwzględna).
+  const familyTransfers = rows.filter(isFamilyTransfer).reduce(
+    (s, r) => s + (r.kierunek === "przychód" ? r.kwota : -r.kwota),
+    0
+  );
 
   return { payroll, incomeAll, spendReal, smartSaverOut, smartSaverIn, familyTransfers, count: rows.length };
 }
@@ -194,7 +192,10 @@ export function computeDashboardStats(
     0
   );
 
-  const transferyRodzinneBilans = sum(bankInMonth.filter(isFamilyTransfer));
+  const transferyRodzinneBilans = bankInMonth.filter(isFamilyTransfer).reduce(
+    (s, r) => s + (r.kierunek === "przychód" ? r.kwota : -r.kwota),
+    0
+  );
 
   const catMap = new Map<string, { kwota: number; liczba: number }>();
   [...manualWydatki, ...bankWydatki].forEach((t) => {

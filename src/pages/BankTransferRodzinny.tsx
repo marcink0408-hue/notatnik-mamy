@@ -37,7 +37,7 @@ export default function BankTransferRodzinny() {
       if (!map.has(key)) map.set(key, { count: 0, in: 0, out: 0, balance: 0 });
       const cur = map.get(key)!;
       cur.count += 1;
-      if (t.kwota > 0) { cur.in += t.kwota; } else { cur.out += Math.abs(t.kwota); }
+      if (t.kierunek === "przychód") { cur.in += t.kwota; } else { cur.out += t.kwota; }
       cur.balance = cur.in - cur.out;
     });
 
@@ -55,8 +55,8 @@ export default function BankTransferRodzinny() {
       const p = t.familyPerson || t.contractorCanon || t.sprzedawca || "Inne osoby i firmy";
       return p === selectedPerson;
     });
-    const inSum = rows.filter((r) => r.kwota > 0).reduce((s, r) => s + r.kwota, 0);
-    const outSum = rows.filter((r) => r.kwota < 0).reduce((s, r) => s + Math.abs(r.kwota), 0);
+    const inSum = rows.filter((r) => r.kierunek === "przychód").reduce((s, r) => s + r.kwota, 0);
+    const outSum = rows.filter((r) => r.kierunek === "wydatek").reduce((s, r) => s + r.kwota, 0);
     return { rows, inSum, outSum, balance: inSum - outSum };
   }, [selectedPerson, bankTx]);
 
@@ -122,11 +122,11 @@ export default function BankTransferRodzinny() {
                               <td className="px-4 py-2 text-xs text-[#eaeaea]">{formatDatePL(t.data)}</td>
                               <td className="px-4 py-2 text-xs text-[#eaeaea]">{t.contractorRaw || "-"}</td>
                               <td className="px-4 py-2 text-xs text-[#8a8a8a]">
-                                {t.kwota > 0 ? <span className="text-[#22c55e] font-bold">Wpływ</span> : <span className="text-[#ef4444] font-bold">Wypływ</span>}
+                                {t.kierunek === "przychód" ? <span className="text-[#22c55e] font-bold">Wpływ</span> : <span className="text-[#ef4444] font-bold">Wypływ</span>}
                               </td>
                               <td className="px-4 py-2 text-xs text-[#eaeaea]">{t.opis || t.originalTitle || "-"}</td>
                               <td className="px-4 py-2 text-xs font-bold text-right">
-                                {t.kwota < 0 ? "-" : "+"}{formatPLN(Math.abs(t.kwota))}
+                                {t.kierunek === "wydatek" ? "-" : "+"}{formatPLN(t.kwota)}
                               </td>
                               <td className="px-4 py-2 text-xs text-[#8a8a8a] truncate max-w-[120px]">{t.bankSource || "-"}</td>
                             </tr>
