@@ -23,6 +23,7 @@ export const NAV_ITEMS = [
   { path: "/transfer-rodzinny", label: "Transfer rodzinny", icon: "users" },
   { path: "/bank-audyt", label: "Audyt bankowy", icon: "alert-circle" },
   { path: "/bank-reguly", label: "Reguły bankowe", icon: "file-text" },
+{ path: "/bank-audit-diagnostic", label: "Audyt danych bankowych", icon: "alert-circle" },
 ] as const;
 
 export type NavItem = (typeof NAV_ITEMS)[number];
