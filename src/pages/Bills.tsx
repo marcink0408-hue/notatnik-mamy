@@ -13,15 +13,26 @@ import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { DeleteConfirm } from "@/components/ui/DeleteConfirm";
 import { ChangeLogView } from "@/components/ui/ChangeLogView";
-import { Plus, Receipt, Clock, CreditCard } from "lucide-react";
+import { Plus, Receipt, Clock, CreditCard, Banknote } from "lucide-react";
 import type { RecurringTemplate } from "@/lib/types";
+import { isRealExpense } from "@/lib/bankAggregates";
 
 const TYPES = ["Prąd", "Gaz", "Woda", "Ogrzewanie", "Internet", "Telefon", "Inne"];
 
+// Kategorie ZESTAWIENIA traktowane jako cykliczne rachunki (rozpoznawane z banku).
+const BILL_CATEGORIES = new Set([
+  "Media / Abonament",
+  "Czynsz / Gmina",
+  "Opłaty / Prawo",
+  "Rachunki i media",
+  "Rachunki",
+]);
+
 export default function Bills() {
-  const { data, add, update, remove } = useStore();
+  const { data, bankTransactions, add, update, remove } = useStore();
   const templates = data.templates || [];
   const transactions = data.transactions || [];
+  const bankTx = bankTransactions || [];
 
   const [search, setSearch] = useState("");
   const [open, setOpen] = useState(false);
@@ -63,6 +74,47 @@ export default function Bills() {
         t.data.slice(0, 7) === monthKey
     );
   };
+
+  // ---------- Rachunki rozpoznawane automatycznie z wyciągu bankowego ----------
+  // Grupuje wydatki bankowe po kontrahencie/kategorii i wykrywa powtarzalność
+  // (liczbę różnych miesięcy). Nie wymyśla terminów płatności.
+  const bankBills = useMemo(() => {
+    const byCon = new Map<string, {
+      nazwa: string;
+      sprzedawca: string;
+      kategoria: string;
+      kwota: number;
+      count: number;
+      months: Set<string>;
+      dates: string[];
+      lastDate: string;
+      bank: string;
+    }>();
+    bankTx.forEach((t) => {
+      if (!isRealExpense(t)) return;
+      const kat = t.kategoria || "";
+      if (!BILL_CATEGORIES.has(kat)) return;
+      const key = (t.sprzedawca || t.contractorCanon || t.contractorRaw || "Nieznany").trim();
+      const nazwa = t.opis || t.originalTitle || key;
+      if (!byCon.has(key)) {
+        byCon.set(key, { nazwa, sprzedawca: key, kategoria: kat, kwota: Math.abs(t.kwota || 0), count: 0, months: new Set(), dates: [], lastDate: t.data, bank: t.bank || "" });
+      }
+      const cur = byCon.get(key)!;
+      cur.count += 1;
+      cur.kwota = Math.abs(t.kwota || 0);
+      if (t.data) cur.months.add(t.data.slice(0, 7));
+      cur.dates.push(t.data);
+      if (t.data > cur.lastDate) cur.lastDate = t.data;
+    });
+    return Array.from(byCon.values()).map((b) => ({
+      ...b,
+      // Częstotliwość: miesięczna jeśli obecny w co najmniej 2 różnych miesiącach.
+      częstotliwość: b.months.size >= 2 ? "miesięczna" : b.months.size === 1 ? "jednorazowa" : "nieznana",
+      // Kwota typowa = ostatnio odnotowana kwota.
+    }));
+  }, [bankTx]);
+
+  const bankBillsTotal = bankBills.reduce((a, b) => a + b.kwota, 0);
 
   const handleSave = useCallback(async () => {
     const missing: string[] = [];
@@ -139,9 +191,18 @@ export default function Bills() {
       <div className="bg-[#141414] rounded-xl border border-[#2a2a2a] p-4 mb-4">
         <div className="text-right">
           <div className="font-bold text-2xl text-[#e61e1e]">{formatPLN(total)}</div>
-          <div className="text-xs text-[#8a8a8a]">Łącznie rachunki (miesiąc)</div>
+          <div className="text-xs text-[#8a8a8a]">Łącznie rachunki ręczne (miesiąc)</div>
         </div>
       </div>
+
+      {bankTx.length > 0 && (
+        <div className="bg-[#141414] rounded-xl border border-[#38bdf8]/50 p-4 mb-4">
+          <div className="text-right">
+            <div className="font-bold text-2xl text-[#38bdf8]">{formatPLN(bankBillsTotal)}</div>
+            <div className="text-xs text-[#8a8a8a]">Rachunki rozpoznane z banku (typowa kwota ostatnia)</div>
+          </div>
+        </div>
+      )}
 
       <Card>
         <div className="p-4">
@@ -215,6 +276,55 @@ export default function Bills() {
           </div>
         </div>
       </Modal>
+
+      {bankTx.length > 0 && (
+        <Card header="Rachunki rozpoznane z wyciągu bankowego (ZESTAWIENIA)" className="border-[#38bdf8]/50">
+          <div className="p-4">
+            <p className="text-[11px] text-[#8a8a8a] mb-4">
+              Wykryte cykliczne opłaty (media, abonament, czynsz, opłaty) na podstawie kontrahenta i kategorii z ZESTAWIENIA.
+              Częstotliwość wyliczana z liczby różnych miesięcy – nie wymyślono żadnych terminów płatności.
+            </p>
+            {bankBills.length ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr className="bg-[#1e1e1e]">
+                      <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Dostawca / kontrahent</th>
+                      <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Kategoria</th>
+                      <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a] text-right">Kwota (ostatnia)</th>
+                      <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Liczba operacji</th>
+                      <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Miesiące</th>
+                      <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Częstotliwość</th>
+                      <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Ostatnia data</th>
+                      <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Źródło</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {bankBills.map((b) => (
+                      <tr key={b.sprzedawca + b.lastDate} className="border-b border-[#2a2a2a]/50 hover:bg-[#1e1e1e]/50">
+                        <td className="px-4 py-2 text-xs text-[#eaeaea] font-bold">{b.nazwa}</td>
+                        <td className="px-4 py-2 text-xs text-[#eaeaea]">{b.kategoria}</td>
+                        <td className="px-4 py-2 text-xs font-bold text-right">{formatPLN(b.kwota)}</td>
+                        <td className="px-4 py-2 text-xs text-[#eaeaea]">{b.count}</td>
+                        <td className="px-4 py-2 text-xs text-[#eaeaea]">{b.months.size}</td>
+                        <td className="px-4 py-2 text-xs">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${b.częstotliwość === "miesięczna" ? "text-[#22c55e]" : "text-[#8a8a8a]"}`}>
+                            {b.częstotliwość}
+                          </span>
+                        </td>
+                        <td className="px-4 py-2 text-xs text-[#eaeaea]">{formatDatePL(b.lastDate)}</td>
+                        <td className="px-4 py-2 text-xs text-[#8a8a8a] truncate max-w-[100px]">{b.bank}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <EmptyState icon={<Banknote size={32} strokeWidth={2} />} title="Brak rozpoznanych rachunków" description="Nie wykryto cyklicznych opłat w danych bankowych ZESTAWIENIA." />
+            )}
+          </div>
+        </Card>
+      )}
 
       <DeleteConfirm
         isOpen={!!deleteId}

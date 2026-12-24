@@ -34,20 +34,68 @@ export const EXCLUDED_FROM_INCOME = new Set([
   "Ignoruj",
 ]);
 
-const isRealExpense = (t: any): boolean =>
-  t.kierunek === "wydatek" && !EXCLUDED_FROM_REAL.has(t.kategoria);
+export type EconomicClass =
+  | "realny_wydatek"
+  | "realny_przychod"
+  | "przelew_wlasny"
+  | "oszczednosci"
+  | "transfer_rodzinny"
+  | "obsluga_dlugu"
+  | "niejednoznaczne";
 
-const isRealIncome = (t: any): boolean =>
-  t.kierunek === "przychód" && !EXCLUDED_FROM_INCOME.has(t.kategoria);
+// Wspólna klasyfikacja ekonomiczna dla całej aplikacji.
+// Każda transakcja ma dokładnie jedną klasę ekonomiczną. Klasa pochodzi z
+// kategorii źródłowej ZESTAWIENIA (kategoria/finalCategory) i nie jest
+// nadpisywana przez NOTATNIK MAMY.
+export function ekonomicznaKategoria(t: any): EconomicClass {
+  const kat = t.kategoria || "";
+  const kier = t.kierunek || "";
+  if (kat === "Smart Saver" || t.isSmartSaver === true) return "oszczednosci";
+  if (kat === "Transfer rodzinny") return "transfer_rodzinny";
+  if (kat === "Transfer własny" || kat === "Transfer bankowy") return "przelew_wlasny";
+  if (kat === "Spłata karty") return "obsluga_dlugu";
+  if (kier === "wydatek" && !EXCLUDED_FROM_REAL.has(kat)) return "realny_wydatek";
+  if (kier === "przychód" && !EXCLUDED_FROM_INCOME.has(kat)) return "realny_przychod";
+  return "niejednoznaczne";
+}
 
-const isPayroll = (t: any): boolean =>
+export const isRealExpense = (t: any): boolean =>
+  ekonomicznaKategoria(t) === "realny_wydatek";
+
+export const isRealIncome = (t: any): boolean =>
+  ekonomicznaKategoria(t) === "realny_przychod";
+
+export const isPayroll = (t: any): boolean =>
   t.kierunek === "przychód" && t.kategoria === "Wypłata";
 
-const isSmartSaverOut = (t: any): boolean =>
-  (t.isSmartSaver || t.kategoria === "Smart Saver") && t.kierunek === "wydatek";
+export const isSmartSaver = (t: any): boolean =>
+  t.isSmartSaver === true || t.kategoria === "Smart Saver";
 
-const isFamilyTransfer = (t: any): boolean =>
-  t.kategoria === "Transfer rodzinny";
+export const isSmartSaverOut = (t: any): boolean =>
+  isSmartSaver(t) && t.kierunek === "wydatek";
+
+export const isSmartSaverIn = (t: any): boolean =>
+  isSmartSaver(t) && t.kierunek === "przychód";
+
+export const isFamilyTransfer = (t: any): boolean =>
+  ekonomicznaKategoria(t) === "transfer_rodzinny";
+
+export const isTransferOwn = (t: any): boolean =>
+  ekonomicznaKategoria(t) === "przelew_wlasny";
+
+export const isDebtPayment = (t: any): boolean =>
+  ekonomicznaKategoria(t) === "obsluga_dlugu";
+
+export const isAmbiguous = (t: any): boolean =>
+  ekonomicznaKategoria(t) === "niejednoznaczne";
+
+// Czy transakcja kwalifikuje się do realnych wydatków konsumpcyjnych
+// (używane w Budżecie, Analizie, Pulpicie – bez transferów i oszczędności).
+export const isConsumerExpense = (t: any): boolean => isRealExpense(t);
+
+// Czy transakcja kwalifikuje się do realnych przychodów (bez transferów,
+// Smart Saver i Wypłaty – Wypłata pokazywana jest osobno jako wynagrodzenie).
+export const isConsumerIncome = (t: any): boolean => isRealIncome(t);
 
 function sum(arr: any[]): number {
   return arr.reduce((a, t) => a + Math.abs(t.kwota || 0), 0);
