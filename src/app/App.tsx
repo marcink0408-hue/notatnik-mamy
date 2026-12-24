@@ -12,6 +12,10 @@ import AnalysisPage from "../pages/Analysis/Analysis";
 import SavingsPage from "../pages/Savings/Savings";
 import CalendarPage from "../pages/Calendar/Calendar";
 import SettingsPage from "../pages/Settings/Settings";
+import DebtsPage from "../pages/Debts/Debts";
+import BankRegulyPage from "../pages/BankReguly/BankReguly";
+import GwarancjePage from "../pages/Gwarancje/Gwarancje";
+import UmowyKredytyPage from "../pages/UmowyKredyty/UmowyKredyty";
 import LoginScreen from "../pages/Login/LoginScreen";
 import { DataProvider } from "../data/DataContext";
 import { runMigration, hasLegacyData } from "../utils/migration";
@@ -117,6 +121,10 @@ export default function App() {
               path="/ustawienia"
               element={<SettingsPage user={user} onLogout={logout} />}
             />
+            <Route path="/dlugi" element={<DebtsPage user={user} />} />
+            <Route path="/bank-reguly" element={<BankRegulyPage user={user} />} />
+            <Route path="/gwarancje" element={<GwarancjePage user={user} />} />
+            <Route path="/umowy-kredyty" element={<UmowyKredytyPage user={user} />} />
             <Route path="*" element={<NavigateToHome />} />
           </Routes>
         </div>
