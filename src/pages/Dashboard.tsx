@@ -9,8 +9,8 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { LayoutDashboard, CreditCard, TrendingUp, PiggyBank, MinusCircle, FileText, Receipt, AlertTriangle, ShieldAlert, Clock, Calendar, RefreshCw, Database, Zap } from "lucide-react";
-import { subscribeBankAggregates, getSyncMetadata, subscribeSyncMetadata } from "@/lib/bankData";
-import { computeDashboardStats, EXCLUDED_FROM_REAL } from "@/lib/bankAggregates";
+import { subscribeSyncMetadata } from "@/lib/bankData";
+import { computeDashboardStats, computeBankKPI, EXCLUDED_FROM_REAL } from "@/lib/bankAggregates";
 
 export default function Dashboard() {
   const { data, bankLoading, bankSyncStatus } = useStore();
@@ -20,24 +20,11 @@ export default function Dashboard() {
   const templates = data.templates || [];
   const documents = data.documents || [];
 
-  const [bankAgg, setBankAgg] = useState<any>(null);
-  const [bankMeta, setBankMeta] = useState<any>(null);
-
-  useEffect(() => {
-    const unsubAgg = subscribeBankAggregates((agg) => setBankAgg(agg));
-    const unsubMeta = subscribeSyncMetadata((meta) => setBankMeta(meta));
-    return () => { unsubAgg(); unsubMeta(); };
-  }, []);
-
-  // Użyj bankSyncStatus ze store jeśli dostępne
-  const syncStatus = bankSyncStatus || (bankMeta ? { lastSync: bankMeta.lastSync, transactionCount: bankMeta.transactionCount, status: bankMeta.status } : null);
-
-  const monthlyVals = bankAgg ? Object.values(bankAgg.monthly) : [];
-  const totalInc = monthlyVals.reduce((a: any, m: any) => a + m.income, 0);
-  const totalExp = monthlyVals.reduce((a: any, m: any) => a + m.expense, 0);
+  const syncStatus = bankSyncStatus || null;
 
   const bankTransactions = data.bankTransactions || [];
   const bankCount = [...new Set(bankTransactions.map((t) => t.bank || "MIXED"))].length;
+  const bankKPI = bankTransactions.length > 0 ? computeBankKPI(bankTransactions) : null;
   const stats = computeDashboardStats(
     { manualTransactions: transactions, bankTransactions },
     obligations,
@@ -133,7 +120,7 @@ export default function Dashboard() {
       </div>
 
       {/* Bank sync status (ZESTAWIENIA → Firebase) */}
-      {bankAgg || syncStatus ? (
+      {syncStatus || bankLoading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           <Card header="Synchronizacja bankowa (ZESTAWIENIA)" className="border-[#38bdf8]/50 bg-[#141414]/30">
             <div className="p-4 space-y-3">
@@ -175,27 +162,50 @@ export default function Dashboard() {
               )}
             </div>
           </Card>
-          {bankAgg && (
-            <Card header="Wpływy (miesiąc)" className="border-[#22c55e]/50 bg-[#141414]/30">
+          {bankKPI && (
+            <Card header="Wypłata (NOVIA)" className="border-[#a78bfa]/50 bg-[#141414]/30">
               <div className="p-4">
-                <div className="text-2xl font-bold text-[#22c55e]">{formatPLN(Object.values(bankAgg.monthly).reduce((a: any, m: any) => a + m.income, 0))}</div>
+                <div className="text-2xl font-bold text-[#a78bfa]">{formatPLN(bankKPI.payroll)}</div>
                 <div className="text-xs text-[#8a8a8a] mt-2">Z danych bankowych ZESTAWIENIA</div>
               </div>
             </Card>
           )}
-          {bankAgg && (
-            <Card header="Realne wydatki (miesiąc)" className="border-[#ef4444]/50 bg-[#141414]/30">
+          {bankKPI && (
+            <Card header="Wpływy (bez transferów)" className="border-[#22c55e]/50 bg-[#141414]/30">
               <div className="p-4">
-                <div className="text-2xl font-bold text-[#ef4444]">{formatPLN(Object.values(bankAgg.monthly).reduce((a: any, m: any) => a + m.expense, 0))}</div>
+                <div className="text-2xl font-bold text-[#22c55e]">{formatPLN(bankKPI.incomeAll)}</div>
+                <div className="text-xs text-[#8a8a8a] mt-2">Bez transferów, Smart Saver i Wypłaty</div>
+              </div>
+            </Card>
+          )}
+          {bankKPI && (
+            <Card header="Realne wydatki" className="border-[#ef4444]/50 bg-[#141414]/30">
+              <div className="p-4">
+                <div className="text-2xl font-bold text-[#ef4444]">{formatPLN(bankKPI.spendReal)}</div>
                 <div className="text-xs text-[#8a8a8a] mt-2">Bez transferów i Smart Saver</div>
               </div>
             </Card>
           )}
-          {bankAgg && (
-            <Card header="Bilans bankowy" className="border-[#38bdf8]/50 bg-[#141414]/30">
+          {bankKPI && (
+            <Card header="Smart Saver (odłożone)" className="border-[#38bdf8]/50 bg-[#141414]/30">
               <div className="p-4">
-                <div className="text-2xl font-bold" style={{ color: totalInc >= totalExp ? '#22c55e' : '#ef4444' }}>{formatPLN(totalInc - totalExp)}</div>
-                <div className="text-xs text-[#8a8a8a] mt-2">Wpływy minus wydatki</div>
+                <div className="text-2xl font-bold text-[#38bdf8]">{formatPLN(bankKPI.smartSaverOut)}</div>
+                <div className="text-xs text-[#8a8a8a] mt-2">Bilans: {formatPLN(bankKPI.smartSaverIn - bankKPI.smartSaverOut)}</div>
+              </div>
+            </Card>
+          )}
+          {bankKPI && (
+            <Card header="Transfery rodzinne (bilans)" className="border-[#f59e0b]/50 bg-[#141414]/30">
+              <div className="p-4">
+                <div className="text-2xl font-bold text-[#f59e0b]">{formatPLN(bankKPI.familyTransfers)}</div>
+                <div className="text-xs text-[#8a8a8a] mt-2">Wpływy minus wypływy rodzinne</div>
+              </div>
+            </Card>
+          )}
+          {!bankKPI && bankLoading && (
+            <Card header="Dane bankowe" className="border-[#334155] bg-[#141414]/30">
+              <div className="p-4 text-center">
+                <div className="text-xs text-[#8a8a8a]">Ładowanie transakcji bankowych...</div>
               </div>
             </Card>
           )}
@@ -204,8 +214,8 @@ export default function Dashboard() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           <Card header="Synchronizacja bankowa (ZESTAWIENIA)" className="border-[#334155] bg-[#141414]/30">
             <div className="p-4 text-center">
-              <div className="text-xs text-[#8a8a8a]">Oczekiwanie na dane z Firebase...</div>
-              {bankLoading && <div className="text-xs text-[#f59e0b]" mt-2>Ładowanie...</div>}
+              <div className="text-xs text-[#8a8a8a]">Brak danych bankowych</div>
+              <div className="text-xs text-[#f59e0b]" mt-2>Sprawdź połączenie z Firebase</div>
             </div>
           </Card>
         </div>

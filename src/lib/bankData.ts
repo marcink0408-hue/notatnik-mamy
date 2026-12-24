@@ -259,6 +259,7 @@ export function bankTransactionToNotatnikTransaction(bt: BankTransaction, id?: s
     id: secureId,
     // Oryginalna sygnatura z ZESTAWIENIA zachowana jako pole danych – nie jest kluczem Firebase
     sourceSignature: bt.signature,
+    bank: bt.bank || "",
     data: bt.dateISO ? bt.dateISO.slice(0, 10) : (bt.date || ""),
     kwota: Math.abs(bt.amount || 0),
     kierunek: (bt.amount || 0) < 0 ? "wydatek" : "przychód",

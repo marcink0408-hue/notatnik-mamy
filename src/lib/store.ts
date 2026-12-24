@@ -110,7 +110,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
           setBankSyncStatus((prev) => ({
             lastSync: prev?.lastSync ?? null,
-            transactionCount: prev?.transactionCount ?? 0,
+            transactionCount: converted.length,
             fetchedCount: converted.length,
             status: prev?.status ?? "synced",
           }));
@@ -121,12 +121,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           }
         });
 
-        // Subskrybuj metadata synchronizacji
+        // Subskrybuj metadata synchronizacji – aktualizuje tylko datę i status,
+        // nie nadpisuje liczby rekordów (ta pochodzi bezpośrednio z Firebase transactions/).
         const metaUnsub = subscribeSyncMetadata((meta) => {
           if (meta)
             setBankSyncStatus((prev) => ({
               lastSync: meta.lastSync,
-              transactionCount: meta.transactionCount,
+              transactionCount: prev?.transactionCount ?? 0,
               fetchedCount: prev?.fetchedCount ?? 0,
               status: meta.status,
             }));
