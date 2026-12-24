@@ -70,6 +70,7 @@ export default function Debts() {
   const [logTyp, setLogTyp] = useState("");
   const [preparedFile, setPreparedFile] = useState<{ file: File; dataUrl: string | null } | null>(null);
   const [payPrepared, setPayPrepared] = useState<{ file: File; dataUrl: string | null } | null>(null);
+  const [open, setOpen] = useState(false);
 
   const totalDebt = obligations.reduce((a, d) => a + (d.pozostałeRat || d.saldo || 0), 0);
   const totalOriginal = obligations.reduce((a, d) => a + d.saldo, 0);

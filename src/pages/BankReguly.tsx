@@ -56,7 +56,12 @@ export default function BankReguly() {
           });
         }
         setPermRules(permanent);
-        setPatternRules(rulesRes?.pattern || []);
+        // Firebase zwraca obiekt (klucze = ID), nie tablicę – normalizuj do tablicy
+        const rawPattern = rulesRes?.pattern;
+        const patternArray: PatternRule[] = rawPattern
+          ? Object.values(rawPattern).filter((r: any) => r && r.cat && r.patterns)
+          : [];
+        setPatternRules(patternArray);
         setContractors(Object.values(contractorsRes ?? {}) as ContractorEntry[]);
       } catch (e) {
         console.error("[BankReguly] Błąd odczytu reguł z Firebase:", e);
@@ -74,7 +79,12 @@ export default function BankReguly() {
         });
       }
       setPermRules(permanent);
-      setPatternRules(rules.pattern || []);
+      // Firebase zwraca obiekt (klucze = ID), nie tablicę – normalizuj do tablicy
+      const rawPattern = rules.pattern;
+      const patternArray: PatternRule[] = rawPattern
+        ? Object.values(rawPattern).filter((r: any) => r && r.cat && r.patterns)
+        : [];
+      setPatternRules(patternArray);
     }));
     unsubs.push(subscribeBankContractors((c) => {
       if (c) setContractors(Object.values(c) as ContractorEntry[]);
@@ -88,9 +98,12 @@ export default function BankReguly() {
   const rulesForDisplay = useMemo(() => {
     const zesty: { pattern: string; category: string; source: string }[] = [
       ...permRules.map((r) => ({ pattern: r.key, category: r.value, source: "zesty" })),
-      ...patternRules.flatMap((r) => r.patterns.map((p) => ({ pattern: p, category: r.cat, source: "zesty" }))),
+      ...(Array.isArray(patternRules) ? patternRules.flatMap((r) => {
+        const patterns = Array.isArray(r.patterns) ? r.patterns : [];
+        return patterns.map((p) => ({ pattern: p, category: r.cat, source: "zesty" }));
+      }) : []),
     ];
-    const local = localRules.map((r) => ({ pattern: r.pattern, category: r.category, source: "user" as const }));
+    const local = Array.isArray(localRules) ? localRules.map((r) => ({ pattern: r.pattern, category: r.category, source: "user" as const })) : [];
     return [...zesty, ...local];
   }, [permRules, patternRules, localRules]);
 

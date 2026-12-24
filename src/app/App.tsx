@@ -15,6 +15,7 @@ import Bills from "@/pages/Bills";
 import Incomes from "@/pages/Incomes";
 import Savings from "@/pages/Savings";
 import Debts from "@/pages/Debts";
+import UmowyKredyty from "@/pages/UmowyKredyty";
 import DocumentImport from "@/pages/DocumentImport";
 import Analysis from "@/pages/Analysis";
 import BankStatement from "@/pages/BankStatement";
@@ -125,7 +126,7 @@ function AppContent() {
                 <Route path="/analiza" element={<ErrorBoundary><Analysis /></ErrorBoundary>} />
                 <Route path="/kalendarz" element={<ErrorBoundary><Calendar /></ErrorBoundary>} />
                 <Route path="/gwarancje" element={<ErrorBoundary><Archive /></ErrorBoundary>} />
-                <Route path="/umowy" element={<ErrorBoundary><Debts /></ErrorBoundary>} />
+                <Route path="/umowy" element={<ErrorBoundary><UmowyKredyty /></ErrorBoundary>} />
                 <Route path="/ustawienia" element={<ErrorBoundary><Settings /></ErrorBoundary>} />
                 <Route path="/budzet" element={<ErrorBoundary><Budget /></ErrorBoundary>} />
                 <Route path="/budzet-historia" element={<ErrorBoundary><BudgetHistory /></ErrorBoundary>} />
