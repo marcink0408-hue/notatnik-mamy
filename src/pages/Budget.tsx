@@ -9,10 +9,10 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { AlertCircle, CheckCircle2, RefreshCw, Wallet, Activity, CreditCard } from "lucide-react";
-import { computeKPI } from "@/lib/bankParser";
+import { computeBankKPI, EXCLUDED_FROM_REAL, EXCLUDED_FROM_INCOME, computeBudgetBank } from "@/lib/bankAggregates";
 
 export default function Budget() {
-  const { data, add } = useStore();
+  const { data, bankTransactions, add } = useStore();
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
   const [saving, setSaving] = useState(false);
 
@@ -126,14 +126,18 @@ export default function Budget() {
         </Card>
       </div>
 
-      {/* Sekcja bankowa - realne dane z importu CSV */}
+      {/* Sekcja bankowa - realne dane z ZESTAWIENIA (Firebase) */}
       {(() => {
-        const bankTx = data.transactions.filter((t: any) => t.bankSource);
+        const bankTx = bankTransactions || [];
         if (!bankTx.length) return null;
-        const kpi = computeKPI(bankTx);
+        const kpi = computeBankKPI(bankTx);
         const familyTx = bankTx.filter((t: any) => t.kategoria === "Transfer rodzinny");
-        const familyIn = familyTx.filter((t: any) => t.kwota > 0).reduce((s, r) => s + r.kwota, 0);
-        const familyOut = familyTx.filter((t: any) => t.kwota < 0).reduce((s, r) => s + Math.abs(r.kwota), 0);
+        const familyIn = familyTx.filter((t: any) => t.kierunek === "przychód").reduce((s, r) => s + r.kwota, 0);
+        const familyOut = familyTx.filter((t: any) => t.kierunek === "wydatek").reduce((s, r) => s + r.kwota, 0);
+        const bankMonth = computeBudgetBank(
+          { manualTransactions: data.transactions || [], bankTransactions },
+          month
+        );
 
         return (
           <Card header="Dane bankowe w budżecie">
@@ -194,6 +198,31 @@ export default function Budget() {
                         {kpi.incomeAll > 0 ? ((kpi.spendReal / kpi.incomeAll) * 100).toFixed(0) : "0"}%
                       </span>
                     </div>
+                  </div>
+                </Card>
+
+                <Card header="Realne wydatki z banku wg kategorii (miesiąc)">
+                  <div className="p-4 space-y-2">
+                    {bankMonth.wydatkiWgKategorii.length ? (
+                      <div className="space-y-1">
+                        {bankMonth.wydatkiWgKategorii.slice(0, 8).map((c) => (
+                          <div key={c.kategoria} className="flex justify-between text-sm p-1 rounded-lg border border-[#2a2a2a]/50 bg-[#1e1e1e]/40">
+                            <span className="text-[#eaeaea]">{c.kategoria}</span>
+                            <span className="font-bold text-[#ef4444] text-right">{formatPLN(c.kwota)}</span>
+                          </div>
+                        ))}
+                        {bankMonth.wydatkiWgKategorii.length > 8 && (
+                          <div className="text-[11px] text-[#8a8a8a] text-center mt-1">i {bankMonth.wydatkiWgKategorii.length - 8} pozostałe kategorie</div>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="text-center py-3 text-[#8a8a8a] text-sm">Brak realnych wydatków z banku w tym miesiącu.</div>
+                    )}
+                    <div className="flex justify-between text-sm pt-2 border-t border-[#2a2a2a]">
+                      <span className="text-[#8a8a8a]">Razem realne wydatki (bank):</span>
+                      <span className="font-bold text-[#ef4444]">{formatPLN(bankMonth.wydatkiRzeczywiste)}</span>
+                    </div>
+                    <p className="text-[11px] text-[#8a8a8a] mt-2">Kategorie pochodzą z ZESTAWIENIA. Transfery i Smart Saver nie zużywają budżetu konsumpcyjnego.</p>
                   </div>
                 </Card>
               </div>

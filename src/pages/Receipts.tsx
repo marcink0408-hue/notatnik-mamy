@@ -34,8 +34,9 @@ const DOC_TYPE_MAP: Record<string, string> = {
 };
 
 export default function Receipts() {
-  const { data, add, update, remove, removeRelated } = useStore();
+  const { data, bankTransactions, add, update, remove, removeRelated } = useStore();
   const documents = data.documents || [];
+  const bankTx = bankTransactions || [];
 
   const [tab, setTab] = useState<"receipts" | "documents">("receipts");
   const [search, setSearch] = useState("");
@@ -55,6 +56,7 @@ export default function Receipts() {
     warrantyEnd: "",
     amount: 0,
     kanał: "stacjonarny" as const,
+    linkedBankTx: "",
   });
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleteName, setDeleteName] = useState("");
@@ -93,6 +95,7 @@ export default function Receipts() {
         description: form.description,
         warrantyEnd: form.warrantyEnd,
         date: form.date,
+        linkedBankTx: form.linkedBankTx,
       },
       ocrConfidence: undefined,
     };
@@ -137,6 +140,7 @@ export default function Receipts() {
         warrantyEnd: item.polaRozpoznane?.warrantyEnd || "",
         amount: item.polaRozpoznane?.amount || 0,
         kanał: item.kanał || "stacjonarny",
+        linkedBankTx: item.polaRozpoznane?.linkedBankTx || "",
       });
     } else {
       setForm({
@@ -152,6 +156,7 @@ export default function Receipts() {
         items: "",
         amount: item.polaRozpoznane?.amount || 0,
         kanał: item.kanał || "stacjonarny",
+        linkedBankTx: "",
       });
     }
   };
@@ -211,7 +216,7 @@ export default function Receipts() {
         <div className="p-4">
           <div className="flex flex-col lg:flex-row gap-4 items-end mb-6">
             <Button variant="primary" onClick={() => {
-              setForm({ store: "", date: "", total: 0, category: "Inne", items: "", description: "", imageUrl: "", name: "", typ: "Inne", warrantyEnd: "", amount: 0 });
+              setForm({ store: "", date: "", total: 0, category: "Inne", items: "", description: "", imageUrl: "", name: "", typ: "Inne", warrantyEnd: "", amount: 0, kanał: "stacjonarny" as const, linkedBankTx: "" });
               setEditType(tab === "receipts" ? "receipt" : "document");
               setEditingId(null);
               setOpen(true);
@@ -267,6 +272,15 @@ export default function Receipts() {
               </select>
               <div className="space-y-1"><label className="text-xs font-bold text-[#8a8a8a] uppercase tracking-wide">Produkty (tekst/JSON)</label><textarea value={form.items} onChange={(e) => setForm({ ...form, items: e.target.value })} rows={3} className="w-full px-4 py-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] font-medium outline-none focus:border-[#e61e1e]" /></div>
               <Input label="Opis" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
+              <label className="block text-xs font-bold text-[#8a8a8a] mb-1">Powiąż z transakcją bankową</label>
+              <select value={form.linkedBankTx} onChange={(e) => setForm({ ...form, linkedBankTx: e.target.value })} className="w-full px-4 py-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] font-bold outline-none focus:border-[#e61e1e] mb-2">
+                <option value="">Brak powiązania</option>
+                {bankTx.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {formatDatePL(t.data)} · {t.sprzedawca || t.contractorCanon || t.contractorRaw || "-"} · {formatPLN(Math.abs(t.kwota || 0))} · {t.kategoria}
+                  </option>
+                ))}
+              </select>
             </>
           ) : (
             <>

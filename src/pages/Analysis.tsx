@@ -3,19 +3,20 @@
 
 import { useMemo } from "react";
 import { useStore } from "@/lib/store";
-import { formatPLN, formatDatePL } from "@/utils/format";
+import { formatPLN } from "@/utils/format";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { PieChart, Pie, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid } from "recharts";
+import { PieChart, Pie, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, LineChart, Line } from "recharts";
 import { ShoppingCart, Store, CreditCard, Monitor, TrendingUp, AlertTriangle, Wallet, Activity, PieChart as PieIcon } from "lucide-react";
-import { computeKPI } from "@/lib/bankParser";
+import { computeBankKPI } from "@/lib/bankAggregates";
 
 export default function Analysis() {
-  const { data } = useStore();
-  const transactions = data.transactions || [];
+  const { data, bankTransactions } = useStore();
+  const manualTransactions = data.transactions || [];
   const receiptItems = data.receiptItems || [];
-  const safeTransactions = Array.isArray(transactions) ? transactions : [];
+  const allTransactions = [...manualTransactions, ...bankTransactions];
+  const safeTransactions = Array.isArray(allTransactions) ? allTransactions : [];
   const m = new Date().toISOString().slice(0, 7);
   const me = safeTransactions.filter((e) => e.kierunek === "wydatek" && e.data.startsWith(m));
   const mi = safeTransactions.filter((i) => i.kierunek === "przychód" && i.data.startsWith(m));
@@ -303,18 +304,18 @@ export default function Analysis() {
         </div>
       </Card>
 
-      {/* Sekcja bankowa - dane z importu CSV */}
+      {/* Sekcja bankowa - dane z ZESTAWIENIA (Firebase) */}
       {(() => {
-        const bankTx = transactions.filter((t: any) => t.bankSource);
+        const bankTx = bankTransactions;
         if (!bankTx.length) return null;
-        const kpi = computeKPI(bankTx);
+        const kpi = computeBankKPI(bankTx);
         const cats: Record<string, number> = {};
-        bankTx.filter((t: any) => t.kwota < 0 && !["Smart Saver","Transfer własny","Transfer rodzinny","Transfer bankowy","Spłata karty","Ignoruj"].includes(t.kategoria))
-          .forEach((t) => { cats[t.kategoria] = (cats[t.kategoria] || 0) + Math.abs(t.kwota); });
+        bankTx.filter((t: any) => t.kierunek === "wydatek" && !["Smart Saver","Transfer własny","Transfer rodzinny","Transfer bankowy","Spłata karty","Ignoruj"].includes(t.kategoria))
+          .forEach((t) => { cats[t.kategoria] = (cats[t.kategoria] || 0) + t.kwota; });
         const months = [...new Set(bankTx.map((t: any) => t.data.slice(0, 7)).filter(Boolean))].sort();
-        const ssByM = months.map((m) => bankTx.filter((t: any) => t.data.startsWith(m) && t.kategoria === "Smart Saver" && t.kwota < 0).reduce((s, r) => s + Math.abs(r.kwota), 0));
-        const incByM = months.map((m) => bankTx.filter((t: any) => t.data.startsWith(m) && t.kwota > 0 && !["Smart Saver","Transfer własny","Transfer rodzinny","Transfer bankowy","Spłata karty","Wypłata","Ignoruj"].includes(t.kategoria)).reduce((s, r) => s + r.kwota, 0));
-        const expByM = months.map((m) => bankTx.filter((t: any) => t.data.startsWith(m) && t.kwota < 0 && !["Smart Saver","Transfer własny","Transfer rodzinny","Transfer bankowy","Spłata karty","Ignoruj"].includes(t.kategoria)).reduce((s, r) => s + Math.abs(r.kwota), 0));
+        const ssByM = months.map((m) => bankTx.filter((t: any) => t.data.startsWith(m) && t.kategoria === "Smart Saver" && t.kierunek === "wydatek").reduce((s, r) => s + r.kwota, 0));
+        const incByM = months.map((m) => bankTx.filter((t: any) => t.data.startsWith(m) && t.kierunek === "przychód" && !["Smart Saver","Transfer własny","Transfer rodzinny","Transfer bankowy","Spłata karty","Wypłata","Ignoruj"].includes(t.kategoria)).reduce((s, r) => s + r.kwota, 0));
+        const expByM = months.map((m) => bankTx.filter((t: any) => t.data.startsWith(m) && t.kierunek === "wydatek" && !["Smart Saver","Transfer własny","Transfer rodzinny","Transfer bankowy","Spłata karty","Ignoruj"].includes(t.kategoria)).reduce((s, r) => s + r.kwota, 0));
 
         return (
           <Card header="Zestawienia bankowe (CSV)">

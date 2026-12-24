@@ -27,6 +27,7 @@ import BankZestawienia from "@/pages/BankZestawienia";
 import BankTransferRodzinny from "@/pages/BankTransferRodzinny";
 import BankAudyt from "@/pages/BankAudyt";
 import BankReguly from "@/pages/BankReguly";
+import BankAuditDiagnostic from "@/pages/BankAuditDiagnostic";
 import { Button } from "@/components/ui/Button";
 import { RefreshCw } from "lucide-react";
 import { validateImportSchema } from "@/lib/db";
@@ -133,6 +134,7 @@ function AppContent() {
                 <Route path="/transfer-rodzinny" element={<ErrorBoundary><BankTransferRodzinny /></ErrorBoundary>} />
                 <Route path="/bank-audyt" element={<ErrorBoundary><BankAudyt /></ErrorBoundary>} />
                 <Route path="/bank-reguly" element={<ErrorBoundary><BankReguly /></ErrorBoundary>} />
+<Route path="/bank-audit-diagnostic" element={<ErrorBoundary><BankAuditDiagnostic /></ErrorBoundary>} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </DataProvider>

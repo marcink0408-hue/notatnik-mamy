@@ -1,9 +1,17 @@
 // Notatnik Mamy – centralny magazyn (store.ts).
 // Wszystkie widoki zakładek czytają i edytują ten wspólny magazyn.
 // Źródłem danych jest db.ts (Firebase Realtime Database lub localStorage).
+// Dodatkowo ładuje dane bankowe z notatnik_mamy/bank_data (ZESTAWIENIA → Firebase).
 
 import { createContext, useContext, useEffect, useState, useCallback, ReactNode, useMemo, createElement } from "react";
 import { dbService, type StorageMode, type EntityKind, subscribeToasts, successToast, errorToast, currentMode, setStorageMode, exportAllData, exportAllDataOnline, importJsonDataLocal, importJsonDataOnline, validateImportSchema, checkFirebaseAvailability, COLLECTIONS } from "./db";
+
+import {
+  subscribeAllBankTransactions,
+  subscribeSyncMetadata,
+  bankTransactionToNotatnikTransaction,
+} from "./bankData";
+import type { BankTransaction } from "./bankTypes";
 import type {
   Transaction, Document, ReceiptItem, RecurringTemplate, Obligation, Warranty,
   BudgetSnapshot, ProductAlias, ChangelogEntry, StoredEntity, OcrStoreTemplate,
@@ -11,6 +19,7 @@ import type {
 
 type EntityMap = {
   transactions: Transaction[];
+  bankTransactions: BankTransaction[];
   documents: Document[];
   receiptItems: ReceiptItem[];
   templates: RecurringTemplate[];
@@ -34,6 +43,9 @@ type Ctx = {
   setStorageMode: (m: StorageMode) => void;
   firebaseAvailable: boolean;
   firebaseReason: string | null;
+  bankTransactions: BankTransaction[];
+  bankLoading: boolean;
+  bankSyncStatus: { lastSync: string | null; transactionCount: number; fetchedCount: number; status: string } | null;
   toasts: Array<{ id: string; message: string; type: "success" | "error" | "warning" }>;
   add: <T extends StoredEntity>(kind: EntityKind, data: Partial<T>) => Promise<string>;
   set: <T extends StoredEntity>(kind: EntityKind, id: string, data: Partial<T>) => Promise<void>;
@@ -51,10 +63,13 @@ const StoreContext = createContext<Ctx | undefined>(undefined);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [data, setData] = useState<EntityMap>({
-    transactions: [], documents: [], receiptItems: [], templates: [], obligations: [],
+    transactions: [], bankTransactions: [], documents: [], receiptItems: [], templates: [], obligations: [],
     warranties: [], aliases: [], ocrStoreTemplates: [], budgetSnapshots: [], changelog: [],
   });
   const [loading, setLoading] = useState(true);
+  const [bankLoading, setBankLoading] = useState(true);
+  const [bankTransactions, setBankTransactions] = useState<BankTransaction[]>([]);
+  const [bankSyncStatus, setBankSyncStatus] = useState<{ lastSync: string | null; transactionCount: number; fetchedCount: number; status: string } | null>(null);
   const [storageMode, setStorageModeState] = useState<StorageMode>("online");
   const [toasts, setToasts] = useState<Array<{ id: string; message: string; type: "success" | "error" | "warning" }>>([]);
 
@@ -76,6 +91,61 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
       unsubs.push(unsub);
     });
+
+    // Ładowanie danych bankowych z Firebase (notatnik_mamy/bank_data)
+    let bankResolved = false;
+    const loadBankData = async () => {
+      try {
+        let bankUnsub: (() => void) | null = null;
+
+        bankUnsub = subscribeAllBankTransactions(async (transactions) => {
+          const converted = await Promise.all(
+            transactions.map(async (bt) => bankTransactionToNotatnikTransaction(bt))
+          );
+
+          // Transakcje bankowe przechowywane są OSOBNO od transakcji ręcznych i OCR.
+          // Nie są scalane z data.transactions – unika się podwójnego zliczania.
+          // 1 rekord Firebase = 1 transakcja bankowa w NOTATNIK MAMY.
+          // Brak deduplikacji, brak łączenia, brak porównywania kwot/dat/kontrahentów.
+          setBankTransactions(converted);
+
+          setBankSyncStatus((prev) => ({
+            lastSync: prev?.lastSync ?? null,
+            transactionCount: converted.length,
+            fetchedCount: converted.length,
+            status: prev?.status ?? "synced",
+          }));
+
+          if (!bankResolved) {
+            setBankLoading(false);
+            bankResolved = true;
+          }
+        });
+
+        // Subskrybuj metadata synchronizacji – aktualizuje tylko datę i status,
+        // nie nadpisuje liczby rekordów (ta pochodzi bezpośrednio z Firebase transactions/).
+        const metaUnsub = subscribeSyncMetadata((meta) => {
+          if (meta)
+            setBankSyncStatus((prev) => ({
+              lastSync: meta.lastSync,
+              transactionCount: prev?.transactionCount ?? 0,
+              fetchedCount: prev?.fetchedCount ?? 0,
+              status: meta.status,
+            }));
+        });
+
+        return () => {
+          if (bankUnsub) bankUnsub();
+          metaUnsub();
+        };
+      } catch (e) {
+        console.error("[Notatnik] Błąd ładowania danych bankowych:", e);
+        setBankLoading(false);
+      }
+    };
+
+    loadBankData();
+
     return () => { unsubs.forEach((u) => u()); dbService.unsubscribeAll(); };
   }, []);
 
@@ -174,13 +244,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const contextValue = useMemo(() => ({
-    data, loading, storageMode, setStorageMode: setStorageModeState,
+    data, loading, bankTransactions, bankLoading, bankSyncStatus,
+    storageMode, setStorageMode: setStorageModeState,
     firebaseAvailable: true, firebaseReason: null,
     toasts,
     add, set: setRecord, update: updateRecord, remove: removeRecord,
     getOnce: getRecord, removeRelated, getChangelogFor,
     exportAll, importAll, requestSync,
-  }), [data, loading, storageMode, toasts, add, setRecord, updateRecord, removeRecord, getRecord, removeRelated, getChangelogFor]);
+  }), [data, loading, bankLoading, bankTransactions, bankSyncStatus, storageMode, toasts, add, setRecord, updateRecord, removeRecord, getRecord, removeRelated, getChangelogFor]);
 
   return createElement(StoreContext.Provider, { value: contextValue }, children);
 }

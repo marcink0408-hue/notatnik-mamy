@@ -2,9 +2,9 @@
 // Widok czyta i edytuje wyłącznie przez wspólny magazyn (useStore / @/lib/store).
 // Cele oszczędnościowe to transakcje z kategorią "Oszczędności" i kierunkiem "przychód".
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { useStore } from "@/lib/store";
-import { formatPLN } from "@/utils/format";
+import { formatPLN, formatDatePL } from "@/utils/format";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
@@ -13,10 +13,12 @@ import { ProgressBar } from "@/components/ui/ProgressBar";
 import { DeleteConfirm } from "@/components/ui/DeleteConfirm";
 import { ChangeLogView } from "@/components/ui/ChangeLogView";
 import { Plus, PiggyBank, MinusCircle } from "lucide-react";
+import { isSmartSaver, isSmartSaverOut, isSmartSaverIn } from "@/lib/bankAggregates";
 
 export default function Savings() {
-  const { data, add, update, remove, getChangelogFor } = useStore();
+  const { data, bankTransactions, add, update, remove, getChangelogFor } = useStore();
   const transactions = data.transactions || [];
+  const bankTx = bankTransactions || [];
 
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({ name: "", target: 0, saved: 0, date: "" });
@@ -30,6 +32,15 @@ export default function Savings() {
   const totalSaved = goals.reduce((a, g) => a + g.kwota, 0);
   const totalTarget = goals.reduce((a, g) => a + (g.polaRozpoznane?.targetAmount || g.kwota), 0);
   const overallPct = totalTarget > 0 ? Math.round((totalSaved / totalTarget) * 100) : 0;
+
+  // Smart Saver z banku (ZESTAWIENIA → Firebase) – odkładanie środków,
+  // nie jest wydatkiem konsumpcyjnym ani nowym przychodem.
+  const smartSaverOps = useMemo(() => bankTx.filter(isSmartSaver), [bankTx]);
+  const smartSaverOut = smartSaverOps.filter(isSmartSaverOut);
+  const smartSaverIn = smartSaverOps.filter(isSmartSaverIn);
+  const smartSaverTotalOut = smartSaverOut.reduce((a, t) => a + Math.abs(t.kwota || 0), 0);
+  const smartSaverTotalIn = smartSaverIn.reduce((a, t) => a + (t.kwota || 0), 0);
+  const smartSaverSaldo = smartSaverTotalIn - smartSaverTotalOut;
 
   const handleSave = useCallback(async () => {
     const missing: string[] = [];
@@ -116,7 +127,70 @@ export default function Savings() {
         <ProgressBar value={overallPct} label="Ogólny postęp oszczędzania" color="success" />
       </div>
 
-      <Card header="Cele oszczędnościowe">
+      {bankTx.length > 0 && (
+        <Card header="Smart Saver – dane bankowe (ZESTAWIENIA)" className="border-[#38bdf8]/50">
+          <div className="p-4">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+              <div className="rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] p-4 text-center">
+                <div className="text-xs font-bold text-[#38bdf8] uppercase">Wpłacono (odłożone)</div>
+                <div className="text-2xl font-bold text-[#eaeaea]">{formatPLN(smartSaverTotalIn)}</div>
+              </div>
+              <div className="rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] p-4 text-center">
+                <div className="text-xs font-bold text-[#ef4444] uppercase">Wypłacono ze Smart Saver</div>
+                <div className="text-2xl font-bold text-[#eaeaea]">{formatPLN(smartSaverTotalOut)}</div>
+              </div>
+              <div className="rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] p-4 text-center">
+                <div className="text-xs font-bold text-[#eaeaea] uppercase">Saldo Smart Saver</div>
+                <div className={`text-2xl font-bold ${smartSaverSaldo >= 0 ? "text-[#22c55e]" : "text-[#ef4444]"}`}>{formatPLN(smartSaverSaldo)}</div>
+              </div>
+              <div className="rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] p-4 text-center">
+                <div className="text-xs font-bold text-[#8a8a8a] uppercase">Liczba operacji</div>
+                <div className="text-2xl font-bold text-[#eaeaea]">{smartSaverOps.length}</div>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr className="bg-[#1e1e1e]">
+                    <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Data</th>
+                    <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Kontrahent</th>
+                    <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Tytuł</th>
+                    <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a] text-right">Kwota</th>
+                    <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Kierunek</th>
+                    <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Plik</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[...smartSaverOps].sort((a, b) => String(b.data || "").localeCompare(String(a.data || ""))).map((t) => {
+                    const isOut = t.kierunek === "wydatek";
+                    return (
+                      <tr key={t.id} className="border-b border-[#2a2a2a]/50 hover:bg-[#1e1e1e]/50">
+                        <td className="px-4 py-2 text-xs text-[#eaeaea]">{formatDatePL(t.data)}</td>
+                        <td className="px-4 py-2 text-xs text-[#eaeaea]">{t.sprzedawca || t.contractorCanon || t.contractorRaw || "-"}</td>
+                        <td className="px-4 py-2 text-xs text-[#eaeaea]">{t.opis || (t as any).originalTitle || "-"}</td>
+                        <td className="px-4 py-2 text-xs font-bold text-right">{`${isOut ? "-" : "+"}${formatPLN(Math.abs(t.kwota || 0))}`}</td>
+                        <td className="px-4 py-2 text-xs">
+                          <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${isOut ? "bg-[#ef4444]/20 text-[#ef4444]" : "bg-[#22c55e]/20 text-[#22c55e]"}`}>
+                            {isOut ? "Wypłata" : "Wpłata"}
+                          </span>
+                        </td>
+                        <td className="px-4 py-2 text-xs text-[#8a8a8a] truncate max-w-[120px]">{t.bankSource || t.bank || "-"}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+            <p className="text-[11px] text-[#8a8a8a] mt-3">
+              Smart Saver to odkładanie środków na własne konto oszczędnościowe. Nie jest to wydatek
+              konsumpcyjny ani nowy przychód – nie wpływa na realne wydatki ani realne przychody.
+            </p>
+          </div>
+        </Card>
+      )}
+
+      <Card header="Cele oszczędnościowe (ręczne)" className="border-[#22c55e]/50">
         <div className="p-4 space-y-4">
           {goals.map((g) => {
             const target = g.polaRozpoznane?.targetAmount || g.kwota;

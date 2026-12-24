@@ -32,6 +32,7 @@ export type BankCategory =
 
 export interface BankTransaction {
   // Pola zgodne z istniejącym modelem Transaction (Notatnik Mamy)
+  id?: string; // identyfikator rekordu (dodawany przez Firebase lub subskrypcję)
   data: string; // ISO YYYY-MM-DD
   kwota: number; // dodatnia = wpływ, ujemna = wydatek
   kierunek: "wydatek" | "przychód";
@@ -42,6 +43,7 @@ export interface BankTransaction {
   opis?: string;
 
   // Opcjonalne metadane bankowe (nie nadpisują istniejących pól)
+  bank?: string; // nazwa banku/źródła (dodawana przez subskrypcję bankData)
   bankSource?: string; // nazwa pliku źródłowego
   importId?: string; // identyfikator sesji importu
   originalTxId?: string; // oryginalny identyfikator transakcji z CSV

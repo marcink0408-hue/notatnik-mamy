@@ -15,9 +15,11 @@ import {
 } from "lucide-react";
 import {
   parseCsvText, classifyBankRow, canonicalContractor, normalizePerson,
-  deduplicateTransactions, computeKPI, bankTransactionToTransaction,
+  deduplicateTransactions, bankTransactionToTransaction,
   fmtDatePL, formatPLN as formatPLNParser,
 } from "@/lib/bankParser";
+import { computeBankKPI } from "@/lib/bankAggregates";
+import { generateSecureId } from "@/lib/secureId";
 import {
   DEFAULT_PERMANENT_RULES, DEFAULT_PATTERN_RULES, DEFAULT_RULES,
 } from "@/lib/bankRules";
@@ -46,9 +48,8 @@ const EXCLUDED_FROM_INCOME = new Set([
 ]);
 
 export default function BankZestawienia() {
-  const { data, add, update, remove } = useStore();
-  const transactions = data.transactions || [];
-  const bankTx = transactions.filter((t: any) => t.bankSource);
+  const { data, bankTransactions, add, update, remove } = useStore();
+  const bankTx = bankTransactions || [];
 
   const [files, setFiles] = useState<string[]>([]);
   const [catFilter, setCatFilter] = useState<string>("ALL");
@@ -110,15 +111,26 @@ export default function BankZestawienia() {
         return r;
       });
 
-      const existingSigs = new Set(bankTx.map((t: any) => t.signature).filter(Boolean));
+      const existingSigs = new Set(
+        bankTx
+          .map((t: any) => t.signature || t.sourceSignature)
+          .filter(Boolean)
+      );
       const { newRows } = deduplicateTransactions(existingSigs ? [] : [], classified);
       allIncoming.push(...newRows);
     }
 
     for (const bt of allIncoming) {
-      const tx = bankTransactionToTransaction(bt, bt.signature || `${bt.data}-${bt.contractorRaw}-${bt.title}`);
+      const safeId = await generateSecureId(bt.signature || `${bt.data}-${bt.contractorRaw}-${bt.title}`);
+      const tx = bankTransactionToTransaction(bt, safeId);
       try {
-        const exists = bankTx.find((t: any) => t.signature === bt.signature);
+        // Rozpoznaj istniejący rekord po oryginalnej sygnaturze (sourceSignature lub signature)
+        const exists = bankTx.find(
+          (t: any) =>
+            t.sourceSignature === bt.signature ||
+            t.signature === bt.signature ||
+            t.id === bt.signature
+        );
         if (exists) {
           await update("transactions", exists.id, tx as any);
         } else {
@@ -166,7 +178,7 @@ export default function BankZestawienia() {
     });
   }, [bankTx, catFilter, conFilter, search]);
 
-  const kpi = useMemo(() => computeKPI(bankTx), [bankTx]);
+  const kpi = useMemo(() => computeBankKPI(bankTx), [bankTx]);
 
   const cats = useMemo(() => [...new Set(bankTx.map((t: any) => t.kategoria))].sort(), [bankTx]);
   const cons = useMemo(() => {
@@ -283,7 +295,7 @@ export default function BankZestawienia() {
                           <td className="px-4 py-2 text-xs text-[#8a8a8a] truncate max-w-[150px]">{t.contractorRaw || "-"}</td>
                           <td className="px-4 py-2 text-xs text-[#eaeaea]">{t.opis || t.originalTitle || "-"}</td>
                           <td className="px-4 py-2 text-xs font-bold text-right">
-                            {t.kwota < 0 ? "-" : "+"}{formatPLN(Math.abs(t.kwota))}
+                            {t.kierunek === "wydatek" ? "-" : "+"}{formatPLN(t.kwota)}
                           </td>
                           <td className="px-4 py-2 text-xs text-[#8a8a8a]">{t.kategoria}</td>
                           <td className="px-4 py-2 text-xs text-[#8a8a8a] truncate max-w-[120px]">{t.bankSource || "-"}</td>

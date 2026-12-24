@@ -13,8 +13,9 @@ import { Card } from "@/components/ui/Card";
 import { ProgressBar } from "@/components/ui/ProgressBar";
 import { DeleteConfirm } from "@/components/ui/DeleteConfirm";
 import { ChangeLogView } from "@/components/ui/ChangeLogView";
-import { Plus, MinusCircle, Clock, CreditCard, FileText, ChevronRight } from "lucide-react";
+import { Plus, MinusCircle, Clock, CreditCard, FileText, ChevronRight, AlertTriangle, Banknote } from "lucide-react";
 import FileUpload from "@/components/ui/FileUpload";
+import { isDebtPayment, ekonomicznaKategoria } from "@/lib/bankAggregates";
 
 type Installment = {
   id: string;
@@ -38,10 +39,16 @@ type DebtForm = {
 };
 
 export default function Debts() {
-  const { data, add, update, remove, getChangelogFor } = useStore();
+  const { data, bankTransactions, add, update, remove, getChangelogFor } = useStore();
   const obligations = data.obligations || [];
+  const bankTx = bankTransactions || [];
 
-  const [open, setOpen] = useState(false);
+  // Spłaty długu rozpoznawane z wyciągu bankowego (kategoria "Spłata karty").
+  // Pamiętaj: zakupy wykonane kartą kredytową zostały już wcześniej uwzględnione
+  // jako wydatki w wyciągu bankowym – samą spłatę karty NIE zählt się jako nowy wydatek,
+  // aby nie führten do podwójnego księgowania.
+  const debtPayments = bankTx.filter(isDebtPayment);
+  const debtPaymentsTotal = debtPayments.reduce((a, t) => a + Math.abs(t.kwota || 0), 0);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [viewId, setViewId] = useState<string | null>(null);
   const [form, setForm] = useState<DebtForm>({
@@ -301,6 +308,63 @@ export default function Debts() {
       <div className="rounded-2xl border border-[#2a2a2a] bg-[#141414] p-6">
         <ProgressBar value={overallPct} label="Ogólny postęp spłaty" color="error" />
       </div>
+
+      {bankTx.length > 0 && (
+        <Card header="Spłaty długu z wyciągu bankowego (ZESTAWIENIA)" className="border-[#ef4444]/50">
+          <div className="p-4">
+            <div className="flex items-start gap-2 mb-3">
+              <AlertTriangle size={16} className="text-[#ef4444] mt-0.5 shrink-0" />
+              <div className="text-sm text-[#eaeaea]">
+                Spłata karty kredytowej to tylko przesunięcie środków – zakupy wykonane tą kartą
+                zostały już wcześniej policzone jako wydatki w wyciągu bankowym. Samą spłatę
+                <strong>nie dolicza się do wydatków</strong>, aby uniknąć podwójnego księgowania.
+              </div>
+            </div>
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-4">
+              <div className="rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] p-4 text-center">
+                <div className="text-xs font-bold text-[#ef4444] uppercase">Spłaty długu (bank)</div>
+                <div className="text-2xl font-bold text-[#eaeaea]">{formatPLN(debtPaymentsTotal)}</div>
+              </div>
+              <div className="rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] p-4 text-center">
+                <div className="text-xs font-bold text-[#8a8a8a] uppercase">Liczba operacji</div>
+                <div className="text-2xl font-bold text-[#eaeaea]">{debtPayments.length}</div>
+              </div>
+            </div>
+            {debtPayments.length ? (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr className="bg-[#1e1e1e]">
+                      <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Data</th>
+                      <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Kontrahent</th>
+                      <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Tytuł</th>
+                      <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a] text-right">Kwota</th>
+                      <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Źródło</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[...debtPayments].sort((a, b) => String(b.data || "").localeCompare(String(a.data || ""))).map((t) => (
+                      <tr key={t.id} className="border-b border-[#2a2a2a]/50 hover:bg-[#1e1e1e]/50">
+                        <td className="px-4 py-2 text-xs text-[#eaeaea]">{formatDatePL(t.data)}</td>
+                        <td className="px-4 py-2 text-xs text-[#eaeaea]">{t.sprzedawca || t.contractorCanon || t.contractor || "-"}</td>
+                        <td className="px-4 py-2 text-xs text-[#eaeaea]">{t.opis || t.originalTitle || "-"}</td>
+                        <td className="px-4 py-2 text-xs font-bold text-right">-{formatPLN(Math.abs(t.kwota || 0))}</td>
+                        <td className="px-4 py-2 text-xs text-[#8a8a8a] truncate max-w-[120px]">{t.bank || "-"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="text-center py-4 text-[#8a8a8a] text-sm">Brak rozpoznanych spłat długu w danych bankowych.</div>
+            )}
+            <p className="text-[11px] text-[#8a8a8a] mt-3">
+              Szczegóły umów, kwoty pierwotne, oprocentowanie i harmonogramy znajdują się w zakładce
+              Umowy i kredyty. Dane bankowe uzupełniają jedynie historię spłat.
+            </p>
+          </div>
+        </Card>
+      )}
 
       <Card header="Lista zobowiązań">
         <div className="p-4 space-y-4">

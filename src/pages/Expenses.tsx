@@ -20,15 +20,16 @@ const PERIODS = ["miesiąc", "kwartał", "rok"] as const;
 const PAY_STATUS = ["opłacone", "nieopłacone"] as const;
 
 export default function Expenses() {
-  const { data, add, set: setRecord, update, remove, getChangelogFor } = useStore();
+  const { data, bankTransactions, add, set: setRecord, update, remove, getChangelogFor } = useStore();
   const transactions = data.transactions || [];
-  const templates = data.templates || [];
+  const bankTx = bankTransactions || [];
 
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [catFilter, setCatFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  const [sourceFilter, setSourceFilter] = useState("all"); // "all" | "manual" | "bank"
   const [form, setForm] = useState({
     sprzedawca: "",
     kwota: 0,
@@ -48,14 +49,26 @@ export default function Expenses() {
   const [logTyp, setLogTyp] = useState("");
 
   const availableCats = useMemo(() => {
-    const catNames = [...new Set(transactions.map((t) => t.kategoria))];
-    return [...new Set([...DEFAULT_CATEGORIES, ...catNames])];
-  }, [transactions]);
+    const bankCatNames = [...new Set(bankTx.map((t) => t.kategoria))];
+    const manualCatNames = [...new Set(transactions.map((t) => t.kategoria))];
+    return [...new Set([...DEFAULT_CATEGORIES, ...manualCatNames, ...bankCatNames])];
+  }, [transactions, bankTx]);
 
-  const expenses = transactions.filter((t) => t.kierunek === "wydatek");
+  // Manual expenses (with statusOpłacenia field)
+  const manualExpenses = transactions.filter((t) => t.kierunek === "wydatek");
+
+  // Bank expenses (read-only, from ZESTAWIENIA)
+  const bankExpenses = bankTx.filter((t: any) => t.kierunek === "wydatek");
+
+  // Combined list for display
+  const allExpenses = useMemo(() => {
+    const manual = manualExpenses.map((e) => ({ ...e, _source: "manual", _isBank: false }));
+    const bank = bankExpenses.map((e) => ({ ...e, _source: "bank", _isBank: true }));
+    return [...manual, ...bank];
+  }, [manualExpenses, bankExpenses]);
 
   const filtered = useMemo(() => {
-    return expenses.filter((e) => {
+    return allExpenses.filter((e: any) => {
       const matchSearch = search
         ? (e.sprzedawca || "").toLowerCase().includes(search.toLowerCase()) ||
           (e.kategoria || "").toLowerCase().includes(search.toLowerCase()) ||
@@ -63,9 +76,14 @@ export default function Expenses() {
         : true;
       const matchCat = catFilter ? e.kategoria === catFilter : true;
       const matchStatus = statusFilter ? e.statusOpłacenia === statusFilter : true;
-      return matchSearch && matchCat && matchStatus;
+      const matchSource = sourceFilter === "all"
+        ? true
+        : sourceFilter === "manual"
+        ? e._source === "manual"
+        : e._source === "bank";
+      return matchSearch && matchCat && matchStatus && matchSource;
     });
-  }, [expenses, search, catFilter, statusFilter]);
+  }, [allExpenses, search, catFilter, statusFilter, sourceFilter]);
 
   const handleSave = useCallback(async () => {
     const missing: string[] = [];
@@ -170,7 +188,7 @@ export default function Expenses() {
           <h2 className="font-black text-2xl text-[#eaeaea]">Wydatki</h2>
           <p className="text-[#8a8a8a] text-sm">Pełna obsługa wydatków: dodawanie, edycja, usuwanie, kategorie</p>
         </div>
-        <Button variant="primary" onClick={() => { setForm({ sprzedawca: "", kwota: 0, data: "", kategoria: "Inne", opis: "", kanał: "stacjonarny" }); setEditingId(null); setOpen(true); }}>
+        <Button variant="primary" onClick={() => { setForm({ sprzedawca: "", kwota: 0, data: "", kategoria: "Inne", opis: "", kanał: "stacjonarny", cykliczny: false, okres: "miesiąc", dzieńPłatności: 1, statusOpłacenia: "nieopłacone" }); setEditingId(null); setOpen(true); }}>
           <Plus size={20} /> Dodaj wydatek
         </Button>
       </div>
@@ -185,6 +203,11 @@ export default function Expenses() {
                 <option key={c} value={c}>{c}</option>
               ))}
             </select>
+            <select value={sourceFilter} onChange={(e) => setSourceFilter(e.target.value)} className="w-full px-4 py-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] font-bold outline-none focus:border-[#e61e1e]">
+              <option value="all">Wszystkie źródła</option>
+              <option value="manual">Tylko ręczne</option>
+              <option value="bank">Tylko bankowe (ZESTAWIENIA)</option>
+            </select>
             <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="w-full px-4 py-3 rounded-xl border border-[#2a2a2a] bg-[#1e1e1e] text-[#eaeaea] font-bold outline-none focus:border-[#e61e1e]">
               <option value="">Wszystkie</option>
               <option value="opłacone">Opłacone</option>
@@ -193,31 +216,44 @@ export default function Expenses() {
           </div>
           {filtered.length ? (
             <div className="space-y-2">
-              {filtered.map((e) => (
-                <div key={e.id} className="flex items-center justify-between p-3 rounded-xl border border-[#2a2a2a] bg-[#141414]">
-                  <div className="flex-1">
-                    <div className="font-bold text-[#eaeaea] text-sm">{e.sprzedawca || e.kategoria}</div>
-                    <div className="text-xs text-[#8a8a8a]">{formatDatePL(e.data)} {e.sprzedawca ? " · " + e.sprzedawca : ""}</div>
-                    <div className="mt-1 flex items-center gap-1">
-                      <Badge variant="expense">{e.kategoria}</Badge>
-                      {e.cyklOkres && (
-                        <span className="px-2 py-0.5 rounded border border-[#f59e0b]/50 text-[#fbbf24] text-[10px] font-bold">cykliczny ({e.cyklOkres})</span>
-                      )}
-                      <button onClick={(ev) => { ev.stopPropagation(); handleShowLog(e.id); }} className="text-[10px] text-[#8a8a8a] underline hover:text-white">Historia</button>
+              {filtered.map((e: any) => {
+                const isBank = e._source === "bank";
+                const bankLabel = isBank ? e.bankSource || e.bank || "ZESTAWIENIA" : null;
+                return (
+                  <div key={e.id} className="flex items-center justify-between p-3 rounded-xl border border-[#2a2a2a] bg-[#141414]">
+                    <div className="flex-1">
+                      <div className="flex items-center gap-1">
+                        <div className="font-bold text-[#eaeaea] text-sm">{e.sprzedawca || e.kategoria}</div>
+                        {isBank && <span className="px-2 py-0.5 rounded border border-[#38bdf8]/50 text-[#38bdf8] text-[10px] font-bold">bank</span>}
+                      </div>
+                      <div className="text-xs text-[#8a8a8a]">{formatDatePL(e.data)} {e.sprzedawca ? " · " + e.sprzedawca : ""}{bankLabel ? " · " + bankLabel : ""}</div>
+                      <div className="mt-1 flex items-center gap-1">
+                        <Badge variant="expense">{e.kategoria}</Badge>
+                        {e.cyklOkres && (
+                          <span className="px-2 py-0.5 rounded border border-[#f59e0b]/50 text-[#fbbf24] text-[10px] font-bold">cykliczny ({e.cyklOkres})</span>
+                        )}
+                        {isBank && <span className="px-2 py-0.5 rounded border border-[#2a2a2a]/50 text-[#8a8a8a] text-[10px] font-bold">źródło bankowe</span>}
+                        <button onClick={(ev) => { ev.stopPropagation(); handleShowLog(e.id); }} className="text-[10px] text-[#8a8a8a] underline hover:text-white">Historia</button>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className={`font-bold ${isBank ? "text-[#ef4444]" : e.statusOpłacenia === "opłacone" ? "text-[#22c55e]" : "text-[#ef4444]"}`}>
+                        -{formatPLN(e.kwota)}
+                      </div>
+                      <div className="flex gap-1 mt-1">
+                        {!isBank && (
+                          <>
+                            <Badge variant={e.statusOpłacenia === "opłacone" ? "default" : "expense"} className="text-[10px]">{e.statusOpłacenia}</Badge>
+                            <Button variant="ghost" size="sm" onClick={(ev) => { ev.stopPropagation(); handleEdit(e); }}>Edytuj</Button>
+                            <Button variant="danger" size="sm" onClick={(ev) => { ev.stopPropagation(); handleDelete(e.id, e.sprzedawca || e.kategoria); }}>Usuń</Button>
+                          </>
+                        )}
+                        {isBank && <span className="text-[10px] text-[#8a8a8a]">odczyt z ZESTAWIENIA</span>}
+                      </div>
                     </div>
                   </div>
-                  <div className="text-right">
-                    <div className={`font-bold ${e.statusOpłacenia === "opłacone" ? "text-[#22c55e]" : "text-[#ef4444]"}`}>
-                      -{formatPLN(e.kwota)}
-                    </div>
-                    <div className="flex gap-1 mt-1">
-                      <Badge variant={e.statusOpłacenia === "opłacone" ? "default" : "expense"} className="text-[10px]">{e.statusOpłacenia}</Badge>
-                      <Button variant="ghost" size="sm" onClick={(ev) => { ev.stopPropagation(); handleEdit(e); }}>Edytuj</Button>
-                      <Button variant="danger" size="sm" onClick={(ev) => { ev.stopPropagation(); handleDelete(e.id, e.sprzedawca || e.kategoria); }}>Usuń</Button>
-                    </div>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           ) : (
             <EmptyState icon={<CreditCard size={32} strokeWidth={2} />} title="Brak wydatków" description="Dodaj pierwszy wydatek, aby zacząć śledzić finanse." />

@@ -12,20 +12,37 @@ import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { DeleteConfirm } from "@/components/ui/DeleteConfirm";
 import { ChangeLogView } from "@/components/ui/ChangeLogView";
-import { Plus, TrendingUp, Clock } from "lucide-react";
+import { Plus, TrendingUp, Wallet } from "lucide-react";
+import {
+  isPayroll,
+  isSmartSaver,
+  isFamilyTransfer,
+  isTransferOwn,
+} from "@/lib/bankAggregates";
 
 const SOURCES = ["Wynagrodzenie", "Dodatkowe dochody", "Świadczenia", "Inne przychody"];
 const PERIODS = ["miesiąc", "kwartał", "rok"] as const;
 
+// Realny wpływ z banku: przychód bez transferów, Smart Saver i Spłaty karty.
+// Wynagrodzenie (Wypłata) jest realnym wpływem i pokazywane jest osobno (NOVIA).
+const isBankRealInflow = (t: any): boolean =>
+  t.kierunek === "przychód" &&
+  !isSmartSaver(t) &&
+  !isFamilyTransfer(t) &&
+  !isTransferOwn(t) &&
+  t.kategoria !== "Spłata karty" &&
+  t.kategoria !== "Ignoruj";
+
 export default function Incomes() {
-  const { data, add, update, remove } = useStore();
+  const { data, bankTransactions, add, update, remove } = useStore();
   const transactions = data.transactions || [];
-  const templates = data.templates || [];
+  const bankTx = bankTransactions || [];
 
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [search, setSearch] = useState("");
   const [srcFilter, setSrcFilter] = useState("");
+  const [sourceBankFilter, setSourceBankFilter] = useState<"all" | "manual" | "bank">("all");
   const [form, setForm] = useState({
     sprzedawca: "Wynagrodzenie",
     kwota: 0,
@@ -42,24 +59,49 @@ export default function Incomes() {
   const [logId, setLogId] = useState<string | null>(null);
   const [logTyp, setLogTyp] = useState("");
 
-  const incomes = transactions.filter((t) => t.kierunek === "przychód");
+  // Ręczne przychody (wpisane przez użytkownika)
+  const manualIncomes = transactions.filter((t) => t.kierunek === "przychód");
+
+  // Realne wpływy z banku (ZESTAWIENIA → Firebase) – bez transferów i Smart Saver
+  const bankInflows = bankTx.filter(isBankRealInflow);
+  const bankPayroll = bankTx.filter(isPayroll);
+  const bankOtherInflows = bankTx.filter((t) => isBankRealInflow(t) && !isPayroll(t));
 
   const availableSources = useMemo(() => {
+    const bankSources = [...new Set(bankInflows.map((t) => t.sprzedawca || t.kategoria))];
     const names = [...new Set(transactions.map((t) => t.sprzedawca))];
-    return [...new Set([...SOURCES, ...names])];
-  }, [transactions]);
+    return [...new Set([...SOURCES, ...names, ...bankSources])];
+  }, [transactions, bankInflows]);
+
+  const allIncomes = useMemo(() => {
+    const manual = manualIncomes.map((i) => ({ ...i, _source: "manual", _isBank: false }));
+    const bank = bankInflows.map((i) => ({ ...i, _source: "bank", _isBank: true }));
+    return [...manual, ...bank].sort((a, b) => String(b.data || "").localeCompare(String(a.data || "")));
+  }, [manualIncomes, bankInflows]);
 
   const filtered = useMemo(() => {
-    return incomes.filter((i) => {
+    return allIncomes.filter((i) => {
       const matchSearch = search
         ? (i.sprzedawca || "").toLowerCase().includes(search.toLowerCase()) ||
           (i.kategoria || "").toLowerCase().includes(search.toLowerCase()) ||
           (i.opis || "").toLowerCase().includes(search.toLowerCase())
         : true;
       const matchSrc = srcFilter ? i.sprzedawca === srcFilter : true;
-      return matchSearch && matchSrc;
+      const matchBank =
+        sourceBankFilter === "all"
+          ? true
+          : sourceBankFilter === "manual"
+          ? i._source === "manual"
+          : i._source === "bank";
+      return matchSearch && matchSrc && matchBank;
     });
-  }, [incomes, search, srcFilter]);
+  }, [allIncomes, search, srcFilter, sourceBankFilter]);
+
+  const totalManual = manualIncomes.reduce((acc, i) => acc + i.kwota, 0);
+  const totalBankPayroll = bankPayroll.reduce((acc, i) => acc + i.kwota, 0);
+  const totalBankOther = bankOtherInflows.reduce((acc, i) => acc + i.kwota, 0);
+  const totalBank = totalBankPayroll + totalBankOther;
+  const total = totalManual + totalBank;
 
   const handleSave = useCallback(async () => {
     const missing: string[] = [];
@@ -137,26 +179,64 @@ export default function Incomes() {
     setLogTyp("transakcja");
   };
 
-  const total = incomes.reduce((acc, i) => acc + i.kwota, 0);
-
   return (
     <div className="space-y-6">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <h2 className="font-black text-2xl text-[#eaeaea]">Przychody</h2>
-          <p className="text-[#8a8a8a] text-sm">Wynagrodzenia, świadczenia, dodatkowe dochody</p>
+          <p className="text-[#8a8a8a] text-sm">
+            Wynagrodzenia, świadczenia i dodatkowe dochody z wyciągu bankowego oraz ręczne wpływy
+          </p>
         </div>
-        <Button variant="primary" onClick={() => { setForm({ sprzedawca: "Wynagrodzenie", kwota: 0, data: "", kategoria: "Wynagrodzenie", opis: "", kanał: "stacjonarny" }); setEditingId(null); setOpen(true); }}>
-          <Plus size={20} /> Dodaj przychód
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="primary" onClick={() => { setForm({ sprzedawca: "Wynagrodzenie", kwota: 0, data: "", kategoria: "Wynagrodzenie", opis: "", kanał: "stacjonarny" }); setEditingId(null); setOpen(true); }}>
+            <Plus size={20} /> Dodaj przychód
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => setSourceBankFilter("all")}>Wszystkie</Button>
+          <Button variant="ghost" size="sm" onClick={() => setSourceBankFilter("manual")}>Tylko ręczne</Button>
+          <Button variant="ghost" size="sm" onClick={() => setSourceBankFilter("bank")}>Tylko bankowe</Button>
+        </div>
       </div>
 
-      <div className="bg-[#141414] rounded-xl border border-[#2a2a2a] p-4 mb-4">
-        <div className="text-right">
-          <div className="font-bold text-2xl text-[#22c55e]">+{formatPLN(total)}</div>
-          <div className="text-xs text-[#8a8a8a]">Łącznie przychody</div>
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="rounded-2xl border border-[#2a2a2a] bg-[#141414] p-6 text-center">
+          <div className="text-xs font-bold text-[#22c55e] uppercase">Ręczne wpływy</div>
+          <div className="text-3xl font-bold text-[#eaeaea]">+{formatPLN(totalManual)}</div>
+        </div>
+        <div className="rounded-2xl border border-[#2a2a2a] bg-[#141414] p-6 text-center">
+          <div className="text-xs font-bold text-[#a78bfa] uppercase">Wynagrodzenie NOVIA (bank)</div>
+          <div className="text-3xl font-bold text-[#eaeaea]">+{formatPLN(totalBankPayroll)}</div>
+        </div>
+        <div className="rounded-2xl border border-[#2a2a2a] bg-[#141414] p-6 text-center">
+          <div className="text-xs font-bold text-[#22c55e] uppercase">Inne realne wpływy (bank)</div>
+          <div className="text-3xl font-bold text-[#eaeaea]">+{formatPLN(totalBankOther)}</div>
+        </div>
+        <div className="rounded-2xl border border-[#22c55e] bg-[#141414] p-6 text-center">
+          <div className="text-xs font-bold text-[#22c55e] uppercase">Łącznie realne wpływy</div>
+          <div className="text-3xl font-bold text-[#22c55e]">+{formatPLN(total)}</div>
         </div>
       </div>
+
+      {bankTx.length > 0 && (
+        <div className="rounded-xl border border-[#2a2a2a]/50 bg-[#141414]/40 p-3 mb-2">
+          <div className="flex items-center gap-2 text-xs text-[#8a8a8a] font-bold mb-2">
+            <Wallet size={14} className="shrink-0" />
+            <span>Źródło wpływów bankowych: ZESTAWIENIA → Firebase (transakcje nie podlegają edycji w tej zakładce)</span>
+          </div>
+          <div className="flex justify-between text-sm">
+            <span className="text-[#8a8a8a]">Wpływy bankowe ogółem:</span>
+            <span className="font-bold text-[#22c55e]">{formatPLN(totalBank)}</span>
+          </div>
+          <div className="flex justify-between text-sm pt-1">
+            <span className="text-[#8a8a8a]">z tego wynagrodzenie NOVIA:</span>
+            <span className="font-bold text-[#a78bfa]">{formatPLN(totalBankPayroll)}</span>
+          </div>
+          <div className="flex justify-between text-sm pt-1">
+            <span className="text-[#8a8a8a]">Wykluczone (transfery, Smart Saver, Spłata karty):</span>
+            <span className="text-[#8a8a8a] font-bold">nie doliczone do przychodów</span>
+          </div>
+        </div>
+      )}
 
       <Card>
         <div className="p-4">
@@ -183,26 +263,39 @@ export default function Incomes() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filtered.map((i) => (
-                    <tr key={i.id} className="border-b border-[#2a2a2a]/50 hover:bg-[#1e1e1e]/50">
-                      <td className="px-4 py-3 text-xs text-[#eaeaea]">{formatDatePL(i.data)}</td>
-                      <td className="px-4 py-3 text-xs text-[#eaeaea] font-bold">{i.sprzedawca}</td>
-                      <td className="px-4 py-3 text-xs font-bold text-[#22c55e]">+{formatPLN(i.kwota)}</td>
-                      <td className="px-4 py-3 text-xs text-[#8a8a8a]">{i.opis || "-"}</td>
-                      <td className="px-4 py-3 text-xs">
-                        {i.templateId ? (
-                          <span className="px-2 py-0.5 rounded border border-[#f59e0b]/50 text-[#fbbf24] text-[10px] font-bold">cykliczny</span>
-                        ) : (
-                          <span className="text-[10px] text-[#8a8a8a]">-</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3"><div className="flex gap-1">
-                        <Button variant="ghost" size="sm" onClick={(ev) => { ev.stopPropagation(); handleEdit(i); }}>Edytuj</Button>
-                        <Button variant="danger" size="sm" onClick={(ev) => { ev.stopPropagation(); handleDelete(i.id, i.sprzedawca || ""); }}>Usuń</Button>
-                        <button onClick={(ev) => { ev.stopPropagation(); handleShowLog(i.id); }} className="text-[10px] text-[#8a8a8a] underline hover:text-white ml-2">Historia</button>
-                      </div></td>
-                    </tr>
-                  ))}
+                  {filtered.map((i) => {
+                    const isBank = i._source === "bank";
+                    return (
+                      <tr key={i.id} className="border-b border-[#2a2a2a]/50 hover:bg-[#1e1e1e]/50">
+                        <td className="px-4 py-3 text-xs text-[#eaeaea]">{formatDatePL(i.data)}</td>
+                        <td className="px-4 py-3 text-xs text-[#eaeaea] font-bold">
+                          {i.sprzedawca}
+                          {isBank && <span className="ml-2 px-2 py-0.5 rounded border border-[#38bdf8]/50 text-[#38bdf8] text-[10px] font-bold">bank</span>}
+                        </td>
+                        <td className="px-4 py-3 text-xs font-bold text-[#22c55e]">+{formatPLN(i.kwota)}</td>
+                        <td className="px-4 py-3 text-xs text-[#8a8a8a]">{i.opis || (i as any).originalTitle || "-"}</td>
+                        <td className="px-4 py-3 text-xs">
+                          {i.kategoria === "Wypłata" ? (
+                            <span className="px-2 py-0.5 rounded border border-[#a78bfa]/50 text-[#a78bfa] text-[10px] font-bold">wynagrodzenie</span>
+                          ) : (i as any).templateId ? (
+                            <span className="px-2 py-0.5 rounded border border-[#f59e0b]/50 text-[#fbbf24] text-[10px] font-bold">cykliczny</span>
+                          ) : (
+                            <span className="text-[10px] text-[#8a8a8a]">-</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3"><div className="flex gap-1">
+                          {!isBank && (
+                            <>
+                              <Button variant="ghost" size="sm" onClick={(ev) => { ev.stopPropagation(); handleEdit(i); }}>Edytuj</Button>
+                              <Button variant="danger" size="sm" onClick={(ev) => { ev.stopPropagation(); handleDelete(String(i.id), i.sprzedawca || ""); }}>Usuń</Button>
+                              <button onClick={(ev) => { ev.stopPropagation(); handleShowLog(String(i.id)); }} className="text-[10px] text-[#8a8a8a] underline hover:text-white ml-2">Historia</button>
+                            </>
+                          )}
+                          {isBank && <span className="text-[10px] text-[#8a8a8a]">źródło: ZESTAWIENIA</span>}
+                        </div></td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
