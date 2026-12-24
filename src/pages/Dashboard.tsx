@@ -128,7 +128,7 @@ export default function Dashboard() {
         <StatCard value={formatPLN(balance)} label="Bilans" icon={<LayoutDashboard size={20} strokeWidth={2} />} className={balance >= 0 ? "text-[#22c55e]" : "text-[#ef4444]"} />
         <StatCard value={formatPLN(totalSavings)} label="Oszczędności" icon={<PiggyBank size={20} strokeWidth={2} />} className="text-[#f59e0b]" />
         <StatCard value={formatPLN(totalDebts)} label="Zadłużenie" icon={<MinusCircle size={20} strokeWidth={2} />} className="text-[#ef4444]" />
-        <StatCard value={stats.liczbaWszystkichTransakcji} label="Transakcje" icon={<FileText size={20} strokeWidth={2} />} className="text-[#e61e1e]" />
+        <StatCard value={stats.transakcjeBankowe} label="Transakcje bankowe" icon={<FileText size={20} strokeWidth={2} />} className="text-[#e61e1e]" />
       </div>
 
       {/* Bank sync status (ZESTAWIENIA → Firebase) */}
@@ -148,12 +148,10 @@ export default function Dashboard() {
                   <span className="text-xs text-[#eaeaea]">{new Date(syncStatus.lastSync).toLocaleString('pl-PL')}</span>
                 </div>
               )}
-              {syncStatus?.transactionCount !== undefined && (
-                <div className="flex items-center justify-between">
-                  <span className="text-xs text-[#8a8a8a]">Transakcje</span>
-                  <span className="text-xs font-bold text-[#eaeaea]">{syncStatus.transactionCount}</span>
-                </div>
-              )}
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-[#8a8a8a]">Transakcje</span>
+                <span className="text-xs font-bold text-[#eaeaea]">{bankTransactions.length}</span>
+              </div>
               <div className="flex items-center justify-between">
                 <span className="text-xs text-[#8a8a8a]">Źródło</span>
                 <span className="text-xs text-[#eaeaea]">ZESTAWIENIA → Firebase</span>

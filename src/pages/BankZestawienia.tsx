@@ -15,9 +15,10 @@ import {
 } from "lucide-react";
 import {
   parseCsvText, classifyBankRow, canonicalContractor, normalizePerson,
-  deduplicateTransactions, computeKPI, bankTransactionToTransaction,
+  deduplicateTransactions, bankTransactionToTransaction,
   fmtDatePL, formatPLN as formatPLNParser,
 } from "@/lib/bankParser";
+import { computeBankKPI } from "@/lib/bankAggregates";
 import { generateSecureId } from "@/lib/secureId";
 import {
   DEFAULT_PERMANENT_RULES, DEFAULT_PATTERN_RULES, DEFAULT_RULES,
@@ -177,7 +178,7 @@ export default function BankZestawienia() {
     });
   }, [bankTx, catFilter, conFilter, search]);
 
-  const kpi = useMemo(() => computeKPI(bankTx), [bankTx]);
+  const kpi = useMemo(() => computeBankKPI(bankTx), [bankTx]);
 
   const cats = useMemo(() => [...new Set(bankTx.map((t: any) => t.kategoria))].sort(), [bankTx]);
   const cons = useMemo(() => {

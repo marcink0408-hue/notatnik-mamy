@@ -5,7 +5,7 @@
 
 import { createContext, useContext, useEffect, useState, useCallback, ReactNode, useMemo, createElement } from "react";
 import { dbService, type StorageMode, type EntityKind, subscribeToasts, successToast, errorToast, currentMode, setStorageMode, exportAllData, exportAllDataOnline, importJsonDataLocal, importJsonDataOnline, validateImportSchema, checkFirebaseAvailability, COLLECTIONS } from "./db";
-import { generateSecureId } from "./secureId";
+
 import {
   subscribeAllBankTransactions,
   subscribeSyncMetadata,
@@ -99,26 +99,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
         bankUnsub = subscribeAllBankTransactions(async (transactions) => {
           const converted = await Promise.all(
-            transactions.map(async (bt) => {
-              const safeId = await generateSecureId(bt.signature || bt.originalTxId || "");
-              return bankTransactionToNotatnikTransaction(bt, safeId);
-            })
+            transactions.map(async (bt) => bankTransactionToNotatnikTransaction(bt))
           );
 
           // Transakcje bankowe przechowywane są OSOBNO od transakcji ręcznych i OCR.
           // Nie są scalane z data.transactions – unika się podwójnego zliczania.
-          // Deduplikacja po stabilnym identyfikatorze źródłowym (sourceSignature / signature).
-          const bySource = new Map<string, any>();
-          for (const tx of converted) {
-            const key = tx.sourceSignature || tx.signature || tx.id;
-            if (key) {
-              bySource.set(key, tx);
-            } else {
-              bySource.set(tx.id, tx);
-            }
-          }
-          const unique = Array.from(bySource.values());
-          setBankTransactions(unique);
+          // 1 rekord Firebase = 1 transakcja bankowa w NOTATNIK MAMY.
+          // Brak deduplikacji, brak łączenia, brak porównywania kwot/dat/kontrahentów.
+          setBankTransactions(converted);
 
           if (!bankResolved) {
             setBankLoading(false);

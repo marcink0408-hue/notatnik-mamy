@@ -50,7 +50,7 @@ const isFamilyTransfer = (t: any): boolean =>
   t.kategoria === "Transfer rodzinny";
 
 function sum(arr: any[]): number {
-  return arr.reduce((a, t) => a + (t.kwota || 0), 0);
+  return arr.reduce((a, t) => a + Math.abs(t.kwota || 0), 0);
 }
 
 export interface UnifiedData {
@@ -71,8 +71,8 @@ export interface BankKPI {
 export function computeBankKPI(rows: BankTransaction[]): BankKPI {
   const payroll = rows.filter(isPayroll).reduce((s, r) => s + r.kwota, 0);
   const incomeAll = rows.filter(isRealIncome).reduce((s, r) => s + r.kwota, 0);
-  const spendReal = rows.filter(isRealExpense).reduce((s, r) => s + r.kwota, 0);
-  const smartSaverOut = rows.filter(isSmartSaverOut).reduce((s, r) => s + r.kwota, 0);
+  const spendReal = rows.filter(isRealExpense).reduce((s, r) => s + Math.abs(r.kwota || 0), 0);
+  const smartSaverOut = rows.filter(isSmartSaverOut).reduce((s, r) => s + Math.abs(r.kwota || 0), 0);
   const smartSaverIn = rows
     .filter((r) => (r.isSmartSaver || r.kategoria === "Smart Saver") && r.kierunek === "przychód")
     .reduce((s, r) => s + r.kwota, 0);
