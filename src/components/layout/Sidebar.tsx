@@ -1,60 +1,83 @@
+import { useState } from "react";
 import { NavLink } from "react-router-dom";
-import {
-  LayoutDashboard,
-  CreditCard,
-  FileText,
-  Receipt,
-  TrendingUp,
-  PiggyBank,
-  MinusCircle,
-  BarChart2,
-  Calendar,
-  Scan,
-  Save,
-  Archive,
-  ShieldAlert,
-  Clock,
-  Users,
-  AlertCircle,
-} from "lucide-react";
+import { X } from "lucide-react";
 import { cn } from "@/utils/cn";
-import { NAV_ITEMS } from "@/config/appConfig";
 
-const ICONS: Record<string, React.ReactNode> = {
-  "layout-dashboard": <LayoutDashboard size={20} />,
-  "credit-card": <CreditCard size={20} />,
-  "file-text": <FileText size={20} />,
-  receipt: <Receipt size={20} />,
-  "trending-up": <TrendingUp size={20} />,
-  "piggy-bank": <PiggyBank size={20} />,
-  "minus-circle": <MinusCircle size={20} />,
-  "bar-chart-2": <BarChart2 size={20} />,
-  calendar: <Calendar size={20} />,
-  scan: <Scan size={20} />,
-  save: <Save size={20} />,
-  archive: <Archive size={20} />,
-  "shield-alert": <ShieldAlert size={20} />,
-  clock: <Clock size={20} />,
-  users: <Users size={20} />,
-  "alert-circle": <AlertCircle size={20} />,
-};
+const NAV_ITEMS = [
+  { path: "/", label: "Pulpit", icon: "home" },
+  { path: "/notatnik", label: "Notatnik", icon: "note" },
+  { path: "/paragony", label: "Paragony", icon: "receipt" },
+  { path: "/dokumenty", label: "Dokumenty", icon: "file" },
+  { path: "/media", label: "Media", icon: "bolt" },
+  { path: "/przychody", label: "Przychody", icon: "piggy" },
+  { path: "/podsumowanie", label: "Podsumowanie", icon: "pie" },
+  { path: "/budzet", label: "Budżet", icon: "credit-card" },
+  { path: "/dlugi", label: "Długi", icon: "tag" },
+  { path: "/gwarancje", label: "Gwarancje", icon: "shield" },
+  { path: "/umowy-kredyty", label: "Umowy i kredyty", icon: "file-text" },
+  { path: "/bank-reguly", label: "Reguły bankowe", icon: "banknote" },
+];
 
-export default function Sidebar({ isOpen, onClose, disableBackdrop }: { isOpen: boolean; onClose: () => void; disableBackdrop?: boolean }) {
+function Icon({ name, className }: { name: string; className?: string }) {
+  const svgMap: Record<string, string> = {
+    home: `<path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/>`,
+    note: `<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/>`,
+    receipt: `<path d="M4 2v20l2-1 5 5 5-5 2 1V2l-5-5-5 5-2-1z"/>`,
+    file: `<path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><polyline points="13 2 13 9 20 9"/>`,
+    bolt: `<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>`,
+    piggy: `<path d="M21 15c0 2-2 4-4 4H9c-2 0-4-2-4-4V5c0-2 2-4 4-4h3c1.1 0 2 .9 2 2v1c0 .3-.1.5-.3.7l-1.2 1.4c-.2.2-.4.3-.7.3H9c-.6 0-1 .4-1 1v3c0 .6.4 1 1 1h5c.6 0 1-.4 1-1V7c0-1.1.9-2 2-2h1c1.1 0 2 .9 2 2v2c0 1.1-.9 2-2 2z"/>`,
+    pie: `<path d="M21.21 8.21A4 4 0 0 1 18.41 2A10.01 10.01 0 0 0 4 12c0 .78.09 1.53.21 2.21A10 10 0 0 0 20 12a4 4 0 0 1-8.79-3.79"/><line x1="16" y1="8" x2="8" y2="16"/><line x1="12" y1="12" x2="16" y2="16"/><line x1="12" y1="12" x2="8" y2="8"/><line x1="12" y1="12" x2="16" y2="8"/><line x1="12" y1="12" x2="8" y2="16"/>`,
+    "credit-card": `<rect x="1" y="4" width="18" height="16" rx="2" ry="2"/><line x1="1" y1="10" x2="23" y2="10"/>`,
+    tag: `<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 16l1.6-1.6a2 2 0 0 1 0-2.83l7.17-7.17a2 2 0 0 1 2.83 0l11.31 11.31a2 2 0 0 1 0 2.83z"/><path d="M7 7L3 11l6.28 6.28a2 2 0 0 0 2.83 0L21 11z"/>`,
+    shield: `<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>`,
+    "file-text": `<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><line x1="14" y1="15" x2="14" y2="15"/>`,
+    banknote: `<rect x="2" y="6" width="20" height="12" rx="2" ry="2"/><line x1="2" y1="10" x2="22" y2="10"/><line x1="2" y1="14" x2="22" y2="14"/><circle cx="12" cy="10" r="2"/>`,
+  };
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      dangerouslySetInnerHTML={{ __html: svgMap[name] || "" }}
+    />
+  );
+}
+
+export default function Sidebar({ isOpen, onClose }: { isOpen: boolean; onClose: () => void }) {
   if (!isOpen) return null;
 
   return (
     <>
-      {!disableBackdrop && <div className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm" onClick={onClose} />}
-      <aside className="fixed inset-y-0 left-0 z-50 w-64 bg-[#0a0a0a] border-r border-[#2a2a2a] shadow-2xl transform transition-transform duration-300">
-        <div className="p-6 border-b border-[#2a2a2a]">
-          <div className="flex items-center gap-3 mb-4">
-            <div className="w-8 h-8 rounded bg-[#e61e1e] flex items-center justify-center">
-              <span className="text-white font-bold text-xs">N</span>
-            </div>
-            <span className="font-bold text-[#eaeaea] text-sm">NOTATNIK</span>
+      <div
+        className="sidebar-overlay open"
+        onClick={onClose}
+      />
+      <aside
+        className="app-sidebar flex flex-col z-10"
+        aria-label="Nawigacja"
+      >
+        <div className="sidebar-header px-sm py-sm border-b border-border">
+          <div className="flex items-center gap-sm">
+            <img
+              src="/notatnik-mamy/apple-touch-icon.png"
+              alt="Logo"
+              className="w-8 h-8 rounded-md"
+            />
+            <span className="font-semibold text-sm">MARCIN DOM</span>
           </div>
+          <button
+            onClick={onClose}
+            className="btn btn-ghost btn-sm p-xs"
+          >
+            <X size={20} />
+          </button>
         </div>
-        <nav className="p-4 space-y-1 overflow-y-auto h-[calc(100dvh-105px)] pb-8">
+        <nav className="sidebar-nav">
           {NAV_ITEMS.map((item) => (
             <NavLink
               key={item.path}
@@ -63,27 +86,15 @@ export default function Sidebar({ isOpen, onClose, disableBackdrop }: { isOpen: 
               onClick={onClose}
               className={({ isActive }) =>
                 cn(
-                  "flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm transition-all",
-                  isActive
-                    ? "bg-[#e61e1e] text-white shadow-[0_4px_0_#7a0f0f]"
-                    : "text-[#8a8a8a] hover:bg-[#141414] hover:text-white hover:border hover:border-[#e61e1e]/30 border-transparent"
+                  "sidebar-item font-medium text-sm whitespace-nowrap",
+                  isActive ? "sidebar-item active" : ""
                 )
               }
             >
-              {ICONS[item.icon]}
-              <span>{item.label}</span>
+              <Icon name={item.icon} className="icon-sm" />
+              <span className="label">{item.label}</span>
             </NavLink>
           ))}
-          <div className="mt-6 pt-4 border-t border-[#2a2a2a]">
-            <NavLink
-              to="/ustawienia"
-              onClick={onClose}
-              className="flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm text-[#8a8a8a] hover:text-white hover:bg-[#141414]"
-            >
-              <Save size={20} />
-              <span>Ustawienia</span>
-            </NavLink>
-          </div>
         </nav>
       </aside>
     </>
