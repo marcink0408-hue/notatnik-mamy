@@ -43,6 +43,7 @@ type Ctx = {
   setStorageMode: (m: StorageMode) => void;
   firebaseAvailable: boolean;
   firebaseReason: string | null;
+  bankTransactions: BankTransaction[];
   bankLoading: boolean;
   bankSyncStatus: { lastSync: string | null; transactionCount: number; fetchedCount: number; status: string } | null;
   toasts: Array<{ id: string; message: string; type: "success" | "error" | "warning" }>;
@@ -243,7 +244,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const contextValue = useMemo(() => ({
-    data, loading, bankLoading, bankTransactions, bankSyncStatus,
+    data, loading, bankTransactions, bankLoading, bankSyncStatus,
     storageMode, setStorageMode: setStorageModeState,
     firebaseAvailable: true, firebaseReason: null,
     toasts,

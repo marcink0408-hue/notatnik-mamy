@@ -9,8 +9,8 @@ import { Input } from "@/components/ui/Input";
 import { Search, AlertCircle, Copy, FileText, Plus } from "lucide-react";
 
 export default function BankAudyt() {
-  const { data } = useStore();
-  const bankTx = data.bankTransactions || [];
+  const { data, bankTransactions } = useStore();
+  const bankTx = bankTransactions || [];
 
   const [selectedContractor, setSelectedContractor] = useState<string | null>(null);
   const [search, setSearch] = useState<string>("");

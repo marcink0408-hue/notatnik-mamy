@@ -12,7 +12,7 @@ import { AlertCircle, CheckCircle2, RefreshCw, Wallet, Activity, CreditCard } fr
 import { computeBankKPI, EXCLUDED_FROM_REAL, EXCLUDED_FROM_INCOME } from "@/lib/bankAggregates";
 
 export default function Budget() {
-  const { data, add } = useStore();
+  const { data, bankTransactions, add } = useStore();
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
   const [saving, setSaving] = useState(false);
 
@@ -128,7 +128,7 @@ export default function Budget() {
 
       {/* Sekcja bankowa - realne dane z ZESTAWIENIA (Firebase) */}
       {(() => {
-        const bankTx = data.bankTransactions || [];
+        const bankTx = bankTransactions || [];
         if (!bankTx.length) return null;
         const kpi = computeBankKPI(bankTx);
         const familyTx = bankTx.filter((t: any) => t.kategoria === "Transfer rodzinny");

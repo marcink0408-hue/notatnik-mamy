@@ -21,8 +21,8 @@ const FAMILY_PERSONS = [
 ];
 
 export default function BankTransferRodzinny() {
-  const { data } = useStore();
-  const bankTx = (data.bankTransactions || []).filter((t: any) => t.kategoria === "Transfer rodzinny");
+  const { data, bankTransactions } = useStore();
+  const bankTx = (bankTransactions || []).filter((t: any) => t.kategoria === "Transfer rodzinny");
 
   const [selectedPerson, setSelectedPerson] = useState<string | null>(null);
   const [search, setSearch] = useState<string>("");

@@ -13,7 +13,7 @@ import { subscribeSyncMetadata } from "@/lib/bankData";
 import { computeDashboardStats, computeBankKPI, EXCLUDED_FROM_REAL } from "@/lib/bankAggregates";
 
 export default function Dashboard() {
-  const { data, bankLoading, bankSyncStatus } = useStore();
+  const { data, bankTransactions, bankLoading, bankSyncStatus } = useStore();
   const transactions = data.transactions || [];
   const obligations = data.obligations || [];
   const warranties = data.warranties || [];
@@ -22,8 +22,9 @@ export default function Dashboard() {
 
   const syncStatus = bankSyncStatus || null;
 
-  const bankTransactions = data.bankTransactions || [];
-  const bankCount = [...new Set(bankTransactions.map((t) => t.bank || "MIXED"))].length;
+  const bankCount = bankTransactions.length > 0
+    ? [...new Set(bankTransactions.map((t) => t.bank || "MIXED"))].length
+    : 0;
   const bankKPI = bankTransactions.length > 0 ? computeBankKPI(bankTransactions) : null;
   const stats = computeDashboardStats(
     { manualTransactions: transactions, bankTransactions },

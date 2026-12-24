@@ -12,9 +12,8 @@ import { ShoppingCart, Store, CreditCard, Monitor, TrendingUp, AlertTriangle, Wa
 import { computeBankKPI } from "@/lib/bankAggregates";
 
 export default function Analysis() {
-  const { data } = useStore();
+  const { data, bankTransactions } = useStore();
   const manualTransactions = data.transactions || [];
-  const bankTransactions = data.bankTransactions || [];
   const receiptItems = data.receiptItems || [];
   const allTransactions = [...manualTransactions, ...bankTransactions];
   const safeTransactions = Array.isArray(allTransactions) ? allTransactions : [];
