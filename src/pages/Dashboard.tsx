@@ -37,6 +37,7 @@ export default function Dashboard() {
   const totalExp = monthlyVals.reduce((a: any, m: any) => a + m.expense, 0);
 
   const bankTransactions = data.bankTransactions || [];
+  const bankCount = [...new Set(bankTransactions.map((t) => t.bank || "MIXED"))].length;
   const stats = computeDashboardStats(
     { manualTransactions: transactions, bankTransactions },
     obligations,
@@ -138,8 +139,8 @@ export default function Dashboard() {
             <div className="p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs text-[#8a8a8a]">Status</span>
-                <span className={`text-xs font-bold px-2 py-1 rounded ${syncStatus?.status === 'synced' ? 'bg-[#14532d] text-[#bbf7d0]' : syncStatus?.status === 'syncing' ? 'bg-[#78350f] text-[#fde68a]' : 'bg-[#334155] text-[#94a3b8]'}`}>
-                  {syncStatus?.status === 'synced' ? 'Połączono' : syncStatus?.status === 'syncing' ? 'Synchronizacja...' : 'Brak danych'}
+                <span className={`text-xs font-bold px-2 py-1 rounded ${syncStatus?.fetchedCount === syncStatus?.transactionCount && syncStatus?.transactionCount > 0 ? 'bg-[#14532d] text-[#bbf7d0]' : syncStatus?.fetchedCount > 0 ? 'bg-[#78350f] text-[#fde68a]' : 'bg-[#334155] text-[#94a3b8]'}`}>
+                  {syncStatus?.fetchedCount === syncStatus?.transactionCount && syncStatus?.transactionCount > 0 ? 'Połączono' : syncStatus?.fetchedCount > 0 ? 'Niekompletna sync.' : 'Brak danych'}
                 </span>
               </div>
               {syncStatus?.lastSync && (
@@ -149,13 +150,29 @@ export default function Dashboard() {
                 </div>
               )}
               <div className="flex items-center justify-between">
-                <span className="text-xs text-[#8a8a8a]">Transakcje</span>
-                <span className="text-xs font-bold text-[#eaeaea]">{bankTransactions.length}</span>
+                <span className="text-xs text-[#8a8a8a]">Rekordy źródłowe</span>
+                <span className="text-xs font-bold text-[#eaeaea]">{syncStatus?.transactionCount ?? 0}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-[#8a8a8a]">Pobrane rekordy</span>
+                <span className={`text-xs font-bold ${syncStatus?.fetchedCount === syncStatus?.transactionCount ? 'text-[#eaeaea]' : 'text-[#fca5a5]'}`}>
+                  {syncStatus?.fetchedCount ?? 0}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-[#8a8a8a]">Banki</span>
+                <span className="text-xs font-bold text-[#eaeaea]">{bankCount}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-xs text-[#8a8a8a]">Źródło</span>
                 <span className="text-xs text-[#eaeaea]">ZESTAWIENIA → Firebase</span>
               </div>
+              {syncStatus?.fetchedCount > 0 && syncStatus?.fetchedCount !== syncStatus?.transactionCount && (
+                <div className="flex items-center justify-between mt-1">
+                  <span className="text-xs text-[#fca5a5]">Uwaga</span>
+                  <span className="text-xs text-[#fca5a5]">Pobrano {syncStatus.fetchedCount} z {syncStatus.transactionCount} rekordów</span>
+                </div>
+              )}
             </div>
           </Card>
           {bankAgg && (

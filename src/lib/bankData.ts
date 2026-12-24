@@ -133,10 +133,14 @@ export function subscribeAllBankTransactions(
   const r = ref(db, bankPath("transactions"));
   const unsubscribe = onValue(r, (snapshot: DataSnapshot) => {
     const data = snapshot.val() ?? {};
-    const entries: BankTransaction[] = Object.entries(data).map(([key, val]: any) => ({
-      id: key,
-      ...val,
-    })) as BankTransaction[];
+    const entries: BankTransaction[] = [];
+    // Iteruj po wszystkich bankach i ich rekordach – 1 rekord Firebase = 1 transakcja
+    for (const [bankName, bankData] of Object.entries(data)) {
+      const bData = bankData as Record<string, any>;
+      for (const [key, val] of Object.entries(bData)) {
+        entries.push({ id: key, bank: bankName, ...val } as BankTransaction);
+      }
+    }
     entries.sort(
       (a, b) =>
         String(b.dateISO || b.date || "").localeCompare(String(a.dateISO || a.date || ""))
@@ -236,9 +240,8 @@ export async function getAvailableBanks(): Promise<string[]> {
   if (!snap.exists()) return [];
   const data = snap.val() ?? {};
   const banks = new Set<string>();
-  for (const val of Object.values(data)) {
-    const v = val as any;
-    if (v && v.bank) banks.add(v.bank);
+  for (const bankName of Object.keys(data)) {
+    banks.add(bankName);
   }
   return Array.from(banks).sort();
 }

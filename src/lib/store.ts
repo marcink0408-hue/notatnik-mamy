@@ -44,7 +44,7 @@ type Ctx = {
   firebaseAvailable: boolean;
   firebaseReason: string | null;
   bankLoading: boolean;
-  bankSyncStatus: { lastSync: string | null; transactionCount: number; status: string } | null;
+  bankSyncStatus: { lastSync: string | null; transactionCount: number; fetchedCount: number; status: string } | null;
   toasts: Array<{ id: string; message: string; type: "success" | "error" | "warning" }>;
   add: <T extends StoredEntity>(kind: EntityKind, data: Partial<T>) => Promise<string>;
   set: <T extends StoredEntity>(kind: EntityKind, id: string, data: Partial<T>) => Promise<void>;
@@ -68,7 +68,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [bankLoading, setBankLoading] = useState(true);
   const [bankTransactions, setBankTransactions] = useState<BankTransaction[]>([]);
-  const [bankSyncStatus, setBankSyncStatus] = useState<{ lastSync: string | null; transactionCount: number; status: string } | null>(null);
+  const [bankSyncStatus, setBankSyncStatus] = useState<{ lastSync: string | null; transactionCount: number; fetchedCount: number; status: string } | null>(null);
   const [storageMode, setStorageModeState] = useState<StorageMode>("online");
   const [toasts, setToasts] = useState<Array<{ id: string; message: string; type: "success" | "error" | "warning" }>>([]);
 
@@ -108,6 +108,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           // Brak deduplikacji, brak łączenia, brak porównywania kwot/dat/kontrahentów.
           setBankTransactions(converted);
 
+          setBankSyncStatus((prev) => ({
+            lastSync: prev?.lastSync ?? null,
+            transactionCount: prev?.transactionCount ?? 0,
+            fetchedCount: converted.length,
+            status: prev?.status ?? "synced",
+          }));
+
           if (!bankResolved) {
             setBankLoading(false);
             bankResolved = true;
@@ -116,7 +123,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
         // Subskrybuj metadata synchronizacji
         const metaUnsub = subscribeSyncMetadata((meta) => {
-          if (meta) setBankSyncStatus({ lastSync: meta.lastSync, transactionCount: meta.transactionCount, status: meta.status });
+          if (meta)
+            setBankSyncStatus((prev) => ({
+              lastSync: meta.lastSync,
+              transactionCount: meta.transactionCount,
+              fetchedCount: prev?.fetchedCount ?? 0,
+              status: meta.status,
+            }));
         });
 
         return () => {
