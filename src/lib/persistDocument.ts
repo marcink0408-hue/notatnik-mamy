@@ -4,16 +4,13 @@ const WITH_MONEY = ["Paragon sklepowy", "Faktura/rachunek", "Pasek wypłaty", "Z
 export async function persistDocument(entry: any, type: string, data: any, add: any): Promise<boolean> {
   const f = entry.polaRozpoznane;
   const amount = Number(f.total) || 0;
-  const twin = (data.documents || []).some((d: any) => d.typ === type && d.sprzedawca === entry.sprzedawca
-    && d.polaRozpoznane?.date === f.date && Number(d.polaRozpoznane?.total) === amount);
-  if (twin && !window.confirm("Taki dokument już jest zapisany. Zapisać drugi raz?")) return false;
+
   const documentId = await add("documents", entry);
   if (!documentId) throw new Error("Nie udało się zapisać dokumentu");
 
-  if (WITH_MONEY.includes(type) && amount && f.date) {
-    const bank = (data.transactions || []).find((t: any) => t["źródło"] === "bank" && t.kierunek !== "przelew"
-      && Math.abs(t.kwota - amount) < 0.005 && Math.abs(Date.parse(t.data) - Date.parse(f.date)) <= 14 * 864e5);
-    const transactionId = bank?.id ?? await add("transactions", {
+  // Transakcja tylko dla potwierdzonych dokumentów z pieniędzmi (typy z WITH_MONEY)
+  if (entry.status === "potwierdzony" && WITH_MONEY.includes(type) && amount && f.date) {
+    const transactionId = await add("transactions", {
       data: f.date, kwota: amount, kierunek: type === "Pasek wypłaty" ? "przychód" : "wydatek",
       kategoria: entry.kategoria, sprzedawca: entry.sprzedawca, status: entry.status, documentId,
       kanal: type === "Zakup internetowy" ? "internet" : "stacjonarny", opis: f.numerFaktury || f.numerDokumentu || "",
@@ -23,6 +20,7 @@ export async function persistDocument(entry: any, type: string, data: any, add: 
       await add("receiptItems", { nazwa: it.nazwa, ilość: qty, cena: Number(it.wartość) / qty, kategoria: it.kategoria, transactionId, documentId });
     }
   }
+
   const num = (v: any) => Number(String(v || "").replace(/\s/g, "").replace(",", ".")) || 0;
   if (type === "Kredyt/harmonogram rat" || (type === "Umowa" && f.dataZakończenia)) {
     const loan = type !== "Umowa";

@@ -24,6 +24,8 @@ import {
   OcrSpaceError,
 } from "@/lib/ocr";
 import type { ParserResult } from "@/lib/parsers/base";
+import { persistDocument } from "@/lib/persistDocument";
+import { parseAmountPL } from "@/utils/format";
 
 export interface PendingDocument {
   index: number;
@@ -65,7 +67,7 @@ const PARSERS: Record<ImportDocumentType, (text: string) => ReturnType<typeof pa
 };
 
 export default function DocumentImport() {
-  const { add } = useStore();
+  const { data, add } = useStore();
 
   const [docType, setDocType] = useState<ImportDocumentType | null>(null);
   const [files, setFiles] = useState<Array<{ file: File; dataUrl: string | null; error: string | null }>>([]);
@@ -82,7 +84,6 @@ export default function DocumentImport() {
   const [lastSaved, setLastSaved] = useState<{ path: string; label: string } | null>(null);
   const [aliases, setAliases] = useState<ProductAlias[]>([]);
 
-  const { data } = useStore();
   useEffect(() => {
     setAliases(data.aliases || []);
   }, [data.aliases]);
@@ -313,35 +314,68 @@ export default function DocumentImport() {
     setVerificationOpen(true);
   }, [docType, files, processReceiptWithOcrSpace]);
 
-  const handleSaveDocument = useCallback(async (entry: any, docType: ImportDocumentType, aliasesToSave?: Partial<ProductAlias>[]) => {
+    const handleSaveDocument = useCallback(async (entry: any, docType: ImportDocumentType, aliasesToSave?: Partial<ProductAlias>[]) => {
     setSaving(true);
     try {
-      let collection: string;
-      switch (docType) {
-        case "Paragon sklepowy": collection = "documents"; break;
-        case "Faktura/rachunek": collection = "transactions"; break;
-        case "Pasek wypłaty": collection = "transactions"; break;
-        case "Gwarancja/dowód zakupu": collection = "documents"; break;
-        case "Umowa": collection = "documents"; break;
-        case "Kredyt/harmonogram rat": collection = "obligations"; break;
-        case "Zakup internetowy": collection = "documents"; break;
+      const pola = entry.parserResult.pola;
+      const sklep = pola.sklep?.value || "";
+      const dataWartosc = pola.data?.value || "";
+      const suma = pola.suma?.value;
+      const nip = pola.nip?.value;
+      const numerDokumentu = pola.numerDokumentu?.value;
+      const płatność = pola.płatność?.value;
+      const items = pola.items?.value || [];
+
+      let dateYmd = "";
+      let rok = 0;
+      let miesiąc = 0;
+      if (dataWartosc) {
+        const parsed = new Date(dataWartosc);
+        if (!isNaN(parsed.getTime())) {
+          dateYmd = parsed.toISOString().slice(0, 10);
+          rok = parsed.getFullYear();
+          miesiąc = parsed.getMonth() + 1;
+        }
       }
 
-      // Komunikat o tym co zostanie wyłączone z obliczeń
-      if (entry.status === "do_uzupelnienia" && entry._wymagaUzupełnienia) {
-        setStatusText(`Rekord zapisany jako „do uzupełnienia”. Brakujące pola: ${entry._wymagaUzupełnienia.join(", ")} – wyłączony z budżetu i analizy.`);
+      const total = suma != null ? parseAmountPL(String(suma)) : 0;
+      const status = dataWartosc && suma ? "potwierdzony" : "do_uzupełnienia";
+
+      const rekord = {
+        typ: docType,
+        sprzedawca: sklep,
+        nazwaPliku: entry.file?.name || "",
+        kategoria: docType === "Pasek wypłaty" ? "Wypłata" : "Inne",
+        rok,
+        miesiąc,
+        polaRozpoznane: {
+          date: dateYmd,
+          total,
+          nip,
+          numerDokumentu,
+          płatność,
+          items,
+        },
+        status,
+      };
+
+      const saved = await persistDocument(rekord, docType, data, add);
+      if (!saved) {
+        setSaving(false);
+        return;
       }
 
-      // Nie zapisuj 내부 pól walidacji w bazie
-      const { _wymagaUzupełnienia, _komunikatWalidacji, ...entryCzysty } = entry;
-
-      await add(collection as any, entryCzysty);
-
-      // Zapisz aliasy (poprawki OCR) jeśli użytkownik wyraził zgodę
       if (aliasesToSave && aliasesToSave.length > 0) {
         for (const a of aliasesToSave) {
           await add("aliases", a);
         }
+      }
+
+      if (status === "do_uzupełnienia") {
+        const brakujące: string[] = [];
+        if (!dataWartosc) brakujące.push("data");
+        if (!suma) brakujące.push("suma");
+        setStatusText(`Rekord zapisany jako "„do uzupełnienia”. Brakujące pola: ${brakujące.join(", ")} – wyłączony z budżetu i analizy.`);
       }
 
       const completedIndex = pending.findIndex(p => p.index === currentIndex);
@@ -371,9 +405,12 @@ export default function DocumentImport() {
       }
     } catch (err: any) {
       setSaving(false);
+      setStatus("error");
+      setStatusText("Błąd zapisu: " + (err?.message || "nieznany błąd"));
       alert("Błąd zapisu: " + (err?.message || "nieznany błąd"));
     }
-  }, [add, pending, currentIndex]);
+  }, [add, data, pending, currentIndex]);
+
 
   return (
     <div className="space-y-6">
@@ -470,3 +507,4 @@ export default function DocumentImport() {
     </div>
   );
 }
+
