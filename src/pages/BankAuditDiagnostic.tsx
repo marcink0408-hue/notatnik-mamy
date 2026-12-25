@@ -39,6 +39,9 @@ interface AuditResult {
   records: FirebaseRecord[];
   issues: string[];
   rootCause: string;
+  uniqueCount: number;
+  duplicateCount: number;
+  duplicateRecords: FirebaseRecord[];
 }
 
 export default function BankAuditDiagnostic() {
@@ -97,6 +100,22 @@ export default function BankAuditDiagnostic() {
         const notatnikCount = bankTx.length;
         const difference = syncMetadataCount !== null ? syncMetadataCount - firebaseTotal : null;
 
+        // Wykryj duplikaty sygnatur w Firebase
+        const sigCounts = new Map<string, number>();
+        const dupRecords: FirebaseRecord[] = [];
+        records.forEach((r) => {
+          const sig = r.signature || r.firebaseKey;
+          sigCounts.set(sig, (sigCounts.get(sig) || 0) + 1);
+        });
+        records.forEach((r) => {
+          const sig = r.signature || r.firebaseKey;
+          if (sigCounts.get(sig)! > 1) {
+            dupRecords.push(r);
+          }
+        });
+        const uniqueCount = sigCounts.size;
+        const duplicateCount = dupRecords.length;
+
         const issues: string[] = [];
         if (syncMetadataCount !== null && syncMetadataCount !== firebaseTotal) {
           issues.push("sync_metadata.transactionCount (" + syncMetadataCount + ") nie zgadza się z rzeczywistą liczbą rekordów w Firebase (" + firebaseTotal + ")");
@@ -106,6 +125,9 @@ export default function BankAuditDiagnostic() {
           issues.push("Różnica między Firebase (" + firebaseTotal + ") a NOTATNIK (" + notatnikCount + "): " + notatnikDiff);
         } else {
           issues.push("NOTATNIK poprawnie odczytuje wszystkie " + firebaseTotal + " rekordy z Firebase");
+        }
+        if (duplicateCount > 0) {
+          issues.push("Wykryto " + duplicateCount + " rekordów z powtarzającymi się sygnaturami (duplikaty techniczne)");
         }
 
         const zeroAmount = records.filter((r) => r.amount === 0).length;
@@ -136,6 +158,9 @@ export default function BankAuditDiagnostic() {
             records,
             issues,
             rootCause,
+            uniqueCount,
+            duplicateCount,
+            duplicateRecords: dupRecords,
           });
         }
       } catch (e: any) {
@@ -157,7 +182,7 @@ export default function BankAuditDiagnostic() {
     const zero = audit.records.filter((r) => r.amount === 0).length;
     const missingDate = audit.records.filter((r) => !r.dateISO && !r.date).length;
     const missingSig = audit.records.filter((r) => !r.signature).length;
-    return { negative, positive, zero, missingDate, missingSig };
+    return { negative, positive, zero, missingDate, missingSig, uniqueCount: audit.uniqueCount, duplicateCount: audit.duplicateCount };
   }, [audit]);
 
   if (loading) {
@@ -302,6 +327,14 @@ export default function BankAuditDiagnostic() {
               <div className="text-xs text-[#8a8a8a]">Brak sygnatury</div>
               <div className="text-lg font-bold text-[#ef4444]">{stats.missingSig}</div>
             </div>
+            <div className="bg-[#141414] rounded-xl p-3">
+              <div className="text-xs text-[#8a8a8a]">Unikalne sygnatury</div>
+              <div className={`text-lg font-bold ${stats.uniqueCount !== stats.negative + stats.positive + stats.zero ? "text-[#ef4444]" : "text-[#22c55e]"}`}>{stats.uniqueCount}</div>
+            </div>
+            <div className="bg-[#141414] rounded-xl p-3">
+              <div className="text-xs text-[#8a8a8a]">Duplikaty techniczne</div>
+              <div className={`text-lg font-bold ${stats.duplicateCount > 0 ? "text-[#ef4444]" : "text-[#22c55e]"}`}>{stats.duplicateCount}</div>
+            </div>
           </div>
         </Card>
       )}
@@ -320,6 +353,37 @@ export default function BankAuditDiagnostic() {
           )}
         </div>
       </Card>
+
+      {audit.duplicateCount > 0 && (
+        <Card header="Duplikaty techniczne (sygnatura powtarza się)">
+          <div className="p-4 overflow-x-auto">
+            <table className="w-full text-left border-collapse text-sm">
+              <thead>
+                <tr className="bg-[#1e1e1e]">
+                  <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Klucz Firebase</th>
+                  <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Data</th>
+                  <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a] text-right">Kwota</th>
+                  <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Kontrahent</th>
+                  <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Opis</th>
+                  <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Sygnatura</th>
+                </tr>
+              </thead>
+              <tbody>
+                {audit.duplicateRecords.map((r) => (
+                  <tr key={r.firebaseKey} className="border-b border-[#2a2a2a]/50">
+                    <td className="px-4 py-2 text-xs text-[#8a8a8a] truncate max-w-[120px]">{r.firebaseKey}</td>
+                    <td className="px-4 py-2 text-xs text-[#eaeaea]">{r.date || r.dateISO || "-"}</td>
+                    <td className="px-4 py-2 text-xs text-[#eaeaea] text-right">{r.amount !== null ? (r.amount < 0 ? "-" : "+") + Math.abs(r.amount).toFixed(2) : "-"}</td>
+                    <td className="px-4 py-2 text-xs text-[#eaeaea] truncate max-w-[100px]">{r.contractor || "-"}</td>
+                    <td className="px-4 py-2 text-xs text-[#eaeaea] truncate max-w-[120px]">{r.title || "-"}</td>
+                    <td className="px-4 py-2 text-xs text-[#8a8a8a] truncate max-w-[200px]">{r.signature || "-"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
 
       <Card header="Wniosek diagnostyczny">
         <div className="p-4 bg-[#141414] rounded-lg border border-[#2a2a2a]">

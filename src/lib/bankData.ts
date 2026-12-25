@@ -4,7 +4,6 @@
 
 import {
   ref,
-  push,
   set,
   update,
   remove,
@@ -14,7 +13,8 @@ import {
   type DataSnapshot,
 } from "firebase/database";
 import { db } from "@/services/firebase/config";
-import type { BankTransaction, BankRule, PatternRule, ContractorEntry } from "@/lib/bankTypes";
+import type { BankTransaction, PatternRule, ContractorEntry } from "@/lib/bankTypes";
+import { buildCanonicalSignature, createFirebaseKey } from "@/lib/bankSignature";
 
 const BANK_ROOT = "notatnik_mamy/bank_data";
 
@@ -58,6 +58,195 @@ export async function saveBankTransactions(bank: string, transactions: Record<st
 
 export async function saveBankTransaction(bank: string, id: string, data: any): Promise<void> {
   await set(ref(db, `${transactionsPath(bank)}/${id}`), data);
+}
+
+export async function saveBankTransactionWithKey(
+  bank: string,
+  transaction: BankTransaction
+): Promise<{ key: string; created: boolean }> {
+  const canonicalSig = buildCanonicalSignature(transaction);
+  const key = createFirebaseKey(canonicalSig);
+
+  const snap = await get(ref(db, `${transactionsPath(bank)}/${key}`));
+  const existing = snap.val();
+  if (existing) {
+    return { key, created: false };
+  }
+
+  const dataToSave = {
+    ...transaction,
+    signature: canonicalSig,
+  };
+  await set(ref(db, `${transactionsPath(bank)}/${key}`), dataToSave);
+  return { key, created: true };
+}
+
+export async function bankTransactionExists(
+  bank: string,
+  signature: string
+): Promise<boolean> {
+  const snap = await get(ref(db, transactionsPath(bank)));
+  const data = snap.val() ?? {};
+  for (const [, val] of Object.entries(data)) {
+    const rec = val as any;
+    if (rec.signature === signature || rec.originalTxId === signature) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export async function findBankTransactionBySignature(
+  bank: string,
+  signature: string
+): Promise<{ key: string; data: BankTransaction } | null> {
+  const snap = await get(ref(db, transactionsPath(bank)));
+  const data = snap.val() ?? {};
+  for (const [key, val] of Object.entries(data)) {
+    const rec = val as any;
+    if (rec.signature === signature || rec.originalTxId === signature) {
+      return { key, data: rec as BankTransaction };
+    }
+  }
+  return null;
+}
+
+// ---------- Kontrola integralności ----------
+
+export interface IntegrityIssue {
+  type: "missing" | "extra" | "duplicate" | "collision";
+  firebaseKey?: string;
+  signature?: string;
+  dateISO?: string;
+  amount?: number;
+  title?: string;
+  contractor?: string;
+  details?: string;
+}
+
+export interface IntegrityReport {
+  csvCount: number;
+  firebaseCount: number;
+  uniqueCount: number;
+  missing: IntegrityIssue[];
+  extra: IntegrityIssue[];
+  duplicates: IntegrityIssue[];
+  collisions: IntegrityIssue[];
+  newRecords: IntegrityIssue[];
+  syncErrors: IntegrityIssue[];
+}
+
+export async function checkIntegrity(
+  bank: string,
+  csvTransactions: BankTransaction[]
+): Promise<IntegrityReport> {
+  const report: IntegrityReport = {
+    csvCount: csvTransactions.length,
+    firebaseCount: 0,
+    uniqueCount: 0,
+    missing: [],
+    extra: [],
+    duplicates: [],
+    collisions: [],
+    newRecords: [],
+    syncErrors: [],
+  };
+
+  const snap = await get(ref(db, transactionsPath(bank)));
+  const firebaseData = snap.val() ?? {};
+  const firebaseRecords: Array<{ key: string; data: any }> = [];
+  for (const [key, val] of Object.entries(firebaseData)) {
+    firebaseRecords.push({ key, data: val as any });
+  }
+  report.firebaseCount = firebaseRecords.length;
+
+  const firebaseBySig = new Map<string, Array<{ key: string; data: any }>>();
+  for (const rec of firebaseRecords) {
+    const sig = rec.data.signature || buildCanonicalSignature(rec.data) || rec.data.originalTxId || rec.key;
+    if (!firebaseBySig.has(sig)) firebaseBySig.set(sig, []);
+    firebaseBySig.get(sig)!.push(rec);
+  }
+
+  for (const [sig, recs] of firebaseBySig) {
+    if (recs.length > 1) {
+      report.duplicates.push({
+        type: "duplicate",
+        firebaseKey: recs[0].key,
+        signature: sig,
+        dateISO: recs[0].data.dateISO || recs[0].data.date,
+        amount: recs[0].data.amount,
+        title: recs[0].data.title || recs[0].data.opis || recs[0].data.originalTitle,
+        contractor: recs[0].data.contractor || recs[0].data.contractorCanon || recs[0].data.contractorRaw || recs[0].data.sprzedawca,
+        details: `${recs.length} rekordy z tą samą sygnaturą: ${recs.map((r) => r.key).join(", ")}`,
+      });
+    }
+  }
+
+  report.uniqueCount = firebaseBySig.size;
+
+  const csvBySig = new Map<string, BankTransaction>();
+  for (const tx of csvTransactions) {
+    const sig = tx.signature || buildCanonicalSignature(tx) || tx.originalTxId || tx.id || "";
+    if (sig) csvBySig.set(sig, tx);
+  }
+
+  for (const [sig, tx] of csvBySig) {
+    if (!firebaseBySig.has(sig)) {
+      const txid = tx.originalTxId || "";
+      let foundByTxid = false;
+      if (txid) {
+        for (const rec of firebaseRecords) {
+          if (rec.data.originalTxId === txid) {
+            foundByTxid = true;
+            break;
+          }
+        }
+      }
+      if (!foundByTxid) {
+        report.missing.push({
+          type: "missing",
+          signature: sig,
+          dateISO: tx.dateISO || tx.date,
+          amount: tx.amount !== undefined ? tx.amount : (tx.kierunek === "wydatek" ? -Math.abs(tx.kwota || 0) : Math.abs(tx.kwota || 0)),
+          title: tx.title || tx.opis || tx.originalTitle,
+          contractor: tx.contractorCanon || tx.contractor || tx.contractorRaw || tx.sprzedawca,
+          details: "Rekord z CSV nie znaleziony w Firebase",
+        });
+      }
+    }
+  }
+
+  for (const [sig, recs] of firebaseBySig) {
+    if (!csvBySig.has(sig)) {
+      let foundByTxid = false;
+      for (const rec of recs) {
+        const txid = rec.data.originalTxId || "";
+        if (txid) {
+          for (const tx of csvTransactions) {
+            if (tx.originalTxId === txid) {
+              foundByTxid = true;
+              break;
+            }
+          }
+        }
+        if (foundByTxid) break;
+      }
+      if (!foundByTxid) {
+        report.extra.push({
+          type: "extra",
+          firebaseKey: recs[0].key,
+          signature: sig,
+          dateISO: recs[0].data.dateISO || recs[0].data.date,
+          amount: recs[0].data.amount,
+          title: recs[0].data.title || recs[0].data.opis || recs[0].data.originalTitle,
+          contractor: recs[0].data.contractor || recs[0].data.contractorCanon || recs[0].data.contractorRaw || recs[0].data.sprzedawca,
+          details: "Rekord w Firebase nie ma odpowiednika w CSV",
+        });
+      }
+    }
+  }
+
+  return report;
 }
 
 export async function removeBankTransaction(bank: string, id: string): Promise<void> {
