@@ -3,7 +3,7 @@
 // potencjalne podwójne naliczenia tej samej transakcji w różnych zakładkach.
 import { useState, useMemo } from "react";
 import { useStore } from "@/lib/store";
-import { formatPLN } from "@/utils/format";
+import { formatPLN, formatDatePL } from "@/utils/format";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Button } from "@/components/ui/Button";
@@ -22,11 +22,14 @@ import {
   isPayroll,
   isAmbiguous,
   computeFamilyTransfers,
+  findPossibleDuplicates,
 } from "@/lib/bankAggregates";
 
 export default function BankAudyt() {
-  const { bankTransactions, bankSyncStatus } = useStore();
+  const { bankTransactions, bankSyncStatus, data, update } = useStore();
   const bankTx = bankTransactions || [];
+  const documents = data.documents || [];
+  const transactions = data.transactions || [];
   const sync = bankSyncStatus || null;
 
   // ---------- Kontrola spójności i jakości danych ----------
@@ -90,6 +93,23 @@ export default function BankAudyt() {
   const sumRealIncomes = realIncomes.reduce((a, t) => a + (t.kwota || 0), 0);
   const sumPayroll = payrolls.reduce((a, t) => a + (t.kwota || 0), 0);
   const sumFamily = computeFamilyTransfers(bankTx).bilans;
+
+  const possibleDuplicates = useMemo(
+    () => findPossibleDuplicates(transactions, bankTx, documents),
+    [transactions, bankTx, documents]
+  );
+
+  const [resolvedDuplicates, setResolvedDuplicates] = useState<Record<string, "same" | "separate">>({});
+
+  const markSame = async (manualId: string, bankId: string) => {
+    await update("transactions", manualId, { powiazanyBankId: bankId } as any);
+    setResolvedDuplicates((prev) => ({ ...prev, [manualId]: "same" }));
+  };
+
+  const markSeparate = async (manualId: string) => {
+    await update("transactions", manualId, { nieDuplikat: true } as any);
+    setResolvedDuplicates((prev) => ({ ...prev, [manualId]: "separate" }));
+  };
 
   const issues = useMemo(() => {
     const list: string[] = [];
@@ -204,7 +224,70 @@ export default function BankAudyt() {
           <div className="text-2xl font-bold text-[#eaeaea]">{formatPLN(sumFamily)}</div>
         </div>
       </div>
-      {/* Wykryte problemy */}
+      {/* Możliwe duplikaty */ }
+      {possibleDuplicates.length > 0 && (
+        <Card header="Możliwe duplikaty">
+          <div className="p-4 space-y-4">
+            <p className="text-sm text-[#8a8a8a]">
+              Poniższe pary mają tę samą kierunek, zbliżoną kwotę (różnica &lt; 0.005) i datę różniącą się max. 14 dni. Nadal wchodzą do sum – zdecyzuj, czy to ta sama operacja.
+            </p>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse text-sm">
+                <thead>
+                  <tr className="bg-[#1e1e1e]">
+                    <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Data</th>
+                    <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Opis (ręczna)</th>
+                    <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a] text-right">Kwota (ręczna)</th>
+                    <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Opis (bank)</th>
+                    <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a] text-right">Kwota (bank)</th>
+                    <th className="px-4 py-3 text-xs font-bold text-[#8a8a8a] border-b border-[#2a2a2a]">Akcja</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {possibleDuplicates.map(({ manual, bank }: { manual: any; bank: any }, idx: number) => {
+                    const resolved = resolvedDuplicates[String(manual.id)];
+                    return (
+                      <tr key={`dup-${idx}`} className="border-b border-[#2a2a2a]/50">
+                        <td className="px-4 py-2 text-xs text-[#eaeaea]">{formatDatePL(manual.data)}</td>
+                        <td className="px-4 py-2 text-xs text-[#eaeaea]">{manual.opis || manual.sprzedawca || "-"}</td>
+                        <td className="px-4 py-2 text-xs text-[#eaeaea] text-right">{formatPLN(manual.kwota)}</td>
+                        <td className="px-4 py-2 text-xs text-[#eaeaea]">{bank.opis || bank.originalTitle || bank.sprzedawca || "-"}</td>
+                        <td className="px-4 py-2 text-xs text-[#eaeaea] text-right">{formatPLN(bank.kwota)}</td>
+                        <td className="px-4 py-2">
+                          <div className="flex gap-1">
+                            {resolved === "same" ? (
+                              <span className="text-[10px] text-[#22c55e] font-bold">Zgoda: ta sama operacja</span>
+                            ) : resolved === "separate" ? (
+                              <span className="text-[10px] text-[#f59e0b] font-bold">Zgoda: osobne operacje</span>
+                            ) : (
+                              <>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => markSame(String(manual.id), String(bank.id))}
+                                >
+                                  To ta sama operacja
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => markSeparate(String(manual.id))}
+                                >
+                                  To osobne operacje
+                                </Button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </Card>
+      )}
       <Card header="Wykryte problemy i niezgodności">
         <div className="p-4 space-y-2">
           {issues.map((issue, i) => (

@@ -15,28 +15,17 @@ import { ChangeLogView } from "@/components/ui/ChangeLogView";
 import { Plus, TrendingUp, Wallet } from "lucide-react";
 import {
   isPayroll,
-  isSmartSaver,
-  isFamilyTransfer,
-  isTransferOwn,
+  getIncomes,
 } from "@/lib/bankAggregates";
 
 const SOURCES = ["Wynagrodzenie", "Dodatkowe dochody", "Świadczenia", "Inne przychody"];
 const PERIODS = ["miesiąc", "kwartał", "rok"] as const;
 
-// Realny wpływ z banku: przychód bez transferów, Smart Saver i Spłaty karty.
-// Wynagrodzenie (Wypłata) jest realnym wpływem i pokazywane jest osobno (NOVIA).
-const isBankRealInflow = (t: any): boolean =>
-  t.kierunek === "przychód" &&
-  !isSmartSaver(t) &&
-  !isFamilyTransfer(t) &&
-  !isTransferOwn(t) &&
-  t.kategoria !== "Spłata karty" &&
-  t.kategoria !== "Ignoruj";
-
 export default function Incomes() {
   const { data, bankTransactions, add, update, remove } = useStore();
   const transactions = data.transactions || [];
   const bankTx = bankTransactions || [];
+  const documents = data.documents || [];
 
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -59,25 +48,24 @@ export default function Incomes() {
   const [logId, setLogId] = useState<string | null>(null);
   const [logTyp, setLogTyp] = useState("");
 
-  // Ręczne przychody (wpisane przez użytkownika)
-  const manualIncomes = transactions.filter((t) => t.kierunek === "przychód");
+  // Incomes via mergeTransactions (deduplicated manual vs bank)
+  const allIncomes = useMemo(() => {
+    const merged = getIncomes(transactions, bankTx, documents);
+    return merged
+      .map((i) => ({ ...i, _isBank: i._source === "bank" }))
+      .sort((a, b) => String(b.data || "").localeCompare(String(a.data || "")));
+  }, [transactions, bankTx, documents]);
 
-  // Realne wpływy z banku (ZESTAWIENIA → Firebase) – bez transferów i Smart Saver
-  const bankInflows = bankTx.filter(isBankRealInflow);
-  const bankPayroll = bankTx.filter(isPayroll);
-  const bankOtherInflows = bankTx.filter((t) => isBankRealInflow(t) && !isPayroll(t));
+  const manualIncomes = allIncomes.filter((i) => !i._isBank);
+  const bankInflows = allIncomes.filter((i) => i._isBank && !isPayroll(i));
+  const bankPayroll = allIncomes.filter((i) => i._isBank && isPayroll(i));
+  const bankOtherInflows = bankInflows;
 
   const availableSources = useMemo(() => {
     const bankSources = [...new Set(bankInflows.map((t) => t.sprzedawca || t.kategoria))];
     const names = [...new Set(transactions.map((t) => t.sprzedawca))];
     return [...new Set([...SOURCES, ...names, ...bankSources])];
   }, [transactions, bankInflows]);
-
-  const allIncomes = useMemo(() => {
-    const manual = manualIncomes.map((i) => ({ ...i, _source: "manual", _isBank: false }));
-    const bank = bankInflows.map((i) => ({ ...i, _source: "bank", _isBank: true }));
-    return [...manual, ...bank].sort((a, b) => String(b.data || "").localeCompare(String(a.data || "")));
-  }, [manualIncomes, bankInflows]);
 
   const filtered = useMemo(() => {
     return allIncomes.filter((i) => {

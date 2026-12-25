@@ -1,6 +1,7 @@
 ﻿// Notatnik Mamy – Historia budżetu (pages/BudgetHistory.tsx).
 import { useMemo } from "react";
 import { useStore } from "@/lib/store";
+import { getExpenses, getIncomes } from "@/lib/bankAggregates";
 import { formatPLN } from "@/utils/format";
 import { Card } from "@/components/ui/Card";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
@@ -12,14 +13,17 @@ export default function BudgetHistory() {
   const { data } = useStore();
   const snapshots = data.budgetSnapshots.slice().reverse();
   const transactions = data.transactions || [];
+  const bankTransactions = data.bankTransactions || [];
+  const documents = data.documents || [];
 
   const byMonth = useMemo(() => {
     const map = new Map();
     snapshots.forEach(s => { map.set(s.miesiąc, s); });
 
-    // Oblicz rzeczywiste przychody i wydatki z transakcji per miesiąc
+    // Oblicz rzeczywiste przychody i wydatki z transakcji per miesiąc (ręczne + bank)
+    const allTx = [...getIncomes(transactions, bankTransactions, documents), ...getExpenses(transactions, bankTransactions, documents)];
     const actualByMonth: Record<string, { przychody: number; wydatki: number }> = {};
-    transactions
+    allTx
       .filter(t => t.status === "potwierdzony")
       .forEach(t => {
         const mk = t.data.slice(0, 7);
@@ -42,7 +46,7 @@ export default function BudgetHistory() {
         trafność,
       };
     });
-  }, [snapshots, transactions]);
+  }, [snapshots, transactions, bankTransactions, documents]);
 
   return (
     <div className="space-y-6">

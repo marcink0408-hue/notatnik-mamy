@@ -4,6 +4,7 @@
 
 import { useState, useCallback, useMemo } from "react";
 import { useStore } from "@/lib/store";
+import { getExpenses } from "@/lib/bankAggregates";
 import { formatPLN, formatDatePL } from "@/utils/format";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -23,6 +24,7 @@ export default function Expenses() {
   const { data, bankTransactions, add, set: setRecord, update, remove, getChangelogFor } = useStore();
   const transactions = data.transactions || [];
   const bankTx = bankTransactions || [];
+  const documents = data.documents || [];
 
   const [open, setOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -54,18 +56,14 @@ export default function Expenses() {
     return [...new Set([...DEFAULT_CATEGORIES, ...manualCatNames, ...bankCatNames])];
   }, [transactions, bankTx]);
 
-  // Manual expenses (with statusOpłacenia field)
-  const manualExpenses = transactions.filter((t) => t.kierunek === "wydatek");
-
-  // Bank expenses (read-only, from ZESTAWIENIA)
-  const bankExpenses = bankTx.filter((t: any) => t.kierunek === "wydatek");
-
-  // Combined list for display
+  // Expenses via mergeTransactions (deduplicated manual vs bank)
   const allExpenses = useMemo(() => {
-    const manual = manualExpenses.map((e) => ({ ...e, _source: "manual", _isBank: false }));
-    const bank = bankExpenses.map((e) => ({ ...e, _source: "bank", _isBank: true }));
-    return [...manual, ...bank];
-  }, [manualExpenses, bankExpenses]);
+    const merged = getExpenses(transactions, bankTx, documents);
+    return merged.map((e) => ({
+      ...e,
+      _isBank: e._source === "bank",
+    }));
+  }, [transactions, bankTx, documents]);
 
   const filtered = useMemo(() => {
     return allExpenses.filter((e: any) => {

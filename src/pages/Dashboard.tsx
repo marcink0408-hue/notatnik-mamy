@@ -27,7 +27,7 @@ export default function Dashboard() {
     : 0;
   const bankKPI = bankTransactions.length > 0 ? computeBankKPI(bankTransactions) : null;
   const stats = computeDashboardStats(
-    { manualTransactions: transactions, bankTransactions },
+    { manualTransactions: transactions, bankTransactions, documents },
     obligations,
     ""
   );

@@ -9,16 +9,22 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { AlertCircle, CheckCircle2, RefreshCw, Wallet, Activity, CreditCard } from "lucide-react";
-import { computeBankKPI, EXCLUDED_FROM_REAL, EXCLUDED_FROM_INCOME, computeBudgetBank, computeFamilyTransfers } from "@/lib/bankAggregates";
+import { computeBankKPI, EXCLUDED_FROM_REAL, EXCLUDED_FROM_INCOME, computeBudgetBank, computeFamilyTransfers, getExpenses, getIncomes } from "@/lib/bankAggregates";
 
 export default function Budget() {
   const { data, bankTransactions, add } = useStore();
+  const documents = data.documents || [];
   const [month, setMonth] = useState(new Date().toISOString().slice(0, 7));
   const [saving, setSaving] = useState(false);
 
+  const mergedTx = useMemo(
+    () => [...getExpenses(data.transactions || [], bankTransactions, documents), ...getIncomes(data.transactions || [], bankTransactions, documents)],
+    [data.transactions, bankTransactions, documents]
+  );
+
   const budget = useMemo(
-    () => computeBudget(month, { transactions: data.transactions, templates: data.templates, obligations: data.obligations, warranties: data.warranties }),
-    [month, data.transactions, data.templates, data.obligations, data.warranties]
+    () => computeBudget(month, { transactions: mergedTx, templates: data.templates, obligations: data.obligations, warranties: data.warranties }),
+    [month, mergedTx, data.templates, data.obligations, data.warranties]
   );
 
   const handleRecalculate = async () => {
@@ -136,7 +142,7 @@ export default function Budget() {
         const familyIn = family.wplywy;
         const familyOut = family.wyplywy;
         const bankMonth = computeBudgetBank(
-          { manualTransactions: data.transactions || [], bankTransactions },
+          { manualTransactions: data.transactions || [], bankTransactions, documents },
           month
         );
 

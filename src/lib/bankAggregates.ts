@@ -13,7 +13,7 @@
 //  - nigdy nie sumujemy transakcji razem z agregatami opisującymi te same operacje
 
 import type { BankTransaction } from "./bankTypes";
-import type { Transaction } from "./types";
+import type { Transaction, Document } from "./types";
 
 export const EXCLUDED_FROM_REAL = new Set([
   "Smart Saver",
@@ -91,6 +91,136 @@ export const isDebtPayment = (t: any): boolean =>
 export const isAmbiguous = (t: any): boolean =>
   ekonomicznaKategoria(t) === "niejednoznaczne";
 
+// ---------- Merge manual + bank with duplicate handling ----------
+
+const bankKey = (b: any): string => String(b.id || b.signature || b.sourceSignature || b.originalTxId || "");
+
+function normDate(d: string | undefined): number | null {
+  if (!d) return null;
+  const ms = new Date(d).getTime();
+  return Number.isNaN(ms) ? null : ms;
+}
+
+export function mergeTransactions(
+  manual: any[],
+  bank: any[],
+  documents: any[]
+): { merged: any[]; skippedManual: any[]; possibleDuplicates: Array<{ manual: any; bank: any }> } {
+  const bankById = new Map<string, any>();
+  for (const b of bank) bankById.set(bankKey(b), b);
+
+  const bankSigToId = new Map<string, string>();
+  for (const b of bank) {
+    const sig = String(b.signature || b.sourceSignature || "");
+    if (sig && !bankSigToId.has(sig)) bankSigToId.set(sig, bankKey(b));
+  }
+
+  const documentsById = new Map<string, any>();
+  for (const d of documents) documentsById.set(String(d.id || ""), d);
+
+  const skippedManual: any[] = [];
+  const matchedBankIds = new Set<string>();
+  const manualCertainDup = new Set<string>();
+
+  const merged: any[] = [...bank.map((b) => ({ ...b, _source: "bank" as const }))];
+
+  for (const m of manual) {
+    const mKey = String(m.id || "");
+    let skip = false;
+    let matchedBankId: string | null = null;
+
+    // a) powiazanyBankId or document linkedBankTx
+    if (m.powiazanyBankId && bankById.has(bankKey({ id: m.powiazanyBankId }))) {
+      skip = true;
+      matchedBankId = bankKey({ id: m.powiazanyBankId });
+    } else if (m.documentId) {
+      const doc = documentsById.get(String(m.documentId));
+      const linked = doc?.polaRozpoznane?.linkedBankTx;
+      if (linked && bankById.has(bankKey({ id: linked }))) {
+        skip = true;
+        matchedBankId = bankKey({ id: linked });
+      }
+    }
+
+    // b) signature match (one bank matches at most one manual)
+    if (!skip) {
+      const sig = String(m.signature || m.sourceSignature || "");
+      if (sig) {
+        const bid = bankSigToId.get(sig);
+        if (bid && !matchedBankIds.has(bid)) {
+          skip = true;
+          matchedBankId = bid;
+        }
+      }
+    }
+
+    if (skip) {
+      skippedManual.push(m);
+      manualCertainDup.add(mKey);
+      if (matchedBankId) matchedBankIds.add(matchedBankId);
+    } else {
+      merged.push({ ...m, _source: "manual" as const });
+    }
+  }
+
+  // findPossibleDuplicates: pairs for manual records with documentId or źródło === "bank",
+  // without certain match and without nieDuplikat, still entering sums
+  const possibleDuplicates: Array<{ manual: any; bank: any }> = [];
+  const usedBankIds = new Set<string>();
+
+  for (const m of manual) {
+    if (m.nieDuplikat === true) continue;
+    if (manualCertainDup.has(String(m.id || ""))) continue;
+    if (!m.documentId && m.źródło !== "bank") continue;
+
+    const mAmount = Math.abs(m.kwota || 0);
+    const mDate = normDate(m.data);
+    if (mDate === null) continue;
+
+    for (const b of bank) {
+      const bKey = bankKey(b);
+      if (usedBankIds.has(bKey)) continue;
+      if (matchedBankIds.has(bKey)) continue;
+      if (b.kierunek !== m.kierunek) continue;
+      if (Math.abs(Math.abs(b.kwota || 0) - mAmount) >= 0.005) continue;
+      const bDate = normDate(b.data);
+      if (bDate === null) continue;
+      if (Math.abs(mDate - bDate) > 14 * 24 * 60 * 60 * 1000) continue;
+
+      possibleDuplicates.push({ manual: m, bank: b });
+      usedBankIds.add(bKey);
+      break;
+    }
+  }
+
+  return { merged, skippedManual, possibleDuplicates };
+}
+
+export function findPossibleDuplicates(
+  manual: any[],
+  bank: any[],
+  documents: any[]
+): Array<{ manual: any; bank: any }> {
+  const { possibleDuplicates } = mergeTransactions(manual, bank, documents);
+  return possibleDuplicates;
+}
+
+export function getExpenses(manual: any[], bank: any[], documents: any[]): any[] {
+  const { merged } = mergeTransactions(manual, bank, documents);
+  return merged.filter((t) => {
+    if (t._source === "bank") return isRealExpense(t);
+    return t.kierunek === "wydatek" && t.status !== "do_uzupelnienia" && t.kierunek !== "przelew";
+  });
+}
+
+export function getIncomes(manual: any[], bank: any[], documents: any[]): any[] {
+  const { merged } = mergeTransactions(manual, bank, documents);
+  return merged.filter((t) => {
+    if (t._source === "bank") return isRealIncome(t) || isPayroll(t);
+    return t.kierunek === "przychód" && t.status !== "do_uzupelnienia" && t.kierunek !== "przelew";
+  });
+}
+
 // Czy transakcja kwalifikuje się do realnych wydatków konsumpcyjnych
 // (używane w Budżecie, Analizie, Pulpicie – bez transferów i oszczędności).
 export const isConsumerExpense = (t: any): boolean => isRealExpense(t);
@@ -106,6 +236,7 @@ function sum(arr: any[]): number {
 export interface UnifiedData {
   manualTransactions: Transaction[];
   bankTransactions: BankTransaction[];
+  documents: Document[];
 }
 
 export interface BankKPI {
@@ -150,15 +281,16 @@ export function computeBudgetBank(
   data: UnifiedData,
   miesiąc: string
 ): BudgetBankResult {
-  const { manualTransactions, bankTransactions } = data;
+  const { manualTransactions, bankTransactions, documents } = data;
   const inMonth = (t: any) => t.data.slice(0, 7) === miesiąc;
 
-  const bankWydatki = bankTransactions.filter(inMonth).filter(isRealExpense);
-  const manualWydatki = manualTransactions.filter(inMonth).filter((t) => t.kierunek === "wydatek");
-  const wydatkiRzeczywiste = sum(bankWydatki) + sum(manualWydatki);
+  const bankInMonth = bankTransactions.filter(inMonth);
+  const manualInMonth = manualTransactions.filter(inMonth);
+
+  const wydatkiRzeczywiste = sum(getExpenses(manualInMonth, bankInMonth, documents));
 
   const catMap = new Map<string, { kwota: number; liczba: number }>();
-  [...bankWydatki, ...manualWydatki].forEach((t) => {
+  getExpenses(manualInMonth, bankInMonth, documents).forEach((t) => {
     const c = catMap.get(t.kategoria) || { kwota: 0, liczba: 0 };
     catMap.set(t.kategoria, { kwota: c.kwota + t.kwota, liczba: c.liczba + 1 });
   });
@@ -166,11 +298,9 @@ export function computeBudgetBank(
     .map(([kategoria, v]) => ({ kategoria, kwota: v.kwota, liczba: v.liczba }))
     .sort((a, b) => b.kwota - a.kwota);
 
-  const bankPrzychody = bankTransactions.filter(inMonth).filter(isRealIncome);
-  const manualPrzychody = manualTransactions.filter(inMonth).filter((t) => t.kierunek === "przychód");
-  const przychodyRzeczywiste = sum(bankPrzychody) + sum(manualPrzychody);
+  const przychodyRzeczywiste = sum(getIncomes(manualInMonth, bankInMonth, documents).filter((t) => t.kierunek === "przychód"));
 
-  const wynagrodzenie = sum(bankTransactions.filter(inMonth).filter(isPayroll));
+  const wynagrodzenie = sum(bankInMonth.filter(isPayroll));
 
   return {
     miesiąc,
@@ -218,22 +348,16 @@ export function computeDashboardStats(
   obligations: any[],
   miesiąc: string
 ): DashboardStats {
-  const { manualTransactions, bankTransactions } = data;
+  const { manualTransactions, bankTransactions, documents } = data;
   const m = miesiąc;
   const inMonth = (t: any) => !m || m === "wszechczas" ? true : t.data.slice(0, 7) === m;
 
   const bankInMonth = bankTransactions.filter(inMonth);
   const manualInMonth = manualTransactions.filter(inMonth);
 
-  const manualWydatki = manualInMonth.filter((t) => t.kierunek === "wydatek");
-  const bankWydatki = bankInMonth.filter(isRealExpense);
-  const wydatki = sum(manualWydatki) + sum(bankWydatki);
-
-  const manualPrzychody = manualInMonth.filter((t) => t.kierunek === "przychód");
-  const bankPrzychody = bankInMonth.filter(isRealIncome);
-  const przychodyPozaplacowe = sum(manualPrzychody) + sum(bankPrzychody);
+  const wydatki = sum(getExpenses(manualInMonth, bankInMonth, documents));
+  const przychodyPozaplacowe = sum(getIncomes(manualInMonth, bankInMonth, documents).filter((t) => t.kierunek === "przychód" && !isPayroll(t)));
   const przychody = przychodyPozaplacowe;
-
   const wynagrodzenie = sum(bankInMonth.filter(isPayroll));
   const wplywyRazem = przychodyPozaplacowe + wynagrodzenie;
   const bilans = wplywyRazem - wydatki;
@@ -252,7 +376,7 @@ export function computeDashboardStats(
   const transferyRodzinneBilans = computeFamilyTransfers(bankInMonth.filter(isFamilyTransfer)).bilans;
 
   const catMap = new Map<string, { kwota: number; liczba: number }>();
-  [...manualWydatki, ...bankWydatki].forEach((t) => {
+  getExpenses(manualInMonth, bankInMonth, documents).forEach((t) => {
     const c = catMap.get(t.kategoria) || { kwota: 0, liczba: 0 };
     catMap.set(t.kategoria, { kwota: c.kwota + t.kwota, liczba: c.liczba + 1 });
   });
@@ -261,7 +385,8 @@ export function computeDashboardStats(
     .sort((a, b) => b.kwota - a.kwota);
 
   const srcMap = new Map<string, { kwota: number; liczba: number }>();
-  [...manualPrzychody, ...bankPrzychody, ...bankInMonth.filter(isPayroll)].forEach((t) => {
+  const incomes = getIncomes(manualInMonth, bankInMonth, documents);
+  incomes.forEach((t) => {
     const key = t.sprzedawca || t.kategoria || "Nieznany";
     const c = srcMap.get(key) || { kwota: 0, liczba: 0 };
     srcMap.set(key, { kwota: c.kwota + t.kwota, liczba: c.liczba + 1 });

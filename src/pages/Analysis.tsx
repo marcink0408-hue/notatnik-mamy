@@ -9,13 +9,14 @@ import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PieChart, Pie, Tooltip, ResponsiveContainer, BarChart, Bar, XAxis, YAxis, CartesianGrid, LineChart, Line } from "recharts";
 import { ShoppingCart, Store, CreditCard, Monitor, TrendingUp, AlertTriangle, Wallet, Activity, PieChart as PieIcon } from "lucide-react";
-import { computeBankKPI } from "@/lib/bankAggregates";
+import { computeBankKPI, getExpenses, getIncomes } from "@/lib/bankAggregates";
 
 export default function Analysis() {
   const { data, bankTransactions } = useStore();
   const manualTransactions = data.transactions || [];
   const receiptItems = data.receiptItems || [];
-  const allTransactions = [...manualTransactions, ...bankTransactions];
+  const documents = data.documents || [];
+  const allTransactions = [...getIncomes(manualTransactions, bankTransactions, documents), ...getExpenses(manualTransactions, bankTransactions, documents)];
   const safeTransactions = Array.isArray(allTransactions) ? allTransactions : [];
   const m = new Date().toISOString().slice(0, 7);
   const me = safeTransactions.filter((e) => e.kierunek === "wydatek" && e.data.startsWith(m));
