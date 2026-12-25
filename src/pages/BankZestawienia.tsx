@@ -38,20 +38,12 @@ const RULE_CAT_NAMES: Record<number, string> = {
   7: "Pozostałe",
 };
 
-const EXCLUDED_FROM_REAL = new Set([
-  "Smart Saver", "Transfer własny", "Transfer rodzinny",
-  "Transfer bankowy", "Spłata karty", "Ignoruj",
-]);
-const EXCLUDED_FROM_INCOME = new Set([
-  "Smart Saver", "Transfer własny", "Transfer rodzinny",
-  "Transfer bankowy", "Spłata karty", "Wypłata", "Ignoruj",
-]);
-
 export default function BankZestawienia() {
   const { data, bankTransactions, add, update, remove } = useStore();
   const bankTx = bankTransactions || [];
 
   const [files, setFiles] = useState<string[]>([]);
+  const [importSummary, setImportSummary] = useState<{ added: number; skipped: number; errors: number } | null>(null);
   const [catFilter, setCatFilter] = useState<string>("ALL");
   const [conFilter, setConFilter] = useState<string>("ALL");
   const [search, setSearch] = useState<string>("");
@@ -80,8 +72,19 @@ export default function BankZestawienia() {
     const fileList = e.target.files;
     if (!fileList || !fileList.length) return;
 
-    let allIncoming: any[] = [];
+    // Istniejące rekordy = suma data.transactions i bankTransactions,
+    // każdy z polem signature (signature || sourceSignature)
+    const manualTx = data.transactions || [];
+    let existing = [...manualTx, ...bankTx].map((t: any) => ({
+      ...t,
+      signature: t.signature || t.sourceSignature || "",
+    }));
+
+    let addedCount = 0;
+    let skippedCount = 0;
+    let errorCount = 0;
     const fileNames: string[] = [];
+    const allNewRows: any[] = [];
 
     for (const file of Array.from(fileList)) {
       const text = await readFileAsText(file);
@@ -111,38 +114,35 @@ export default function BankZestawienia() {
         return r;
       });
 
-      const existingSigs = new Set(
-        bankTx
-          .map((t: any) => t.signature || t.sourceSignature)
-          .filter(Boolean)
-      );
-      const { newRows } = deduplicateTransactions(existingSigs ? [] : [], classified);
-      allIncoming.push(...newRows);
+      // Deduplikuj względem istniejących oraz rekordów z poprzednich plików
+      const { newRows, duplicates } = deduplicateTransactions(existing, classified);
+      skippedCount += duplicates.length;
+
+      // Dodaj nowe rekordy z tego pliku do existing, żeby nie dublować między plikami
+      newRows.forEach((r) => existing.push(r));
+      allNewRows.push(...newRows);
     }
 
-    for (const bt of allIncoming) {
+    for (const bt of allNewRows) {
       const safeId = await generateSecureId(bt.signature || `${bt.data}-${bt.contractorRaw}-${bt.title}`);
       const tx = bankTransactionToTransaction(bt, safeId);
       try {
-        // Rozpoznaj istniejący rekord po oryginalnej sygnaturze (sourceSignature lub signature)
-        const exists = bankTx.find(
-          (t: any) =>
-            t.sourceSignature === bt.signature ||
-            t.signature === bt.signature ||
-            t.id === bt.signature
-        );
-        if (exists) {
-          await update("transactions", exists.id, tx as any);
-        } else {
-          await add("transactions", tx as any);
-        }
+        await add("transactions", { ...tx, źródło: "bank" } as any);
+        addedCount++;
       } catch (err) {
         console.error("Błąd zapisu transakcji bankowej:", err);
+        errorCount++;
       }
     }
 
+    setImportSummary({ added: addedCount, skipped: skippedCount, errors: errorCount });
     setFiles(fileNames);
-  }, [bankTx, add, update, remove, permRules, patternRules, userRules]);
+
+    // Wyzeruj pole pliku po imporcie
+    if (e.target) {
+      e.target.value = "";
+    }
+  }, [bankTx, data.transactions, add, update, remove, permRules, patternRules, userRules]);
 
   const readFileAsText = (file: File): Promise<string> => {
     return new Promise((resolve, reject) => {
@@ -230,6 +230,13 @@ export default function BankZestawienia() {
           {files.length > 0 && (
             <div className="mt-3 p-3 rounded-lg bg-[#1e1e1e] border border-[#2a2a2a]/50 text-sm">
               <FileText size={14} className="mr-2 inline" /> Wczytane pliki: <span className="font-bold text-[#eaeaea]">{files.join(", ")}</span>
+            </div>
+          )}
+          {importSummary && (
+            <div className="mt-3 p-3 rounded-lg bg-[#1e1e1e] border border-[#2a2a2a]/50 text-sm">
+              <span className="text-[#22c55e] font-bold">Dodano: {importSummary.added}</span>{" · "}
+              <span className="text-[#f59e0b] font-bold">Pominięto (duplikaty): {importSummary.skipped}</span>{" · "}
+              <span className="text-[#ef4444] font-bold">Błędy: {importSummary.errors}</span>
             </div>
           )}
         </div>
