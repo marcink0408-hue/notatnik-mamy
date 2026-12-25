@@ -52,6 +52,7 @@ export interface Document extends BaseEntity {
   kategoria?: string;
   polaRozpoznane: Record<string, any>;
   ocrConfidence?: number; // 0-100
+  status?: "potwierdzony" | "do_uzupelnienia";
 }
 
 // ---------- Pozycja paragonu ----------

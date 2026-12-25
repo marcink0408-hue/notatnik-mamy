@@ -3,7 +3,7 @@
 // inne składniki wypłaty, potrącenia, kwota faktycznie wypłacona.
 // Nie zapisujemy imienia, nazwiska, PESEL, adresu ani danych pracownika.
 
-import type { DocumentType } from "../../types";
+import type { DocumentType } from "../types";
 import { ParserResult, ParsedField, pole, kwotaZTekstu, dataZTekstu } from "./base";
 
 function parseAmountToken(token: string | null): number | null {

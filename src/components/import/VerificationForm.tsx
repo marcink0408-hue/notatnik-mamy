@@ -2,7 +2,6 @@ import { useState, useCallback, useEffect } from "react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
-import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { ReceiptOcrResult, DocumentCategory } from "@/services/ocr";
 import { AlertCircle, CheckCircle2 } from "lucide-react";
@@ -25,16 +24,6 @@ const CATEGORY_LABELS: Record<DocumentCategory, string> = {
   Dług: "Dług",
 };
 
-const COLLECTION_FOR: Record<DocumentCategory, string> = {
-  Wydatek: "expenses",
-  Paragon: "receipts",
-  Dokument: "documents",
-  Rachunek: "media",
-  Przychód: "income",
-  Oszczędność: "goals",
-  Dług: "debts",
-};
-
 interface VerificationFormProps {
   isOpen: boolean;
   onClose: () => void;
@@ -42,7 +31,6 @@ interface VerificationFormProps {
   parsed: ReceiptOcrResult | null;
   rawText: string;
   file: File | null;
-  dataUrl: string | null;
   keepAttachment: boolean;
   onCategoryChange: (cat: DocumentCategory) => void;
   onKeepAttachmentChange: (checked: boolean) => void;
@@ -57,7 +45,6 @@ export function VerificationForm({
   parsed,
   rawText,
   file,
-  dataUrl,
   keepAttachment,
   onCategoryChange,
   onKeepAttachmentChange,
@@ -216,7 +203,7 @@ export function VerificationForm({
             ))}
           </select>
         ) : (
-          <Input label="" type={type} value={values[key] ?? ""} onChange={(e) => setField(key, e.target.value)} error={reviewed && !values[key]} rows={rows} />
+          <Input label="" type={type} value={values[key] ?? ""} onChange={(e) => setField(key, e.target.value)} error={reviewed && !values[key] ? "Wymagane pole" : undefined} rows={rows ?? undefined} />
         )}
       </div>
     );

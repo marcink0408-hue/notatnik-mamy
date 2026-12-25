@@ -45,14 +45,15 @@ export function SearchBar() {
   );
 
   useEffect(() => {
-    window.addEventListener("keydown", (e) => {
-      if (e.key === "/" && !e.target?.tagName?.match(/input|textarea/i)) {
+    const onWindowKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "/" && !(e.target as HTMLElement | null)?.tagName?.match(/input|textarea/i)) {
         e.preventDefault();
         setOpen(true);
       }
-    });
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [handleKeyDown]);
+    };
+    window.addEventListener("keydown", onWindowKeyDown);
+    return () => window.removeEventListener("keydown", onWindowKeyDown);
+  }, []);
 
   return (
     <div className="relative">

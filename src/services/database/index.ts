@@ -25,6 +25,20 @@ import type {
   DbRecord,
 } from "@/models";
 
+export type {
+  AppExpense,
+  AppIncome,
+  AppReceipt,
+  AppDocument,
+  AppMedia,
+  AppGoal,
+  AppDebt,
+  AppSettings,
+  AppCategory,
+  AppFile,
+  DbRecord,
+};
+
 const COLLECTIONS = [
   "expenses",
   "income",

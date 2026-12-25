@@ -1,5 +1,5 @@
 // Parser faktur i rachunków – obsługuje także faktury za media z tekstem PDF spłaszczonym do jednego wiersza.
-import type { DocumentType } from "../../types";
+import type { DocumentType } from "../types";
 import { ParserResult, ParsedField, pole, dataZTekstu, nipZTekstu } from "./base";
 
 function amount(value: string | null | undefined): number | null {

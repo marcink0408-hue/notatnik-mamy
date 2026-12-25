@@ -3,7 +3,7 @@
 // data zakończenia, okres obowiązywania, kwota zobowiązania, częstotliwość płatności,
 // terminy płatności.
 
-import type { DocumentType } from "../../types";
+import type { DocumentType } from "../types";
 import { ParserResult, ParsedField, pole, dataZTekstu, kwotaZTekstu } from "./base";
 
 function parseAmountToken(token: string | null): number | null {

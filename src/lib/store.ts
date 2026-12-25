@@ -4,7 +4,7 @@
 // Dodatkowo ładuje dane bankowe z notatnik_mamy/bank_data (ZESTAWIENIA → Firebase).
 
 import { createContext, useContext, useEffect, useState, useCallback, ReactNode, useMemo, createElement } from "react";
-import { dbService, type StorageMode, type EntityKind, subscribeToasts, successToast, errorToast, currentMode, setStorageMode, exportAllData, exportAllDataOnline, importJsonDataLocal, importJsonDataOnline, validateImportSchema, checkFirebaseAvailability, COLLECTIONS } from "./db";
+import { dbService, type StorageMode, type EntityKind, subscribeToasts, successToast, errorToast, currentMode, exportAllData, exportAllDataOnline, importJsonDataLocal, importJsonDataOnline, validateImportSchema, checkFirebaseAvailability, COLLECTIONS } from "./db";
 
 import {
   subscribeAllBankTransactions,
@@ -40,9 +40,7 @@ type Ctx = {
   data: EntityMap;
   loading: boolean;
   storageMode: StorageMode;
-  setStorageMode: (m: StorageMode) => void;
   firebaseAvailable: boolean;
-  firebaseReason: string | null;
   bankTransactions: BankTransaction[];
   bankLoading: boolean;
   bankSyncStatus: { lastSync: string | null; transactionCount: number; fetchedCount: number; status: string } | null;
@@ -51,7 +49,7 @@ type Ctx = {
   set: <T extends StoredEntity>(kind: EntityKind, id: string, data: Partial<T>) => Promise<void>;
   update: <T extends StoredEntity>(kind: EntityKind, id: string, data: Partial<T>) => Promise<void>;
   remove: (kind: EntityKind, id: string) => Promise<void>;
-  getOnce: <T extends StoredEntity>(kind: EntityKind, id: string) => Promise<T | null>;
+  getOnce: (kind: EntityKind, id: string) => Promise<StoredEntity | null>;
   removeRelated: (kind: EntityKind, id: string, relatedKinds: EntityKind[]) => Promise<{ removed: number; kept: number }>;
   getChangelogFor: (rekordId: string) => ChangelogEntry[];
   exportAll: () => Promise<Record<string, any[]>>;
@@ -72,9 +70,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [bankSyncStatus, setBankSyncStatus] = useState<{ lastSync: string | null; transactionCount: number; fetchedCount: number; status: string } | null>(null);
   const [storageMode, setStorageModeState] = useState<StorageMode>("online");
   const [toasts, setToasts] = useState<Array<{ id: string; message: string; type: "success" | "error" | "warning" }>>([]);
-
-  const firebaseAvailable: boolean = true;
-  const firebaseReason: string | null = null;
 
   useEffect(() => {
     const unsubs: (() => void)[] = [];
@@ -175,7 +170,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     catch (e: any) { errorToast(e?.message || "Błąd usuwania"); throw e; }
   }, []);
 
-  const getRecord = useCallback(async <T extends StoredEntity>(kind: EntityKind, id: string) => {
+  const getRecord = useCallback(async (kind: EntityKind, id: string) => {
     return dbService.getOnce(kind, id);
   }, []);
 
@@ -245,8 +240,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const contextValue = useMemo(() => ({
     data, loading, bankTransactions, bankLoading, bankSyncStatus,
-    storageMode, setStorageMode: setStorageModeState,
-    firebaseAvailable: true, firebaseReason: null,
+    storageMode,
     toasts,
     add, set: setRecord, update: updateRecord, remove: removeRecord,
     getOnce: getRecord, removeRelated, getChangelogFor,

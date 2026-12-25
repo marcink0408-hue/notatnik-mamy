@@ -1,5 +1,5 @@
 import { useState, useRef, useCallback } from "react";
-import { CloudUpload, Image, FileText, Loader2, X } from "lucide-react";
+import { CloudUpload, FileText, Loader2, X } from "lucide-react";
 
 const ALLOWED_EXTENSIONS = /\.(jpe?g|png|webp|pdf)$/i;
 const DEFAULT_MAX_SIZE_MB = 12;

@@ -11,14 +11,13 @@ interface ChangeLogViewProps {
   isOpen: boolean;
   onClose: () => void;
   rekordId: string;
-  _typ: string;
+  _typ?: string;
 }
 
 export function ChangeLogView({
   isOpen,
   onClose,
   rekordId,
-  _typ,
 }: ChangeLogViewProps) {
   const { getChangelogFor } = useStore();
   const [loading, setLoading] = useState(false);

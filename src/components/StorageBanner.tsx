@@ -6,7 +6,6 @@ import {
   currentMode,
   setStorageMode,
   checkFirebaseAvailability,
-  getFirebaseErrorReason,
   setFirebaseError,
 } from "@/lib/db";
 import { Button } from "@/components/ui/Button";
@@ -47,7 +46,7 @@ export function StorageBanner() {
       setMode("online");
       setStorageMode("online");
       setReason(null);
-      setFirebaseError(null);
+      setFirebaseError("");
       setShowSync(true);
     }
     setSyncing(false);

@@ -2,7 +2,7 @@
 // Pola zgodnie z sekcją 2: nazwa zobowiązania, kwota raty, liczba rat, liczba rat pozostałych,
 // terminy rat, saldo pozostałe do spłaty, oprocentowanie.
 
-import type { DocumentType } from "../../types";
+import type { DocumentType } from "../types";
 import { ParserResult, ParsedField, pole, kwotaZTekstu, dataZTekstu } from "./base";
 
 function parseAmountToken(token: string | null): number | null {

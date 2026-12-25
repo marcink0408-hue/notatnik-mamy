@@ -99,7 +99,7 @@ export async function getBankTransactionsByDateRange(
   const data = snap.val() ?? {};
   const entries = Object.entries(data).map(([key, val]: any) => ({ id: key, ...val })) as BankTransaction[];
   return entries
-    .filter((t) => t.dateISO >= dateFrom && t.dateISO <= dateTo)
+    .filter((t) => (t.dateISO || "") >= dateFrom && (t.dateISO || "") <= dateTo)
     .sort((a, b) => String(b.dateISO || "").localeCompare(String(a.dateISO || "")))
     .slice(0, limit);
 }

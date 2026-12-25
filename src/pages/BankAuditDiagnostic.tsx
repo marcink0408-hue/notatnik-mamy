@@ -34,8 +34,7 @@ interface AuditResult {
   firebaseTotal: number;
   perBank: Record<string, number>;
   notatnikCount: number;
-  zestyCount: number;
-  difference: number;
+  difference: number | null;
   syncMetadataCount: number | null;
   records: FirebaseRecord[];
   issues: string[];
@@ -96,13 +95,9 @@ export default function BankAuditDiagnostic() {
         }
 
         const notatnikCount = bankTx.length;
-        const zestyCount = 3720;
-        const difference = zestyCount - firebaseTotal;
+        const difference = syncMetadataCount !== null ? syncMetadataCount - firebaseTotal : null;
 
         const issues: string[] = [];
-        if (difference > 0) {
-          issues.push(difference + " transakcji z ZESTAWIENIA nie znajduje się w Firebase (3720 vs " + firebaseTotal + ")");
-        }
         if (syncMetadataCount !== null && syncMetadataCount !== firebaseTotal) {
           issues.push("sync_metadata.transactionCount (" + syncMetadataCount + ") nie zgadza się z rzeczywistą liczbą rekordów w Firebase (" + firebaseTotal + ")");
         }
@@ -119,12 +114,14 @@ export default function BankAuditDiagnostic() {
         }
 
         let rootCause = "";
-        if (difference > 0 && notatnikDiff === 0) {
-          rootCause = "Przyczyna rozbieżności: " + difference + " rekordów z ZESTAWIENIA (3720) nie zostało zsynchronizowanych do Firebase (ma " + firebaseTotal + "). NOTATNIK poprawnie odczytuje wszystkie rekordy z Firebase. Problem leży w procesie synchronizacji ZESTAWIENIA → Firebase, a nie w odczycie przez NOTATNIK.";
-        } else if (difference === 0 && notatnikDiff !== 0) {
-          rootCause = "Różnica występuje między Firebase a NOTATNIK – problem w odczycie/konwersji w aplikacji.";
-        } else if (difference === 0 && notatnikDiff === 0) {
+        if (syncMetadataCount !== null && syncMetadataCount !== firebaseTotal && notatnikDiff === 0) {
+          rootCause = "Różnica między metadanymi a Firebase, ale NOTATNIK poprawnie odczytuje wszystkie rekordy z Firebase. Problem w metadanych synchronizacji.";
+        } else if (notatnikDiff !== 0) {
+          rootCause = "Różnica między Firebase a NOTATNIK – problem w odczycie/konwersji w aplikacji.";
+        } else if (syncMetadataCount !== null && syncMetadataCount === firebaseTotal && notatnikDiff === 0) {
           rootCause = "Brak rozbieżności – wszystkie rekordy są zsynchronizowane i poprawnie odczytywane.";
+        } else if (syncMetadataCount === null) {
+          rootCause = "Brak danych do porównania (brak sync_metadata).";
         } else {
           rootCause = "Wykryto wiele rozbieżności – wymagana dalsza analiza.";
         }
@@ -134,7 +131,6 @@ export default function BankAuditDiagnostic() {
             firebaseTotal,
             perBank,
             notatnikCount,
-            zestyCount,
             difference,
             syncMetadataCount,
             records,
@@ -214,17 +210,11 @@ export default function BankAuditDiagnostic() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <Card header="Firebase RTDB">
           <div className="p-4">
             <div className="text-2xl font-bold text-[#38bdf8]">{audit.firebaseTotal}</div>
             <div className="text-xs text-[#8a8a8a]">rekordów w bank_data/transactions</div>
-          </div>
-        </Card>
-        <Card header="ZESTAWIENIA">
-          <div className="p-4">
-            <div className="text-2xl font-bold text-[#a78bfa]">{audit.zestyCount}</div>
-            <div className="text-xs text-[#8a8a8a]">operacji zgłoszonych przez ZESTAWIENIA</div>
           </div>
         </Card>
         <Card header="NOTATNIK MAMY">
@@ -233,12 +223,12 @@ export default function BankAuditDiagnostic() {
             <div className="text-xs text-[#8a8a8a]">transakcji odczytanych przez aplikację</div>
           </div>
         </Card>
-        <Card header="Różnica">
+        <Card header="Różnica (metadane vs Firebase)">
           <div className="p-4">
-            <div className={`text-2xl font-bold ${audit.difference > 0 ? "text-[#ef4444]" : "text-[#22c55e]"}`}>
-              {audit.difference > 0 ? "-" : ""}{Math.abs(audit.difference)}
+            <div className={`text-2xl font-bold ${audit.difference !== null && audit.difference > 0 ? "text-[#ef4444]" : "text-[#22c55e]"}`}>
+              {audit.difference !== null && audit.difference > 0 ? "-" : ""}{audit.difference !== null ? Math.abs(audit.difference) : "—"}
             </div>
-            <div className="text-xs text-[#8a8a8a]">rekordów brakujących w Firebase</div>
+            <div className="text-xs text-[#8a8a8a]">rekordów różnicy między metadanymi a Firebase</div>
           </div>
         </Card>
       </div>

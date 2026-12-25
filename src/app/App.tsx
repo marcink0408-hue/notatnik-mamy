@@ -31,7 +31,6 @@ import BankReguly from "@/pages/BankReguly";
 import BankAuditDiagnostic from "@/pages/BankAuditDiagnostic";
 import { Button } from "@/components/ui/Button";
 import { RefreshCw } from "lucide-react";
-import { validateImportSchema } from "@/lib/db";
 
 export default function App() {
   return (
@@ -107,10 +106,10 @@ function AppContent() {
 
         <div className="flex flex-1 overflow-hidden min-h-0">
           <aside className="hidden md:flex flex-shrink-0 border-r border-[#2a2a2a] w-64 bg-[#0a0a0a]">
-            <Sidebar isOpen={true} onClose={() => {}} disableBackdrop />
+            <Sidebar isOpen={true} onClose={() => {}} />
           </aside>
           <main className="flex-1 overflow-y-auto p-4 min-h-0">
-            <MobileMenu isOpen={mobileMenuOpen} onClose={setMobileMenuOpen} />
+            <MobileMenu />
             <SearchBar />
             <DataProvider>
               <Routes>

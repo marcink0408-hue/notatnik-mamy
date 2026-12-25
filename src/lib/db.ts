@@ -63,7 +63,7 @@ function removeUndefined<T>(value: T): T {
   return value;
 }
 
-function makeRecord<T extends StoredEntity>(id: string, data: Partial<T>): T {
+function makeRecord<T extends StoredEntity>(id: string, data: Partial<T> & Record<string, any>): T {
   const now = NOW();
   return removeUndefined({
     id,
@@ -73,7 +73,7 @@ function makeRecord<T extends StoredEntity>(id: string, data: Partial<T>): T {
   }) as T;
 }
 
-function touchRecord<T extends StoredEntity>(data: Partial<T>): Partial<T> {
+function touchRecord<T extends StoredEntity>(data: Partial<T> & Record<string, any>): Partial<T> & Record<string, any> {
   return removeUndefined({ ...data, updatedAt: NOW() });
 }
 
@@ -139,7 +139,7 @@ function lsWrite<T extends StoredEntity>(kind: EntityKind, items: T[]): void {
 }
 
 function lsFind<T extends StoredEntity>(kind: EntityKind, id: string): T | undefined {
-  return lsRead(kind).find((i) => i.id === id);
+  return lsRead<T>(kind).find((i) => i.id === id);
 }
 
 // ---------- Changelog ----------
@@ -280,7 +280,7 @@ export class DbService {
     }
   }
 
-  async add<T extends StoredEntity>(kind: EntityKind, data: Partial<T>): Promise<string> {
+  async add<T extends StoredEntity>(kind: EntityKind, data: Partial<T> & Record<string, any>): Promise<string> {
     const availability = checkFirebaseAvailability();
     if (!availability.available && currentMode() !== "local") {
       throw new Error(firebaseErrorReason || "Baza online niedostępna");
@@ -307,7 +307,7 @@ export class DbService {
     return id;
   }
 
-  async set<T extends StoredEntity>(kind: EntityKind, id: string, data: Partial<T>): Promise<void> {
+  async set<T extends StoredEntity>(kind: EntityKind, id: string, data: Partial<T> & Record<string, any>): Promise<void> {
     const availability = checkFirebaseAvailability();
     if (!availability.available && currentMode() !== "local") {
       throw new Error(firebaseErrorReason || "Baza online niedostępna");

@@ -1,7 +1,7 @@
 // Notatnik Mamy – parser paragonu sklepowego (parsers/receipt.ts).
 // Używa zaawansowanego parsera z receiptParser.ts z zachowaniem kompatybilności ze starym formatem ParserResult.
 
-import type { DocumentType } from "../../types";
+import type { DocumentType } from "../types";
 import { ParserResult } from "./base";
 import { parseReceiptDocumentToParserResult } from "./receiptParser";
 

@@ -2,11 +2,10 @@
 // Odczytuje dane wyłącznie ze wspólnego magazynu (useStore / @/lib/store).
 // Lista wszystkich dokumentów z filtrami: rok, miesiąc, sprzedawca, rodzaj, kategoria, status.
 
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo } from "react";
 import { useStore } from "@/lib/store";
 import { formatPLN, formatDatePL } from "@/utils/format";
 import { Card } from "@/components/ui/Card";
-import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Modal } from "@/components/ui/Modal";
 import { DeleteConfirm } from "@/components/ui/DeleteConfirm";

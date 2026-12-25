@@ -1,5 +1,4 @@
-import { useState, useCallback } from "react";
-import { Badge } from "@/components/ui/Badge";
+import { useCallback } from "react";
 
 export type ImportDocumentType =
   | "Paragon sklepowy"

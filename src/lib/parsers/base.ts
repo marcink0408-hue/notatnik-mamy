@@ -1,7 +1,7 @@
 // Notatnik Mamy – bazowy parser dokumentów (parsers/base.ts).
 // Każde pole zwracane jest z wskaźnikiem pewności (wysoka / średnia / niska).
 
-import type { DocumentType } from "../../types";
+import type { DocumentType } from "../types";
 import { parseAmountPL, parseDateToISO, findDatesISO, findAmountsPL } from "@/utils/format";
 
 export type Pewność = "wysoka" | "średnia" | "niska";

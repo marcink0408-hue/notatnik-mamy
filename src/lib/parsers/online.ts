@@ -1,6 +1,6 @@
 // Notatnik Mamy – parser zakupu internetowego (parsers/online.ts).
 
-import type { DocumentType } from "../../types";
+import type { DocumentType } from "../types";
 import { ParserResult, ParsedField, pole, kwotaZTekstu, dataZTekstu, numerDokumentuZTekstu } from "./base";
 
 export function parseOnlinePurchaseDocument(text: string): ParserResult {

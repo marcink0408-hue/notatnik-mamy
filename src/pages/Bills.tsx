@@ -41,7 +41,7 @@ export default function Bills() {
     typ: "Prąd",
     sprzedawca: "",
     kwota: 0,
-    okres: "miesiąc" as const,
+    okres: "miesiąc",
     dzieńPłatności: 1,
     kategoria: "Rachunki i media",
     opis: "",
@@ -57,7 +57,6 @@ export default function Bills() {
   const filtered = useMemo(() => {
     return bills.filter((m) =>
       m.nazwa?.toLowerCase().includes(search.toLowerCase()) ||
-      (m.opis || "").toLowerCase().includes(search.toLowerCase()) ||
       (m.sprzedawca || "").toLowerCase().includes(search.toLowerCase())
     );
   }, [bills, search]);

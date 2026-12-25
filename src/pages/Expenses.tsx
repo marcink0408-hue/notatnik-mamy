@@ -21,7 +21,7 @@ const PERIODS = ["miesiąc", "kwartał", "rok"] as const;
 const PAY_STATUS = ["opłacone", "nieopłacone"] as const;
 
 export default function Expenses() {
-  const { data, bankTransactions, add, set: setRecord, update, remove, getChangelogFor } = useStore();
+  const { data, bankTransactions, add, update, remove } = useStore();
   const transactions = data.transactions || [];
   const bankTx = bankTransactions || [];
   const documents = data.documents || [];
@@ -40,9 +40,9 @@ export default function Expenses() {
     opis: "",
     kanał: "stacjonarny" as const,
     cykliczny: false,
-    okres: "miesiąc" as const,
+    okres: "miesiąc",
     dzieńPłatności: 1,
-    statusOpłacenia: "nieopłacone" as const,
+    statusOpłacenia: "nieopłacone",
   });
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleteName, setDeleteName] = useState("");

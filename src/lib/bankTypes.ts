@@ -55,6 +55,16 @@ export interface BankTransaction {
   isSmartSaver?: boolean;
   familyPerson?: string; // dla transferów rodzinnych
   mapped?: boolean; // czy zaklasyfikowano przez regułę
+  dateISO?: string; // dodatkowe pole z danych Firebase
+  date?: string; // dodatkowe pole z danych Firebase
+  amount?: number; // dodatkowe pole z danych Firebase (kwota z sign)
+  finalCategory?: string; // dodatkowe pole z danych Firebase
+  category?: string; // dodatkowe pole z danych Firebase
+  contractor?: string; // dodatkowe pole z danych Firebase
+  title?: string; // dodatkowe pole z danych Firebase
+  createdAt?: string; // dodatkowe pole z danych Firebase
+  updatedAt?: string; // dodatkowe pole z danych Firebase
+  source?: string; // dodatkowe pole z danych Firebase
 }
 
 export interface BankRule {

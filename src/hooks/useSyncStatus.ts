@@ -1,5 +1,4 @@
 import { useState, useEffect } from "react";
-import { useState, useEffect } from "react";
 
 export type SyncStatus = "idle" | "saving" | "saved" | "offline" | "error";
 

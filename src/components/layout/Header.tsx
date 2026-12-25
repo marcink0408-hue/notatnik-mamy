@@ -1,5 +1,4 @@
-import { User, LogOut, Menu } from "lucide-react";
-import { useAuth } from "../../hooks/useAuth";
+import { LogOut, Menu } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import { cn } from "@/utils/cn";
 
@@ -49,7 +48,7 @@ function Icon({ name, className }: { name: string; className?: string }) {
 }
 
 export default function Header({ onLogout }: { onLogout: () => void }) {
-  const { user } = useAuth();
+  const user = null as { displayName?: string; email?: string } | null;
 
   return (
     <header className="app-topbar px-md">
