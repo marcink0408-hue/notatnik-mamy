@@ -106,7 +106,7 @@ function AppContent() {
 
         <div className="flex flex-1 overflow-hidden min-h-0">
           <aside className="hidden md:flex flex-shrink-0 border-r border-[#2a2a2a] w-64 bg-[#0a0a0a]">
-            <Sidebar isOpen={true} onClose={() => {}} />
+            <Sidebar isOpen={true} onClose={() => {}} disableBackdrop={true} />
           </aside>
           <main className="flex-1 overflow-y-auto p-4 min-h-0">
             <MobileMenu />
