@@ -348,77 +348,24 @@ export function normalizePerson(rawName: string, title: string): string {
   return "Inne osoby i firmy";
 }
 
-import { buildCanonicalSignature, isSameEconomicTransaction } from "./bankSignature";
-
-function getSignature(r: BankTransaction): string {
-  return r.signature || buildCanonicalSignature(r) || "";
-}
-
 export function deduplicateTransactions(
   existing: BankTransaction[],
   incoming: BankTransaction[]
 ): { newRows: BankTransaction[]; duplicates: BankTransaction[] } {
-  const existingBySig = new Map<string, BankTransaction[]>();
-  for (const r of existing) {
-    const sig = getSignature(r);
-    if (sig) {
-      if (!existingBySig.has(sig)) existingBySig.set(sig, []);
-      existingBySig.get(sig)!.push(r);
-    }
-  }
-
+  const existingSigs = new Set(existing.map((r) => r.signature).filter(Boolean));
   const newRows: BankTransaction[] = [];
   const duplicates: BankTransaction[] = [];
 
   for (const r of incoming) {
-    const sig = getSignature(r);
-    const candidates = sig ? existingBySig.get(sig) : undefined;
-
-    // Jeśli sygnatura pasuje, sprawdź czy to nie są różne nogi przelewu własnego
-    // (ten sam TXID, różny znak kwoty = różne transakcje)
-    let isDup = false;
-    if (candidates && candidates.length > 0) {
-      const exactMatch = candidates.find((c) => isSameEconomicTransaction(c, r));
-      if (exactMatch) {
-        isDup = true;
-      }
-    }
-
-    if (isDup) {
+    if (r.signature && existingSigs.has(r.signature)) {
       duplicates.push(r);
     } else {
       newRows.push(r);
-      if (sig) {
-        if (!existingBySig.has(sig)) existingBySig.set(sig, []);
-        existingBySig.get(sig)!.push(r);
-      }
+      if (r.signature) existingSigs.add(r.signature);
     }
   }
 
   return { newRows, duplicates };
-}
-
-/**
- * Sprawdza czy przychodząca transakcja już istnieje w zbiorze istniejącym,
- * porównując po wszystkich istotnych polach ekonomicznych (nie tylko sygnaturę).
- * Używane przy zapisie do Firebase, aby uniknąć duplikatów pod różnymi kluczami.
- */
-export function findExistingTransaction(
-  existing: BankTransaction[],
-  incoming: BankTransaction
-): BankTransaction | undefined {
-  const incomingSig = incoming.signature || buildCanonicalSignature(incoming);
-  for (const r of existing) {
-    const existingSig = r.signature || buildCanonicalSignature(r);
-    if (existingSig && existingSig === incomingSig) {
-      return r;
-    }
-    // Różne nogi przelewu własnego (ten sam TXID, różny znak kwoty) nie są duplikatami
-    if (isSameEconomicTransaction(r, incoming)) {
-      return r;
-    }
-  }
-  return undefined;
 }
 
 export function computeKPI(rows: BankTransaction[]) {

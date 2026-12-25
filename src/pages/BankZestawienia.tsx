@@ -15,11 +15,11 @@ import {
 } from "lucide-react";
 import {
   parseCsvText, classifyBankRow, canonicalContractor, normalizePerson,
-  deduplicateTransactions,
+  deduplicateTransactions, bankTransactionToTransaction,
   fmtDatePL, formatPLN as formatPLNParser,
 } from "@/lib/bankParser";
 import { computeBankKPI } from "@/lib/bankAggregates";
-import { saveBankTransactionWithKey } from "@/lib/bankData";
+import { generateSecureId } from "@/lib/secureId";
 import {
   DEFAULT_PERMANENT_RULES, DEFAULT_PATTERN_RULES, DEFAULT_RULES,
 } from "@/lib/bankRules";
@@ -39,7 +39,7 @@ const RULE_CAT_NAMES: Record<number, string> = {
 };
 
 export default function BankZestawienia() {
-  const { data, bankTransactions } = useStore();
+  const { data, bankTransactions, add, update, remove } = useStore();
   const bankTx = bankTransactions || [];
 
   const [files, setFiles] = useState<string[]>([]);
@@ -72,9 +72,10 @@ export default function BankZestawienia() {
     const fileList = e.target.files;
     if (!fileList || !fileList.length) return;
 
-    // Istniejące rekordy bankowe – deduplikacja tylko względem bankTransactions,
-    // bo import CSV trafia do bank_data/transactions/MIXED (nie do data.transactions).
-    let existing = (bankTx || []).map((t: any) => ({
+    // Istniejące rekordy = suma data.transactions i bankTransactions,
+    // każdy z polem signature (signature || sourceSignature)
+    const manualTx = data.transactions || [];
+    let existing = [...manualTx, ...bankTx].map((t: any) => ({
       ...t,
       signature: t.signature || t.sourceSignature || "",
     }));
@@ -123,14 +124,11 @@ export default function BankZestawienia() {
     }
 
     for (const bt of allNewRows) {
+      const safeId = await generateSecureId(bt.signature || `${bt.data}-${bt.contractorRaw}-${bt.title}`);
+      const tx = bankTransactionToTransaction(bt, safeId);
       try {
-        // Użyj deterministycznego klucza z kanonicznej sygnatury zamiast losowego pushId
-        const result = await saveBankTransactionWithKey("MIXED", bt);
-        if (result.created) {
-          addedCount++;
-        } else {
-          skippedCount++; // Rekord już istnieje – pomiń
-        }
+        await add("transactions", { ...tx, źródło: "bank" } as any);
+        addedCount++;
       } catch (err) {
         console.error("Błąd zapisu transakcji bankowej:", err);
         errorCount++;
@@ -144,7 +142,7 @@ export default function BankZestawienia() {
     if (e.target) {
       e.target.value = "";
     }
-  }, [bankTx, permRules, patternRules, userRules]);
+  }, [bankTx, data.transactions, add, update, remove, permRules, patternRules, userRules]);
 
   const readFileAsText = (file: File): Promise<string> => {
     return new Promise((resolve, reject) => {
