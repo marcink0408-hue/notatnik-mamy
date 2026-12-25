@@ -1,6 +1,7 @@
 // Notatnik Mamy – Transfery rodzinne (z ZESTAWIENIA)
 import { useState, useMemo } from "react";
 import { useStore } from "@/lib/store";
+import { computeFamilyTransfers } from "@/lib/bankAggregates";
 import { formatPLN, formatDatePL } from "@/utils/format";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -29,19 +30,26 @@ export default function BankTransferRodzinny() {
 
   const personStats = useMemo(() => {
     const map = new Map<string, { count: number; in: number; out: number; balance: number }>();
+    const rowsByPerson = new Map<string, any[]>();
     FAMILY_PERSONS.forEach((p) => map.set(p, { count: 0, in: 0, out: 0, balance: 0 }));
 
     bankTx.forEach((t) => {
       const person = t.familyPerson || t.contractorCanon || t.sprzedawca || "Inne osoby i firmy";
       const key = FAMILY_PERSONS.includes(person) ? person : "Inne osoby i firmy";
       if (!map.has(key)) map.set(key, { count: 0, in: 0, out: 0, balance: 0 });
+      if (!rowsByPerson.has(key)) rowsByPerson.set(key, []);
+      rowsByPerson.get(key)!.push(t);
       const cur = map.get(key)!;
       cur.count += 1;
-      if (t.kierunek === "przychód") { cur.in += t.kwota; } else { cur.out += t.kwota; }
-      cur.balance = cur.in - cur.out;
     });
 
-    return [...map.entries()].filter(([, v]) => v.count > 0)
+    return [...map.entries()]
+      .map(([name, stats]) => {
+        const rows = rowsByPerson.get(name) || [];
+        const ft = computeFamilyTransfers(rows);
+        return [name, { count: stats.count, in: ft.wplywy, out: ft.wyplywy, balance: ft.bilans }] as [string, { count: number; in: number; out: number; balance: number }];
+      })
+      .filter(([, v]) => v.count > 0)
       .sort((a, b) => Math.abs(b[1].balance) - Math.abs(a[1].balance));
   }, [bankTx]);
 
@@ -55,9 +63,8 @@ export default function BankTransferRodzinny() {
       const p = t.familyPerson || t.contractorCanon || t.sprzedawca || "Inne osoby i firmy";
       return p === selectedPerson;
     });
-    const inSum = rows.filter((r) => r.kierunek === "przychód").reduce((s, r) => s + r.kwota, 0);
-    const outSum = rows.filter((r) => r.kierunek === "wydatek").reduce((s, r) => s + r.kwota, 0);
-    return { rows, inSum, outSum, balance: inSum - outSum };
+    const ft = computeFamilyTransfers(rows);
+    return { rows, inSum: ft.wplywy, outSum: ft.wyplywy, balance: ft.bilans };
   }, [selectedPerson, bankTx]);
 
   return (

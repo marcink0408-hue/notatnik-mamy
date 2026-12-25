@@ -33,7 +33,7 @@ export default function Dashboard() {
   );
 
   const totalExpenses = stats.wydatki;
-  const totalIncomes = stats.przychody;
+  const totalIncomes = stats.przychodyPozaplacowe;
   const balance = stats.bilans;
   const totalSavings = stats.oszczędności;
   const totalDebts = stats.zadłużenie;
@@ -113,7 +113,7 @@ export default function Dashboard() {
 
       <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-6 gap-4">
         <StatCard value={formatPLN(totalExpenses)} label="Wydatki" icon={<CreditCard size={20} strokeWidth={2} />} className="text-[#ef4444]" />
-        <StatCard value={formatPLN(totalIncomes)} label="Przychody" icon={<TrendingUp size={20} strokeWidth={2} />} className="text-[#22c55e]" />
+        <StatCard value={formatPLN(totalIncomes)} label="Przychody pozapłacowe" icon={<TrendingUp size={20} strokeWidth={2} />} className="text-[#22c55e]" />
         <StatCard value={formatPLN(balance)} label="Bilans" icon={<LayoutDashboard size={20} strokeWidth={2} />} className={balance >= 0 ? "text-[#22c55e]" : "text-[#ef4444]"} />
         <StatCard value={formatPLN(totalSavings)} label="Oszczędności" icon={<PiggyBank size={20} strokeWidth={2} />} className="text-[#f59e0b]" />
         <StatCard value={formatPLN(totalDebts)} label="Zadłużenie" icon={<MinusCircle size={20} strokeWidth={2} />} className="text-[#ef4444]" />

@@ -37,6 +37,7 @@ export const EXCLUDED_FROM_INCOME = new Set([
 export type EconomicClass =
   | "realny_wydatek"
   | "realny_przychod"
+  | "wynagrodzenie"
   | "przelew_wlasny"
   | "oszczednosci"
   | "transfer_rodzinny"
@@ -55,6 +56,7 @@ export function ekonomicznaKategoria(t: any): EconomicClass {
   if (kat === "Transfer własny" || kat === "Transfer bankowy") return "przelew_wlasny";
   if (kat === "Spłata karty") return "obsluga_dlugu";
   if (kier === "wydatek" && !EXCLUDED_FROM_REAL.has(kat)) return "realny_wydatek";
+  if (kier === "przychód" && kat === "Wypłata") return "wynagrodzenie";
   if (kier === "przychód" && !EXCLUDED_FROM_INCOME.has(kat)) return "realny_przychod";
   return "niejednoznaczne";
 }
@@ -116,6 +118,13 @@ export interface BankKPI {
   count: number;
 }
 
+export function computeFamilyTransfers(rows: any[]): { wplywy: number; wyplywy: number; bilans: number } {
+  const familyRows = rows.filter(isFamilyTransfer);
+  const wplywy = familyRows.filter((r) => r.kierunek === "przychód").reduce((s, r) => s + Math.abs(r.kwota || 0), 0);
+  const wyplywy = familyRows.filter((r) => r.kierunek === "wydatek").reduce((s, r) => s + Math.abs(r.kwota || 0), 0);
+  return { wplywy, wyplywy, bilans: wplywy - wyplywy };
+}
+
 export function computeBankKPI(rows: BankTransaction[]): BankKPI {
   const payroll = rows.filter(isPayroll).reduce((s, r) => s + r.kwota, 0);
   const incomeAll = rows.filter(isRealIncome).reduce((s, r) => s + r.kwota, 0);
@@ -124,11 +133,7 @@ export function computeBankKPI(rows: BankTransaction[]): BankKPI {
   const smartSaverIn = rows
     .filter((r) => (r.isSmartSaver || r.kategoria === "Smart Saver") && r.kierunek === "przychód")
     .reduce((s, r) => s + r.kwota, 0);
-  // Bilans transferów rodzinnych = wpływy minus wypływy (nie suma bezwzględna).
-  const familyTransfers = rows.filter(isFamilyTransfer).reduce(
-    (s, r) => s + (r.kierunek === "przychód" ? r.kwota : -r.kwota),
-    0
-  );
+  const familyTransfers = computeFamilyTransfers(rows).bilans;
 
   return { payroll, incomeAll, spendReal, smartSaverOut, smartSaverIn, familyTransfers, count: rows.length };
 }
@@ -194,7 +199,9 @@ export interface DashboardStats {
   liczbaWszystkichTransakcji: number;
   wydatki: number;
   przychody: number;
+  przychodyPozaplacowe: number;
   wynagrodzenie: number;
+  wplywyRazem: number;
   bilans: number;
   oszczędności: number;
   zadłużenie: number;
@@ -224,10 +231,12 @@ export function computeDashboardStats(
 
   const manualPrzychody = manualInMonth.filter((t) => t.kierunek === "przychód");
   const bankPrzychody = bankInMonth.filter(isRealIncome);
-  const przychody = sum(manualPrzychody) + sum(bankPrzychody);
+  const przychodyPozaplacowe = sum(manualPrzychody) + sum(bankPrzychody);
+  const przychody = przychodyPozaplacowe;
 
   const wynagrodzenie = sum(bankInMonth.filter(isPayroll));
-  const bilans = przychody - wydatki;
+  const wplywyRazem = przychodyPozaplacowe + wynagrodzenie;
+  const bilans = wplywyRazem - wydatki;
 
   const smartSaverOdłożone = sum(bankInMonth.filter(isSmartSaverOut));
   const manualOszczędności = manualInMonth.filter(
@@ -240,10 +249,7 @@ export function computeDashboardStats(
     0
   );
 
-  const transferyRodzinneBilans = bankInMonth.filter(isFamilyTransfer).reduce(
-    (s, r) => s + (r.kierunek === "przychód" ? r.kwota : -r.kwota),
-    0
-  );
+  const transferyRodzinneBilans = computeFamilyTransfers(bankInMonth.filter(isFamilyTransfer)).bilans;
 
   const catMap = new Map<string, { kwota: number; liczba: number }>();
   [...manualWydatki, ...bankWydatki].forEach((t) => {
@@ -255,7 +261,7 @@ export function computeDashboardStats(
     .sort((a, b) => b.kwota - a.kwota);
 
   const srcMap = new Map<string, { kwota: number; liczba: number }>();
-  [...manualPrzychody, ...bankPrzychody].forEach((t) => {
+  [...manualPrzychody, ...bankPrzychody, ...bankInMonth.filter(isPayroll)].forEach((t) => {
     const key = t.sprzedawca || t.kategoria || "Nieznany";
     const c = srcMap.get(key) || { kwota: 0, liczba: 0 };
     srcMap.set(key, { kwota: c.kwota + t.kwota, liczba: c.liczba + 1 });
@@ -280,7 +286,7 @@ export function computeDashboardStats(
     .map((mk) => {
       const b = bankTransactions.filter((t) => t.data.slice(0, 7) === mk);
       const man = manualTransactions.filter((t) => t.data.slice(0, 7) === mk);
-      const inc = sum(man.filter((t) => t.kierunek === "przychód")) + sum(b.filter(isRealIncome));
+      const inc = sum(man.filter((t) => t.kierunek === "przychód")) + sum(b.filter(isRealIncome)) + sum(b.filter(isPayroll));
       const exp = sum(man.filter((t) => t.kierunek === "wydatek")) + sum(b.filter(isRealExpense));
       return { miesiąc: mk, przychody: inc, wydatki: exp, bilans: inc - exp };
     });
@@ -291,7 +297,9 @@ export function computeDashboardStats(
     liczbaWszystkichTransakcji: manualTransactions.length + bankTransactions.length,
     wydatki,
     przychody,
+    przychodyPozaplacowe,
     wynagrodzenie,
+    wplywyRazem,
     bilans,
     oszczędności,
     zadłużenie,

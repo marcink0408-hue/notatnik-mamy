@@ -20,8 +20,8 @@ import {
   isRealExpense,
   isRealIncome,
   isPayroll,
-  isFamilyTransfer,
   isAmbiguous,
+  computeFamilyTransfers,
 } from "@/lib/bankAggregates";
 
 export default function BankAudyt() {
@@ -84,13 +84,12 @@ export default function BankAudyt() {
   const realExpenses = bankTx.filter(isRealExpense);
   const realIncomes = bankTx.filter(isRealIncome);
   const payrolls = bankTx.filter(isPayroll);
-  const familyOps = bankTx.filter(isFamilyTransfer);
   const ambiguousOps = bankTx.filter(isAmbiguous);
 
   const sumRealExpenses = realExpenses.reduce((a, t) => a + Math.abs(t.kwota || 0), 0);
   const sumRealIncomes = realIncomes.reduce((a, t) => a + (t.kwota || 0), 0);
   const sumPayroll = payrolls.reduce((a, t) => a + (t.kwota || 0), 0);
-  const sumFamily = familyOps.reduce((a, t) => a + (t.kierunek === "przychód" ? t.kwota || 0 : -(t.kwota || 0)), 0);
+  const sumFamily = computeFamilyTransfers(bankTx).bilans;
 
   const issues = useMemo(() => {
     const list: string[] = [];
