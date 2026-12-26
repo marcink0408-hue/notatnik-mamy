@@ -9,26 +9,14 @@ import { SearchBar } from "@/components/SearchBar";
 import Sidebar from "@/components/layout/Sidebar";
 import MobileMenu from "@/components/layout/MobileMenu";
 import Dashboard from "@/pages/Dashboard";
-import Expenses from "@/pages/Expenses";
-import Receipts from "@/pages/Receipts";
-import Bills from "@/pages/Bills";
 import Incomes from "@/pages/Incomes";
 import Savings from "@/pages/Savings";
-import Debts from "@/pages/Debts";
-import UmowyKredyty from "@/pages/UmowyKredyty";
 import DocumentImport from "@/pages/DocumentImport";
 import Analysis from "@/pages/Analysis";
-import BankStatement from "@/pages/BankStatement";
 import Calendar from "@/pages/Calendar";
-import Settings from "@/pages/Settings";
 import Budget from "@/pages/Budget";
 import BudgetHistory from "@/pages/BudgetHistory";
-import Archive from "@/pages/Archive";
-import BankZestawienia from "@/pages/BankZestawienia";
 import BankTransferRodzinny from "@/pages/BankTransferRodzinny";
-import BankAudyt from "@/pages/BankAudyt";
-import BankReguly from "@/pages/BankReguly";
-import BankAuditDiagnostic from "@/pages/BankAuditDiagnostic";
 import { Button } from "@/components/ui/Button";
 import { RefreshCw } from "lucide-react";
 
@@ -114,27 +102,14 @@ function AppContent() {
             <DataProvider>
               <Routes>
                 <Route path="/" element={<ErrorBoundary><Dashboard /></ErrorBoundary>} />
-                <Route path="/wydatki" element={<ErrorBoundary><Expenses /></ErrorBoundary>} />
-                <Route path="/paragony" element={<ErrorBoundary><Receipts /></ErrorBoundary>} />
                 <Route path="/import" element={<ErrorBoundary><DocumentImport /></ErrorBoundary>} />
-                <Route path="/rachunki" element={<ErrorBoundary><Bills /></ErrorBoundary>} />
                 <Route path="/przychody" element={<ErrorBoundary><Incomes /></ErrorBoundary>} />
                 <Route path="/oszczednosci" element={<ErrorBoundary><Savings /></ErrorBoundary>} />
-                <Route path="/dlugi" element={<ErrorBoundary><Debts /></ErrorBoundary>} />
-                <Route path="/bank" element={<ErrorBoundary><BankStatement /></ErrorBoundary>} />
                 <Route path="/analiza" element={<ErrorBoundary><Analysis /></ErrorBoundary>} />
                 <Route path="/kalendarz" element={<ErrorBoundary><Calendar /></ErrorBoundary>} />
-                <Route path="/gwarancje" element={<ErrorBoundary><Archive /></ErrorBoundary>} />
-                <Route path="/umowy" element={<ErrorBoundary><UmowyKredyty /></ErrorBoundary>} />
-                <Route path="/ustawienia" element={<ErrorBoundary><Settings /></ErrorBoundary>} />
                 <Route path="/budzet" element={<ErrorBoundary><Budget /></ErrorBoundary>} />
                 <Route path="/budzet-historia" element={<ErrorBoundary><BudgetHistory /></ErrorBoundary>} />
-                <Route path="/archiwum" element={<ErrorBoundary><Archive /></ErrorBoundary>} />
-                <Route path="/zestawienia" element={<ErrorBoundary><BankZestawienia /></ErrorBoundary>} />
                 <Route path="/transfer-rodzinny" element={<ErrorBoundary><BankTransferRodzinny /></ErrorBoundary>} />
-                <Route path="/bank-audyt" element={<ErrorBoundary><BankAudyt /></ErrorBoundary>} />
-                <Route path="/bank-reguly" element={<ErrorBoundary><BankReguly /></ErrorBoundary>} />
-<Route path="/bank-audit-diagnostic" element={<ErrorBoundary><BankAuditDiagnostic /></ErrorBoundary>} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Routes>
             </DataProvider>

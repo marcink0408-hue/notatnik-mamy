@@ -6,6 +6,7 @@ import type {
   Transaction, RecurringTemplate, Obligation, Warranty, ReceiptItem, ProductAlias, TransactionStatus,
 } from "./types";
 import { formatPLN } from "@/utils/format";
+import { toLocalYMD } from "@/utils/date";
 
 const monthKey = (dateISO: string): string => dateISO.slice(0, 7); // YYYY-MM
 
@@ -21,7 +22,7 @@ function clampDay(day: number, year: number, month: number): number {
 
 function dayKeyFor(year: number, month: number, day: number): string {
   const d = new Date(year, month - 1, clampDay(day, year, month));
-  return d.toISOString().slice(0, 10);
+  return toLocalYMD(d);
 }
 
 // ---------- Rozwijanie szablonów cyklicznych ----------

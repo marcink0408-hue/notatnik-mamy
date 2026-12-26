@@ -1,7 +1,9 @@
 // Notatnik Mamy – Analiza (pages/Analysis.tsx).
 // Odczytuje dane wyłącznie ze wspólnego magazynu (useStore / @/lib/store).
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
+import PodzialWyciagu from "@/components/PodzialWyciagu";
+import { todayYMD } from "@/utils/date";
 import { useStore } from "@/lib/store";
 import { formatPLN } from "@/utils/format";
 import { Card } from "@/components/ui/Card";
@@ -18,7 +20,7 @@ export default function Analysis() {
   const documents = data.documents || [];
   const allTransactions = [...getIncomes(manualTransactions, bankTransactions, documents), ...getExpenses(manualTransactions, bankTransactions, documents)];
   const safeTransactions = Array.isArray(allTransactions) ? allTransactions : [];
-  const m = new Date().toISOString().slice(0, 7);
+  const [m, setMonth] = useState(todayYMD().slice(0, 7));
   const me = safeTransactions.filter((e) => e.kierunek === "wydatek" && e.data.startsWith(m));
   const mi = safeTransactions.filter((i) => i.kierunek === "przychód" && i.data.startsWith(m));
   const te = me.reduce((a, e) => a + e.kwota, 0);
@@ -79,7 +81,7 @@ export default function Analysis() {
         nazwa,
         kwota,
         liczba,
-        rekomendacja: `Rozważ ograniczenie wydatków w kategorii ${nazwa} (${formatPLN(kwota)} w tym miesiącu).`,
+        rekomendacja: `Rozważ ograniczenie wydatków w kategorii ${nazwa} (${formatPLN(kwota)}  w wybranym miesiącu).`,
       });
     });
     produktyNajdroższe.slice(0, 5).forEach((p) => {
@@ -103,13 +105,15 @@ export default function Analysis() {
         </div>
       </div>
 
+      <input type="month" value={m} onChange={(e) => e.target.value && setMonth(e.target.value)} className="bg-[#141414] border border-[#2a2a2a] rounded-lg px-3 py-2" />
+
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         <div className="rounded-2xl border border-[#2a2a2a] bg-[#141414] p-6 text-center">
-          <div className="text-xs font-bold text-[#ef4444] uppercase">Wydatki ten miesiąc</div>
+          <div className="text-xs font-bold text-[#ef4444] uppercase">Wydatki w miesiącu</div>
           <div className="text-3xl font-bold text-[#eaeaea]">{formatPLN(te)}</div>
         </div>
         <div className="rounded-2xl border border-[#2a2a2a] bg-[#141414] p-6 text-center">
-          <div className="text-xs font-bold text-[#22c55e] uppercase">Przychody ten miesiąc</div>
+          <div className="text-xs font-bold text-[#22c55e] uppercase">Przychody w miesiącu</div>
           <div className="text-3xl font-bold text-[#eaeaea]">{formatPLN(ti)}</div>
         </div>
         <div className="rounded-2xl border border-[#2a2a2a] bg-[#141414] p-6 text-center">
@@ -393,6 +397,7 @@ export default function Analysis() {
           </Card>
         );
       })()}
+      <PodzialWyciagu month={m} />
     </div>
   );
 }

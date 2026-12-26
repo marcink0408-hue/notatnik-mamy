@@ -84,16 +84,6 @@ export default function Sidebar({
               <span>{item.label}</span>
             </NavLink>
           ))}
-          <div className="mt-6 pt-4 border-t border-[#2a2a2a]">
-            <NavLink
-              to="/ustawienia"
-              onClick={onClose}
-              className="flex items-center gap-3 px-4 py-3 rounded-xl font-bold text-sm text-[#8a8a8a] hover:text-white hover:bg-[#141414]"
-            >
-              <Save size={20} />
-              <span>Ustawienia</span>
-            </NavLink>
-          </div>
         </nav>
       </aside>
     </>

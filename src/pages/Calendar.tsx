@@ -4,6 +4,7 @@
 
 import { useMemo } from "react";
 import { useStore } from "@/lib/store";
+import { toLocalYMD } from "@/utils/date";
 import { formatPLN, formatDatePL } from "@/utils/format";
 import { Card } from "@/components/ui/Card";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -18,7 +19,7 @@ export default function Calendar() {
   const transactions = data.transactions || [];
 
   const today = new Date();
-  const todayStr = today.toISOString().slice(0, 10);
+  const todayStr = toLocalYMD(today);
 
   // Wszystkie nadchodzące terminy
   const upcoming = useMemo(() => {
@@ -29,10 +30,10 @@ export default function Calendar() {
       if (!t.aktywny) return;
       for (let i = 0; i < 6; i++) {
         const d = new Date(today.getFullYear(), today.getMonth() + i, t.dzieńPłatności);
-        if (d >= today) {
+        if (toLocalYMD(d) >= toLocalYMD(today)) {
           items.push({
             nazwa: t.nazwa,
-            data: d.toISOString().slice(0, 10),
+            data: toLocalYMD(d),
             kwota: t.kwota,
             typ: "rachunek",
             opis: t.sprzedawca,
@@ -45,13 +46,13 @@ export default function Calendar() {
     // Raty (obligations harmonogram)
     obligations.forEach((o) => {
       o.harmonogram?.forEach((inst: any) => {
-        if (inst.status !== "zapłacona" && inst.data >= todayStr) {
+        if (inst.status !== "zapłacona") {
           items.push({
-            nazwa: o.nazwa + " – rata " + inst.numer,
+            nazwa: o.liczbaRat > 1 ? o.nazwa + " – rata " + inst.numer : o.nazwa,
             data: inst.data,
             kwota: inst.kwota,
             typ: "rata",
-            opis: inst.status === "zaległa" ? "Zaległa" : "Oczekuje",
+            opis: inst.data < todayStr ? "Po terminie – oznacz w Imporcie" : "Oczekuje",
           });
         }
       });
@@ -93,7 +94,7 @@ export default function Calendar() {
   }, [upcoming]);
 
   const overdue = upcoming.filter((u) => u.data < todayStr);
-  const upcoming7 = upcoming.filter((u) => u.data >= todayStr && u.data <= new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
+  const upcoming7 = upcoming.filter((u) => u.data >= todayStr && u.data <= toLocalYMD(new Date(today.getTime() + 7 * 24 * 60 * 60 * 1000)));
 
   return (
     <div className="space-y-6">

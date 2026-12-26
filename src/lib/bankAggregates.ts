@@ -124,6 +124,10 @@ export function mergeTransactions(
 
   const merged: any[] = [...bank.map((b) => ({ ...b, _source: "bank" as const }))];
 
+  // Import CSV wykonany kiedyś w Notatniku to kopia wyciągu: nie liczymy go drugi raz.
+  const bankDates = bank.map((b) => String(b.data || "")).filter(Boolean).sort();
+  const covered = (d: string) => bankDates.length > 0 && d >= bankDates[0] && d <= bankDates[bankDates.length - 1];
+
   for (const m of manual) {
     const mKey = String(m.id || "");
     let skip = false;
@@ -153,6 +157,8 @@ export function mergeTransactions(
         }
       }
     }
+
+    if (!skip && (m.źródło === "bank" || m.signature || m.sourceSignature) && covered(String(m.data || ""))) skip = true;
 
     if (skip) {
       skippedManual.push(m);
@@ -369,7 +375,9 @@ export function computeDashboardStats(
   const oszczędności = smartSaverOdłożone + sum(manualOszczędności);
 
   const zadłużenie = (obligations || []).reduce(
-    (a, o) => a + (o.pozostałeRat || o.saldo || 0),
+    (a, o) => a + (o.harmonogram?.length
+      ? o.harmonogram.filter((i: any) => i.status !== "zapłacona").reduce((s: number, i: any) => s + (Number(i.kwota) || 0), 0)
+      : o.saldo || 0),
     0
   );
 
@@ -395,8 +403,7 @@ export function computeDashboardStats(
     .map(([nazwa, v]) => ({ nazwa, kwota: v.kwota, liczba: v.liczba }))
     .sort((a, b) => b.kwota - a.kwota);
 
-  const najnowsze = [...manualTransactions, ...bankTransactions]
-    .filter((t) => t.status !== "do_uzupelnienia" || !t.status)
+  const najnowsze = [...getIncomes(manualTransactions, bankTransactions, documents), ...getExpenses(manualTransactions, bankTransactions, documents)]
     .sort((a, b) => String(b.data || "").localeCompare(String(a.data || "")))
     .slice(0, 8);
 
@@ -411,8 +418,8 @@ export function computeDashboardStats(
     .map((mk) => {
       const b = bankTransactions.filter((t) => t.data.slice(0, 7) === mk);
       const man = manualTransactions.filter((t) => t.data.slice(0, 7) === mk);
-      const inc = sum(man.filter((t) => t.kierunek === "przychód")) + sum(b.filter(isRealIncome)) + sum(b.filter(isPayroll));
-      const exp = sum(man.filter((t) => t.kierunek === "wydatek")) + sum(b.filter(isRealExpense));
+      const inc = sum(getIncomes(man, b, documents));
+      const exp = sum(getExpenses(man, b, documents));
       return { miesiąc: mk, przychody: inc, wydatki: exp, bilans: inc - exp };
     });
 

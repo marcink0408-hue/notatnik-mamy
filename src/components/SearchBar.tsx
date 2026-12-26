@@ -37,7 +37,7 @@ export function SearchBar() {
       }
       if (e.key === "Escape") setOpen(false);
       if (e.key === "Enter" && results.length > 0) {
-        navigate(`/${results[0].typ === "transakcja" ? "wydatki" : results[0].typ === "dokument" ? "paragony" : results[0].typ === "obligation" ? "dlugi" : "analiza"}`);
+        navigate(results[0].typ === "dokument" ? "/import" : "/analiza");
         setOpen(false);
       }
     },

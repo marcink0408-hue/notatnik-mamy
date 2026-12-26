@@ -25,7 +25,9 @@ import {
 } from "@/lib/ocr";
 import type { ParserResult } from "@/lib/parsers/base";
 import { persistDocument } from "@/lib/persistDocument";
-import { parseAmountPL } from "@/utils/format";
+import { parseAmountPL, parseDateToISO } from "@/utils/format";
+import ReczneDodawanie from "@/components/ReczneDodawanie";
+import MojeDokumenty from "@/components/MojeDokumenty";
 
 export interface PendingDocument {
   index: number;
@@ -47,13 +49,13 @@ import type { ProductAlias } from "@/lib/types";
 import { Scan, AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
 
 const RECOGNIZE_SECTIONS: Record<ImportDocumentType, { path: string; label: string }> = {
-  "Paragon sklepowy": { path: "/paragony", label: "Paragony i dokumenty" },
-  "Faktura/rachunek": { path: "/rachunki", label: "Rachunki" },
+  "Paragon sklepowy": { path: "/import", label: "Moje dokumenty" },
+  "Faktura/rachunek": { path: "/import", label: "Moje dokumenty" },
   "Pasek wypłaty": { path: "/przychody", label: "Przychody" },
-  "Gwarancja/dowód zakupu": { path: "/paragony?tab=documents", label: "Paragony i dokumenty" },
-  "Umowa": { path: "/paragony?tab=documents", label: "Paragony i dokumenty" },
-  "Kredyt/harmonogram rat": { path: "/dlugi", label: "Długi" },
-  "Zakup internetowy": { path: "/paragony?tab=documents", label: "Paragony i dokumenty" },
+  "Gwarancja/dowód zakupu": { path: "/import", label: "Moje dokumenty" },
+  "Umowa": { path: "/import", label: "Moje dokumenty" },
+  "Kredyt/harmonogram rat": { path: "/kalendarz", label: "Kalendarz" },
+  "Zakup internetowy": { path: "/import", label: "Moje dokumenty" },
 };
 
 const PARSERS: Record<ImportDocumentType, (text: string) => ReturnType<typeof parseReceiptDocument>> = {
@@ -326,20 +328,13 @@ export default function DocumentImport() {
       const płatność = pola.płatność?.value;
       const items = pola.items?.value || [];
 
-      let dateYmd = "";
-      let rok = 0;
-      let miesiąc = 0;
-      if (dataWartosc) {
-        const parsed = new Date(dataWartosc);
-        if (!isNaN(parsed.getTime())) {
-          dateYmd = parsed.toISOString().slice(0, 10);
-          rok = parsed.getFullYear();
-          miesiąc = parsed.getMonth() + 1;
-        }
-      }
+      // Najpierw format RRRR-MM-DD, potem DD.MM.RRRR.
+      const dateYmd = /^\d{4}-\d{2}-\d{2}/.test(dataWartosc) ? dataWartosc.slice(0, 10) : parseDateToISO(dataWartosc) || "";
+      const rok = Number(dateYmd.slice(0, 4)) || 0;
+      const miesiąc = Number(dateYmd.slice(5, 7)) || 0;
 
       const total = suma != null ? parseAmountPL(String(suma)) : 0;
-      const status = dataWartosc && suma ? "potwierdzony" : "do_uzupełnienia";
+      const status = dateYmd && total ? "potwierdzony" : "do_uzupełnienia";
 
       const rekord = {
         typ: docType,
@@ -349,6 +344,7 @@ export default function DocumentImport() {
         rok,
         miesiąc,
         polaRozpoznane: {
+          ...Object.fromEntries(Object.entries(pola).map(([k, v]: any) => [k, v?.value ?? null])),
           date: dateYmd,
           total,
           nip,
@@ -481,6 +477,9 @@ export default function DocumentImport() {
           )}
         </div>
       </Card>
+
+      <ReczneDodawanie />
+      <MojeDokumenty />
 
       {lastSaved && (
         <div className="p-4 rounded-xl border border-[#22c55e]/30 bg-[#1f2a1f]/30 flex items-center justify-between">
