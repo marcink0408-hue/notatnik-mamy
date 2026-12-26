@@ -1,0 +1,765 @@
+diff --git a/src/app/App.tsx b/src/app/App.tsx
+index 145a54e..d34d536 100644
+--- a/src/app/App.tsx
++++ b/src/app/App.tsx
+@@ -1,164 +1,65 @@
+-import { useState, useEffect, useCallback } from "react";
+-import { HashRouter, Routes, Route, Navigate } from "react-router-dom";
+-import { DataProvider } from "@/data/DataContext";
++import { useEffect, useMemo, useState } from "react";
++import { HashRouter, Routes, Route, Navigate, NavLink } from "react-router-dom";
+ import { StoreProvider, useStore } from "@/lib/store";
++import { subscribeSyncMetadata } from "@/lib/bankData";
+ import { ErrorBoundary } from "@/components/ErrorBoundary";
+-import { StorageBanner } from "@/components/StorageBanner";
+ import { Toast } from "@/components/Toast";
+-import { SearchBar } from "@/components/SearchBar";
+-import Sidebar from "@/components/layout/Sidebar";
+-import MobileMenu from "@/components/layout/MobileMenu";
+-import Dashboard from "@/pages/Dashboard";
+-import Expenses from "@/pages/Expenses";
+-import Receipts from "@/pages/Receipts";
+-import Bills from "@/pages/Bills";
+-import Incomes from "@/pages/Incomes";
+-import Savings from "@/pages/Savings";
+-import Debts from "@/pages/Debts";
+-import UmowyKredyty from "@/pages/UmowyKredyty";
+-import DocumentImport from "@/pages/DocumentImport";
+-import Analysis from "@/pages/Analysis";
+-import BankStatement from "@/pages/BankStatement";
+-import Calendar from "@/pages/Calendar";
+-import Settings from "@/pages/Settings";
+-import Budget from "@/pages/Budget";
+-import BudgetHistory from "@/pages/BudgetHistory";
+-import Archive from "@/pages/Archive";
+-import BankZestawienia from "@/pages/BankZestawienia";
+-import BankTransferRodzinny from "@/pages/BankTransferRodzinny";
+-import BankAudyt from "@/pages/BankAudyt";
+-import BankReguly from "@/pages/BankReguly";
+-import BankAuditDiagnostic from "@/pages/BankAuditDiagnostic";
+-import { Button } from "@/components/ui/Button";
+-import { RefreshCw } from "lucide-react";
++import { forecast, ymd, Balance } from "@/v2/logic";
++import Start from "@/v2/Start";
++import Payments from "@/v2/Payments";
++import Meters from "@/v2/Meters";
++import Add from "@/v2/Add";
++import History from "@/v2/History";
++
++const SKIP_KEY = "notatnik.skippedAccounts";
++const TABS = [["/", "Start"], ["/platnosci", "Płatności"], ["/liczniki", "Liczniki"], ["/dodaj", "Dodaj"], ["/historia", "Historia"]];
+ 
+ export default function App() {
+-  return (
+-    <StoreProvider>
+-      <AppContent />
+-    </StoreProvider>
+-  );
++  return (<StoreProvider><Content /></StoreProvider>);
+ }
+ 
+-function AppContent() {
+-  const [syncOpen, setSyncOpen] = useState(false);
+-  const [syncing, setSyncing] = useState(false);
+-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+-
+-  const { exportAll, importAll } = useStore();
+-
+-  useEffect(() => {
+-    const handleSync = () => {
+-      setSyncOpen(true);
+-    };
+-    window.addEventListener("notatnik:sync-requested", handleSync);
+-    return () => window.removeEventListener("notatnik:sync-requested", handleSync);
+-  }, []);
+-
+-  const handleSyncConfirm = useCallback(async () => {
+-    setSyncing(true);
+-    try {
+-      const data = await exportAll();
+-      const result = await importAll(data, true);
+-      if (result.valid) {
+-        setSyncOpen(false);
+-        window.location.reload();
+-      } else {
+-        window.alert(result.errors?.join("\n") || "Nie udało się zsynchronizować danych.");
+-      }
+-    } catch (error: any) {
+-      window.alert(error?.message || "Synchronizacja nie powiodła się. Dane nie zostały potwierdzone.");
+-    } finally {
+-      setSyncing(false);
+-    }
+-  }, [exportAll, importAll]);
+-
+-  const handleSyncCancel = useCallback(() => {
+-    setSyncOpen(false);
+-  }, []);
++function Content() {
++  const { data, bankTransactions, loading, bankLoading } = useStore();
++  const [balances, setBalances] = useState<Balance[]>([]);
++  const [skipped, setSkipped] = useState<string[]>(() => {
++    try { return JSON.parse(localStorage.getItem(SKIP_KEY) || "[]"); } catch { return []; }
++  });
++  useEffect(() => subscribeSyncMetadata((m: any) => setBalances(Object.values(m?.balances || {}) as Balance[])), []);
++  const toggle = (account: string) => {
++    const next = skipped.includes(account) ? skipped.filter((a) => a !== account) : [...skipped, account];
++    setSkipped(next);
++    try { localStorage.setItem(SKIP_KEY, JSON.stringify(next)); } catch { /* bez pamięci przeglądarki */ }
++  };
++  const f = useMemo(() => forecast({
++    bank: bankTransactions, manual: data.transactions, templates: data.templates, obligations: data.obligations,
++    balances, skippedAccounts: skipped, today: ymd(new Date()),
++  }), [bankTransactions, data.transactions, data.templates, data.obligations, balances, skipped]);
+ 
+   return (
+     <HashRouter>
+-      <div className="min-h-screen bg-[#0a0a0a] text-[#eaeaea] flex flex-col">
+-        <StorageBanner />
++      <div className="min-h-screen bg-[#0a0a0a] text-[#eaeaea]">
+         <Toast />
+-
+-        <header className="sticky top-0 z-30 bg-[#0a0a0a]/95 backdrop-blur-md border-b border-[#2a2a2a]">
+-          <div className="flex items-center justify-between px-6 py-3">
+-            <div className="flex items-center gap-3">
+-              <button
+-                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+-                className="p-2.5 rounded-lg text-[#eaeaea] hover:bg-[#1e1e1e] md:hidden"
+-                aria-label="Menu"
+-              >
+-                {mobileMenuOpen ? <span className="text-xl">✕</span> : <span className="text-xl">☰</span>}
+-              </button>
+-              <div className="w-8 h-8 rounded bg-[#e61e1e] flex items-center justify-center flex-shrink-0">
+-                <span className="text-white font-bold text-xs">N</span>
+-              </div>
+-              <div>
+-                <h1 className="font-black text-[#eaeaea] text-lg tracking-tight">NOTATNIK</h1>
+-                <p className="text-[10px] text-[#8a8a8a] font-bold uppercase">Domowy panel finansowy</p>
+-              </div>
+-            </div>
+-          </div>
+-        </header>
+-
+-        <div className="flex flex-1 overflow-hidden min-h-0">
+-          <aside className="hidden md:flex flex-shrink-0 border-r border-[#2a2a2a] w-64 bg-[#0a0a0a]">
+-            <Sidebar isOpen={true} onClose={() => {}} disableBackdrop={true} />
+-          </aside>
+-          <main className="flex-1 overflow-y-auto p-4 min-h-0">
+-            <MobileMenu />
+-            <SearchBar />
+-            <DataProvider>
++        <nav className="sticky top-0 z-30 flex overflow-x-auto bg-[#0a0a0a] border-b border-[#2a2a2a]">
++          {TABS.map(([to, label]) => (
++            <NavLink key={to} to={to} end className={({ isActive }) =>
++              `px-4 py-3 font-bold whitespace-nowrap ${isActive ? "text-white border-b-2 border-[#e61e1e]" : "text-[#8a8a8a]"}`}>{label}</NavLink>
++          ))}
++        </nav>
++        <main className="max-w-3xl mx-auto p-4 space-y-4">
++          {loading || bankLoading ? <p className="text-[#8a8a8a]">Wczytywanie danych…</p> : (
++            <ErrorBoundary>
+               <Routes>
+-                <Route path="/" element={<ErrorBoundary><Dashboard /></ErrorBoundary>} />
+-                <Route path="/wydatki" element={<ErrorBoundary><Expenses /></ErrorBoundary>} />
+-                <Route path="/paragony" element={<ErrorBoundary><Receipts /></ErrorBoundary>} />
+-                <Route path="/import" element={<ErrorBoundary><DocumentImport /></ErrorBoundary>} />
+-                <Route path="/rachunki" element={<ErrorBoundary><Bills /></ErrorBoundary>} />
+-                <Route path="/przychody" element={<ErrorBoundary><Incomes /></ErrorBoundary>} />
+-                <Route path="/oszczednosci" element={<ErrorBoundary><Savings /></ErrorBoundary>} />
+-                <Route path="/dlugi" element={<ErrorBoundary><Debts /></ErrorBoundary>} />
+-                <Route path="/bank" element={<ErrorBoundary><BankStatement /></ErrorBoundary>} />
+-                <Route path="/analiza" element={<ErrorBoundary><Analysis /></ErrorBoundary>} />
+-                <Route path="/kalendarz" element={<ErrorBoundary><Calendar /></ErrorBoundary>} />
+-                <Route path="/gwarancje" element={<ErrorBoundary><Archive /></ErrorBoundary>} />
+-                <Route path="/umowy" element={<ErrorBoundary><UmowyKredyty /></ErrorBoundary>} />
+-                <Route path="/ustawienia" element={<ErrorBoundary><Settings /></ErrorBoundary>} />
+-                <Route path="/budzet" element={<ErrorBoundary><Budget /></ErrorBoundary>} />
+-                <Route path="/budzet-historia" element={<ErrorBoundary><BudgetHistory /></ErrorBoundary>} />
+-                <Route path="/archiwum" element={<ErrorBoundary><Archive /></ErrorBoundary>} />
+-                <Route path="/zestawienia" element={<ErrorBoundary><BankZestawienia /></ErrorBoundary>} />
+-                <Route path="/transfer-rodzinny" element={<ErrorBoundary><BankTransferRodzinny /></ErrorBoundary>} />
+-                <Route path="/bank-audyt" element={<ErrorBoundary><BankAudyt /></ErrorBoundary>} />
+-                <Route path="/bank-reguly" element={<ErrorBoundary><BankReguly /></ErrorBoundary>} />
+-<Route path="/bank-audit-diagnostic" element={<ErrorBoundary><BankAuditDiagnostic /></ErrorBoundary>} />
++                <Route path="/" element={<Start f={f} balances={balances} skipped={skipped} toggle={toggle} />} />
++                <Route path="/platnosci" element={<Payments f={f} />} />
++                <Route path="/liczniki" element={<Meters />} />
++                <Route path="/dodaj" element={<Add />} />
++                <Route path="/historia" element={<History />} />
+                 <Route path="*" element={<Navigate to="/" replace />} />
+               </Routes>
+-            </DataProvider>
+-          </main>
+-        </div>
+-
+-        {syncOpen && (
+-          <div className="fixed inset-0 z-50 flex items-center justify-center">
+-            <div className="fixed inset-0 bg-black/70" onClick={syncing ? undefined : handleSyncCancel} />
+-            <div role="dialog" aria-modal="true" className="relative z-10 bg-[#1a1a1a] border border-[#2a2a2a] rounded-xl p-6 max-w-lg w-[calc(100%-2rem)] shadow-2xl">
+-              <h3 className="text-[#eaeaea] font-bold text-lg mb-2">Synchronizacja danych</h3>
+-              <p className="text-[#8a8a8a] text-sm mb-4">
+-                Eksportuj dane lokalne i zsynchronizuj z bazą online. Operacja nadpisze dane online.
+-              </p>
+-              <div className="flex justify-end gap-2">
+-                <Button variant="ghost" onClick={handleSyncCancel} disabled={syncing}>Anuluj</Button>
+-                <Button variant="primary" onClick={handleSyncConfirm} disabled={syncing}>
+-                  {syncing ? <RefreshCw size={14} className="animate-spin" /> : <RefreshCw size={14} />} Synchronizuj
+-                </Button>
+-              </div>
+-            </div>
+-          </div>
+-        )}
++            </ErrorBoundary>
++          )}
++        </main>
+       </div>
+     </HashRouter>
+   );
+-}
+\ No newline at end of file
++}
+diff --git a/src/lib/bankData.ts b/src/lib/bankData.ts
+index 5a34235..0ae1e92 100644
+--- a/src/lib/bankData.ts
++++ b/src/lib/bankData.ts
+@@ -260,6 +260,7 @@ export function bankTransactionToNotatnikTransaction(bt: BankTransaction, id?: s
+     // Oryginalna sygnatura z ZESTAWIENIA zachowana jako pole danych – nie jest kluczem Firebase
+     sourceSignature: bt.signature,
+     bank: bt.bank || "",
++    account: (bt as any).account || "",
+     data: bt.dateISO ? bt.dateISO.slice(0, 10) : (bt.date || ""),
+     kwota: Math.abs(bt.amount || 0),
+     kierunek: (bt.amount || 0) < 0 ? "wydatek" : "przychód",
+diff --git a/src/v2/Add.tsx b/src/v2/Add.tsx
+new file mode 100644
+index 0000000..45393a0
+--- /dev/null
++++ b/src/v2/Add.tsx
+@@ -0,0 +1,61 @@
++import { useState } from "react";
++import { useStore } from "@/lib/store";
++import { Card, input, primary } from "./ui";
++import { Draft, parseText, installments, vendorFrom, ymd } from "./logic";
++
++type Row = Draft & { vendor: string };
++export default function Add() {
++  const { add } = useStore();
++  const [text, setText] = useState("");
++  const [rows, setRows] = useState<Row[]>([]);
++  const [info, setInfo] = useState("");
++  const [busy, setBusy] = useState(false);
++  const patch = (i: number, p: Partial<Row>) => setRows(rows.map((r, n) => (n === i ? { ...r, ...p } : r)));
++  const read = () => { setRows(parseText(text, ymd(new Date())).map((d) => ({ ...d, vendor: vendorFrom(d.name) }))); setInfo(""); };
++  const save = async () => {
++    if (rows.some((r) => !(r.amount > 0) || !r.date)) { setInfo("Uzupełnij kwotę i datę w każdej pozycji."); return; }
++    setBusy(true);
++    let done = 0;
++    try {
++      for (const r of rows) {
++        if (r.type === "gotówka") {
++          await add("transactions", { data: r.date, kwota: r.amount, kierunek: "wydatek", kategoria: "Gotówka", sprzedawca: r.name, kanal: "stacjonarny", status: "potwierdzony" } as any);
++        } else if (r.type === "kredyt") {
++          await add("obligations", { nazwa: r.name, sprzedawca: r.vendor, typ: "kredyt", kwotaRaty: r.amount, liczbaRat: r.count, ["pozostałeRat"]: r.count,
++            saldo: r.amount * r.count, ["dataKońca"]: installments(r)[r.count - 1]?.data, harmonogram: installments(r) } as any);
++        } else {
++          await add("templates", { nazwa: r.name, sprzedawca: r.vendor, kwota: r.amount, okres: r.type === "stała" ? "miesiąc" : "raz",
++            termin: r.date, ["dzieńPłatności"]: +r.date.slice(8), aktywny: true } as any);
++        }
++        done++;
++      }
++      setRows([]); setText(""); setInfo(`Zapisano: ${done}.`);
++    } catch {
++      setRows(rows.slice(done)); setInfo(`Zapisano ${done}, pozostałe nie. Spróbuj ponownie.`);
++    } finally { setBusy(false); }
++  };
++  return (<>
++    <Card title="Wklej tekst">
++      <textarea className={`${input} h-40`} value={text} onChange={(e) => setText(e.target.value)}
++        placeholder={"Tauron faktura\nDo zapłaty: 234,56 zł\nTermin płatności: 15.01.2027\n\nOrange abonament 65,00 zł do 15 każdego miesiąca\n\nKredyt ING rata 850,00 zł, 24 rat, pierwsza 10.01.2027"} />
++      <p className="text-xs text-[#8a8a8a] my-2">Pozycje oddzielaj pustą linią. Przed zapisem sprawdź pola.</p>
++      <button className={primary} disabled={!text.trim()} onClick={read}>Rozpoznaj</button>
++      {info && <p className="mt-2 font-bold">{info}</p>}
++    </Card>
++    {rows.map((r, i) => (
++      <Card key={i}>
++        <div className="grid grid-cols-2 gap-2">
++          <label>Rodzaj<select className={input} value={r.type} onChange={(e) => patch(i, { type: e.target.value as Draft["type"], count: e.target.value === "kredyt" ? r.count || 12 : 0 })}>
++            <option value="faktura">faktura (jednorazowa)</option><option value="stała">opłata co miesiąc</option>
++            <option value="kredyt">kredyt / raty</option><option value="gotówka">wydatek gotówką</option></select></label>
++          <label>Nazwa<input className={input} value={r.name} onChange={(e) => patch(i, { name: e.target.value })} /></label>
++          <label>Kwota<input className={input} type="number" step="0.01" value={r.amount || ""} onChange={(e) => patch(i, { amount: +e.target.value })} /></label>
++          <label>{r.type === "gotówka" ? "Data" : "Termin (pierwszy)"}<input className={input} type="date" value={r.date} onChange={(e) => patch(i, { date: e.target.value })} /></label>
++          {r.type !== "gotówka" && <label>Nazwa odbiorcy w banku<input className={input} value={r.vendor} onChange={(e) => patch(i, { vendor: e.target.value })} /></label>}
++          {r.type === "kredyt" && <label>Liczba rat<input className={input} type="number" min="1" value={r.count} onChange={(e) => patch(i, { count: Math.max(1, +e.target.value) })} /></label>}
++        </div>
++      </Card>
++    ))}
++    {rows.length > 0 && <button className={primary} disabled={busy} onClick={save}>Zapisz ({rows.length})</button>}
++  </>);
++}
+diff --git a/src/v2/History.tsx b/src/v2/History.tsx
+new file mode 100644
+index 0000000..c826bb2
+--- /dev/null
++++ b/src/v2/History.tsx
+@@ -0,0 +1,61 @@
++import { useState } from "react";
++import { useStore } from "@/lib/store";
++import { isRealExpense, isPayroll, isRealIncome } from "@/lib/bankAggregates";
++import { Card, input, btn } from "./ui";
++import { addMonths, isImportedCopy, ymd, zl } from "./logic";
++
++const Bar = ({ value, max, color }: { value: number; max: number; color: string }) => (
++  <div className={`h-2 rounded ${color}`} style={{ width: `${max ? Math.max(1, (value / max) * 100) : 0}%` }} />
++);
++
++export default function History() {
++  const { data, bankTransactions, remove, exportAll } = useStore();
++  const now = ymd(new Date()).slice(0, 7);
++  const [month, setMonth] = useState(now);
++  const [q, setQ] = useState("");
++  const manual = data.transactions.filter((t: any) => !isImportedCopy(t) && t.status !== "do_uzupelnienia" && t.kierunek !== "przelew").map((t: any) => ({ ...t, manual: true }));
++  const bank: any[] = bankTransactions;
++  const expenses = [...bank.filter(isRealExpense), ...manual.filter((t: any) => t.kierunek === "wydatek")];
++  const incomes = [...bank.filter((t) => isRealIncome(t) || isPayroll(t)), ...manual.filter((t: any) => t.kierunek === "przychód")];
++  const total = (rows: any[], m: string) => rows.filter((r) => r.data.startsWith(m)).reduce((s, r) => s + r.kwota, 0);
++  const months = [5, 4, 3, 2, 1, 0].map((i) => addMonths(now, -i)).map((m) => ({ m, out: total(expenses, m), in: total(incomes, m) }));
++  const max = Math.max(...months.map((x) => Math.max(x.in, x.out)));
++  const cats = new Map<string, number>();
++  expenses.filter((r) => r.data.startsWith(month)).forEach((r) => cats.set(r.kategoria, (cats.get(r.kategoria) || 0) + r.kwota));
++  const top = [...cats].sort((a, b) => b[1] - a[1]);
++  const list = [...bank, ...manual].filter((r) => r.data.startsWith(month) && `${r.sprzedawca} ${r.opis} ${r.kategoria}`.toLowerCase().includes(q.toLowerCase()))
++    .sort((a, b) => b.data.localeCompare(a.data));
++  const backup = async () => {
++    const url = URL.createObjectURL(new Blob([JSON.stringify(await exportAll())], { type: "application/json" }));
++    const a = document.createElement("a");
++    a.href = url; a.download = `notatnik-kopia-${ymd(new Date())}.json`; a.click();
++    setTimeout(() => URL.revokeObjectURL(url), 1000);
++  };
++  return (<>
++    <Card title="Wpływy (zielone) i wydatki (czerwone)">
++      {months.map((x) => (
++        <button key={x.m} className="block w-full text-left mb-2" onClick={() => setMonth(x.m)}>
++          <span className={`text-xs ${x.m === month ? "font-black" : "text-[#8a8a8a]"}`}>{x.m} · {zl(x.in)} / {zl(x.out)}</span>
++          <Bar value={x.in} max={max} color="bg-green-600" /><Bar value={x.out} max={max} color="bg-red-600" />
++        </button>))}
++    </Card>
++    <Card title={`Na co poszło w ${month}`}>
++      {top.map(([c, v]) => (<div key={c} className="mb-2"><p className="text-sm">{c}: <b>{zl(v)}</b></p><Bar value={v} max={top[0][1]} color="bg-red-600" /></div>))}
++      {!top.length && <p className="text-[#8a8a8a]">Brak wydatków.</p>}
++    </Card>
++    <Card title="Transakcje">
++      <div className="flex gap-2 mb-2">
++        <input className={input} type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} />
++        <input className={input} placeholder="Szukaj" value={q} onChange={(e) => setQ(e.target.value)} />
++      </div>
++      {list.map((r: any) => (
++        <div key={(r.manual ? "m" : "b") + r.id} className="flex gap-2 py-1 border-b border-[#2a2a2a] text-sm">
++          <span className="text-[#8a8a8a]">{r.data.slice(5)}</span>
++          <span className="flex-1">{r.sprzedawca || r.opis} <span className="text-[#8a8a8a]">· {r.kategoria}</span></span>
++          <b className={r.kierunek === "przychód" ? "text-green-500" : ""}>{r.kierunek === "wydatek" ? "−" : "+"}{zl(r.kwota)}</b>
++          {r.manual && <button className="text-red-500" onClick={() => window.confirm("Usunąć wpis?") && remove("transactions", r.id)}>✕</button>}
++        </div>))}
++    </Card>
++    <button className={btn} onClick={backup}>Pobierz kopię danych (JSON)</button>
++  </>);
++}
+diff --git a/src/v2/Meters.tsx b/src/v2/Meters.tsx
+new file mode 100644
+index 0000000..ceeea97
+--- /dev/null
++++ b/src/v2/Meters.tsx
+@@ -0,0 +1,46 @@
++import { useState } from "react";
++import { useStore } from "@/lib/store";
++import { Card, input, primary, btn } from "./ui";
++import { MEDIA, mediaForecast, zl } from "./logic";
++
++type Kind = keyof typeof MEDIA;
++const LABEL: Record<string, string> = {
++  start: "Początek okresu", odczyt: "Data odczytu", koniec: "Koniec okresu", p1: "Licznik na początku (strefa 1)", c1: "Licznik teraz (strefa 1)",
++  p2: "Początek strefa 2", c2: "Teraz strefa 2", p3: "Początek strefa 3", c3: "Teraz strefa 3", s1: "Sprzedaż zł/kWh strefa 1", s2: "Sprzedaż strefa 2",
++  s3: "Sprzedaż strefa 3", d1: "Dystrybucja strefa 1", d2: "Dystrybucja strefa 2", d3: "Dystrybucja strefa 3", stale: "Opłaty stałe netto",
++  vat: "VAT %", wsp: "Współczynnik kWh/m³", paliwo: "Paliwo zł/kWh", dystr: "Dystrybucja zł/kWh", zaliczka: "Zaliczka m³", cena: "Cena zł/m³",
++};
++
++export default function Meters() {
++  const { data, add, update } = useStore();
++  const [kind, setKind] = useState<Kind>("prad");
++  const saved: any = data.templates.find((t: any) => t.licznik === kind);
++  const [edit, setEdit] = useState<Record<string, any>>({});
++  const values: Record<string, any> = { ...MEDIA[kind].fields, termin: "", odbiorca: "", ...(saved?.pola || {}), ...edit };
++  const r = mediaForecast(kind, values);
++  const amount = Math.max(0, Math.round(r.cost * 100) / 100);
++  const set = (k: string, v: string) => setEdit({ ...edit, [k]: v });
++  const save = async () => {
++    const record: any = { nazwa: `${MEDIA[kind].label} (prognoza)`, licznik: kind, pola: values, kwota: amount, okres: "raz",
++      sprzedawca: values.odbiorca, termin: values.termin, ["dzieńPłatności"]: +values.termin.slice(8), ["opłacone"]: {}, aktywny: true };
++    if (saved) await update("templates", saved.id, record); else await add("templates", record);
++    setEdit({});
++  };
++  return (<>
++    <div className="flex gap-2">{(Object.keys(MEDIA) as Kind[]).map((k) => (
++      <button key={k} className={k === kind ? primary : btn} onClick={() => { setKind(k); setEdit({}); }}>{MEDIA[k].label}</button>))}</div>
++    <Card>
++      <p className="text-2xl font-black">{kind === "woda" ? (r.cost > 0 ? `Dopłata ok. ${zl(r.cost)}` : `Nadpłata ok. ${zl(-r.cost)}`) : `Rachunek ok. ${zl(r.cost)}`}</p>
++      <p className="text-[#8a8a8a] text-sm">Prognozowane zużycie: {r.units.toFixed(1)} {r.unit}</p>
++    </Card>
++    <Card title="Odczyty i ceny">
++      <div className="grid grid-cols-2 gap-2 text-sm">
++        {Object.keys(MEDIA[kind].fields).map((k) => (
++          <label key={k}>{LABEL[k]}<input className={input} type={["start", "odczyt", "koniec"].includes(k) ? "date" : "text"} value={values[k]} onChange={(e) => set(k, e.target.value)} /></label>))}
++        <label>Termin płatności rachunku<input className={input} type="date" value={values.termin} onChange={(e) => set("termin", e.target.value)} /></label>
++        <label>Nazwa odbiorcy w banku<input className={input} value={values.odbiorca} onChange={(e) => set("odbiorca", e.target.value)} /></label>
++      </div>
++      <button className={`${primary} mt-3`} disabled={!values.termin} onClick={save}>Zapisz do płatności</button>
++    </Card>
++  </>);
++}
+diff --git a/src/v2/Payments.tsx b/src/v2/Payments.tsx
+new file mode 100644
+index 0000000..a1825a9
+--- /dev/null
++++ b/src/v2/Payments.tsx
+@@ -0,0 +1,32 @@
++import { useStore } from "@/lib/store";
++import { Card, ItemRow, btn } from "./ui";
++import { forecast, zl } from "./logic";
++
++export default function Payments({ f }: { f: ReturnType<typeof forecast> }) {
++  const { data, update, remove } = useStore();
++  const editAmount = async (t: any) => {
++    const v = window.prompt("Nowa kwota", String(t.kwota));
++    if (v !== null && +v.replace(",", ".") >= 0) await update("templates", t.id, { kwota: +v.replace(",", ".") } as any);
++  };
++  return (<>
++    <Card title={`Płatności ${f.month}`}>
++      {f.items.length ? f.items.map((i) => <ItemRow key={i.key} item={i} />) : <p className="text-[#8a8a8a]">Brak pozycji. Dodaj je w zakładce Dodaj.</p>}
++      <p className="mt-3">Do zapłaty razem: <b>{zl(f.unpaid)}</b></p>
++    </Card>
++    <Card title="Zapisane rachunki, umowy i kredyty">
++      {data.templates.map((t: any) => (
++        <div key={t.id} className="flex items-center gap-2 py-1">
++          <span className="flex-1">{t.nazwa} · {zl(+t.kwota || 0)} · {t.okres}{t.aktywny ? "" : " · nieśledzone"}</span>
++          <button className={btn} onClick={() => editAmount(t)}>Kwota</button>
++          <button className={btn} onClick={() => window.confirm("Usunąć?") && remove("templates", t.id)}>Usuń</button>
++        </div>
++      ))}
++      {data.obligations.map((o: any) => (
++        <div key={o.id} className="flex items-center gap-2 py-1">
++          <span className="flex-1">{o.nazwa} · rata {zl(+o.kwotaRaty || 0)} · zostało {(o.harmonogram || []).filter((i: any) => i.status !== "zapłacona").length} rat</span>
++          <button className={btn} onClick={() => window.confirm("Usunąć kredyt?") && remove("obligations", o.id)}>Usuń</button>
++        </div>
++      ))}
++    </Card>
++  </>);
++}
+diff --git a/src/v2/Start.tsx b/src/v2/Start.tsx
+new file mode 100644
+index 0000000..9dc5de9
+--- /dev/null
++++ b/src/v2/Start.tsx
+@@ -0,0 +1,40 @@
++import { Link } from "react-router-dom";
++import { Card, ItemRow } from "./ui";
++import { Balance, forecast, zl, ymd } from "./logic";
++
++type F = ReturnType<typeof forecast>;
++export default function Start({ f, balances, skipped, toggle }: { f: F; balances: Balance[]; skipped: string[]; toggle: (a: string) => void }) {
++  const week = ymd(new Date(Date.now() + 7 * 864e5));
++  const today = ymd(new Date());
++  const urgent = f.items.filter((i) => i.status === "po terminie" || i.status === "brak danych" || (i.status === "do zapłaty" && i.due <= week));
++  const stale = !f.dataTo || (Date.parse(today) - Date.parse(f.dataTo)) / 864e5 > 7;
++  const verdict = f.end === null ? ["text-[#8a8a8a]", "Brak sald kont. Wczytaj wyciąg w ZESTAWIENIACH."]
++    : f.end < 0 ? ["text-red-500", `Może zabraknąć ok. ${zl(-f.end)}`]
++    : f.end < 500 ? ["text-yellow-400", `Na styk: ok. ${zl(f.end)} na koniec miesiąca`]
++    : ["text-green-500", `Powinno starczyć: ok. ${zl(f.end)} na koniec miesiąca`];
++  return (<>
++    <Card>
++      <p className={`text-2xl font-black ${verdict[0]}`}>{verdict[1]}</p>
++      <p className="text-xs text-[#8a8a8a] mt-2">Dane z banku do: {f.dataTo || "brak"}. To szacunek na podstawie poprzednich miesięcy.</p>
++      {stale && <a className="text-sm font-bold text-yellow-400 underline" href="https://marcink0408-hue.github.io/ZESTAWIENIA/">Wgraj nowy wyciąg</a>}
++      {f.fewData && <p className="text-xs text-yellow-400">Mniej niż 3 pełne miesiące historii – prognoza niepewna.</p>}
++    </Card>
++    <Card title="Wymaga uwagi">
++      {urgent.length ? urgent.map((i) => <ItemRow key={i.key} item={i} />) : <p className="text-green-500">Nic pilnego w najbliższych 7 dniach.</p>}
++      <Link to="/platnosci" className="text-sm underline text-[#8a8a8a]">Wszystkie płatności</Link>
++    </Card>
++    <Card title="Ten miesiąc">
++      <p>Saldo wybranych kont: <b>{f.balanceNow === null ? "brak" : zl(f.balanceNow)}</b></p>
++      <p>Wydane: <b>{zl(f.spent)}</b> <span className="text-[#8a8a8a]">(typowo do tego dnia {zl(f.typicalSpent)})</span></p>
++      <details className="mt-2 text-sm text-[#8a8a8a]"><summary>Jak to policzono</summary>
++        <p>Saldo {f.balanceNow === null ? "–" : zl(f.balanceNow)} + oczekiwana wypłata {zl(f.expectedPay)} − niezapłacone {zl(f.unpaid)} + typowe pozostałe przepływy {zl(f.otherFlow)}</p>
++        {balances.map((b) => (
++          <label key={b.account} className="flex gap-2 mt-1">
++            <input type="checkbox" checked={!skipped.includes(b.account)} onChange={() => toggle(b.account)} />
++            {b.account}: {zl(b.balance)} ({b.date})
++          </label>
++        ))}
++      </details>
++    </Card>
++  </>);
++}
+diff --git a/src/v2/logic.ts b/src/v2/logic.ts
+new file mode 100644
+index 0000000..201d3fa
+--- /dev/null
++++ b/src/v2/logic.ts
+@@ -0,0 +1,208 @@
++// Czysta logika Notatnika: płatności miesiąca, prognoza, rozpoznawanie tekstu, liczniki.
++import { isRealExpense, isPayroll } from "@/lib/bankAggregates";
++
++export type Row = any;
++export type Status = "zapłacone" | "do zapłaty" | "po terminie" | "brak danych";
++export interface Item {
++  key: string; name: string; vendor: string; amount: number; due: string; status: Status;
++  source: "szablon" | "rata" | "wykryte"; id?: string; no?: number; month: string;
++}
++export interface Balance { account: string; balance: number; date: string }
++
++const pad = (n: number) => String(n).padStart(2, "0");
++export const ymd = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
++export const zl = (n: number) => n.toLocaleString("pl-PL", { style: "currency", currency: "PLN" });
++export const norm = (s: any) => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ł/g, "l").replace(/[^a-z0-9]+/g, " ").trim();
++export function addMonths(month: string, n: number) {
++  const [y, m] = month.split("-").map(Number);
++  const d = new Date(y, m - 1 + n, 1);
++  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
++}
++export function dueIn(month: string, day: number) {
++  const [y, m] = month.split("-").map(Number);
++  return `${month}-${pad(Math.min(Math.max(day || 1, 1), new Date(y, m, 0).getDate()))}`;
++}
++const median = (a: number[]) => {
++  if (!a.length) return 0;
++  const s = [...a].sort((x, y) => x - y), h = s.length >> 1;
++  return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2;
++};
++const sum = (a: Row[]) => a.reduce((s, r) => s + (r.kwota || 0), 0);
++const days = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(b)) / 864e5;
++export const isImportedCopy = (t: Row) => t["źródło"] === "bank" || !!t.signature || !!t.sourceSignature;
++
++// Kategorie codziennych zakupów nie są traktowane jako stałe rachunki.
++const NOT_BILLS = new Set(["Zakupy spożywcze", "Drogeria / Zdrowie", "Jedzenie na mieście", "Transport", "Gotówka", "Zakupy online", "Używki", "Spożywcza / gastronomia"]);
++
++export function detectRecurring(expenses: Row[], month: string) {
++  const months = [1, 2, 3, 4].map((i) => addMonths(month, -i));
++  const groups = new Map<string, Row[]>();
++  for (const r of expenses) {
++    const key = norm(r.sprzedawca);
++    if (!key || NOT_BILLS.has(r.kategoria) || !months.includes(r.data.slice(0, 7))) continue;
++    groups.set(key, [...(groups.get(key) || []), r]);
++  }
++  const out: { key: string; name: string; amount: number; day: number }[] = [];
++  groups.forEach((rows, key) => {
++    const per = months.map((m) => rows.filter((r) => r.data.startsWith(m))).filter((x) => x.length);
++    if (per.length < 3 || per.some((x) => x.length > 2)) return;
++    const totals = per.map(sum), mid = median(totals);
++    if (totals.some((t) => Math.abs(t - mid) > mid * 0.25)) return;
++    out.push({ key, name: rows[0].sprzedawca, amount: mid, day: Math.round(median(rows.map((r) => +r.data.slice(8, 10)))) });
++  });
++  return out;
++}
++
++export function forecast(input: {
++  bank: Row[]; manual: Row[]; templates: any[]; obligations: any[]; balances: Balance[]; skippedAccounts: string[]; today: string;
++}) {
++  const { bank, templates, obligations, today } = input;
++  const month = today.slice(0, 7);
++  const dataTo = bank.reduce((m, r) => (r.data > m ? r.data : m), "");
++  const history = [1, 2, 3, 4, 5, 6].map((i) => addMonths(month, -i)).filter((m) => bank.some((r) => r.data.startsWith(m)));
++  const outgoing = bank.filter((r) => r.kierunek === "wydatek");
++  const expenses = bank.filter(isRealExpense);
++  const items: Item[] = [];
++
++  for (const t of templates) {
++    if (!t.aktywny) continue;
++    const start: string = t.termin || "";
++    let due = "";
++    if (t.okres === "raz") {
++      if (start && (start.slice(0, 7) === month || (start < today && !t["opłacone"]?.[start.slice(0, 7)]))) due = start;
++    } else {
++      const step = t.okres === "rok" ? 12 : t.okres === "kwartał" ? 3 : 1;
++      const diff = start ? (+month.slice(0, 4) - +start.slice(0, 4)) * 12 + (+month.slice(5) - +start.slice(5, 7)) : 0;
++      if (diff >= 0 && diff % step === 0) due = dueIn(month, t["dzieńPłatności"]);
++    }
++    if (!due || (t.koniec && due > t.koniec)) continue;
++    const m = due.slice(0, 7);
++    items.push({ key: `t-${t.id}`, id: t.id, name: t.nazwa, vendor: t.sprzedawca || "", amount: +t.kwota || 0, due, month: m,
++      status: t["opłacone"]?.[m] ? "zapłacone" : "do zapłaty", source: "szablon" });
++  }
++  for (const o of obligations) {
++    for (const i of o.harmonogram || []) {
++      const m = i.data.slice(0, 7);
++      if (m > month || (m < month && i.status === "zapłacona")) continue;
++      items.push({ key: `o-${o.id}-${i.numer}`, id: o.id, no: i.numer, name: `${o.nazwa} – rata ${i.numer}`, vendor: o.sprzedawca || "",
++        amount: +i.kwota || 0, due: i.data, month: m, status: i.status === "zapłacona" ? "zapłacone" : "do zapłaty", source: "rata" });
++    }
++  }
++  const known = templates.map((t) => norm(t.sprzedawca || t.nazwa)).concat(obligations.map((o) => norm(o.sprzedawca || o.nazwa)));
++  const detected = detectRecurring(expenses, month);
++  for (const d of detected) {
++    if (known.some((k) => k && (d.key.includes(k) || k.includes(d.key)))) continue;
++    items.push({ key: `w-${d.key}`, name: d.name, vendor: d.name, amount: d.amount, due: dueIn(month, d.day), month, status: "do zapłaty", source: "wykryte" });
++  }
++
++  // Jeden przelew opłaca tylko jedną pozycję.
++  const used = new Set<Row>();
++  for (const it of [...items].sort((a, b) => a.due.localeCompare(b.due))) {
++    if (it.status !== "zapłacone") {
++      const v = norm(it.vendor);
++      const hit = outgoing.find((r) => {
++        const inWindow = r.data.startsWith(it.month) || days(r.data, it.due) <= 10 || (it.month < month && r.data > it.due);
++        if (used.has(r) || !inWindow) return false;
++        const diff = Math.abs(r.kwota - it.amount);
++        if (v) return norm(`${r.sprzedawca} ${r.opis}`).includes(v) && diff <= Math.max(10, it.amount * 0.25);
++        return diff <= 1 && days(r.data, it.due) <= 7;
++      });
++      if (hit) { used.add(hit); it.status = "zapłacone"; }
++      else if (it.due >= today) it.status = "do zapłaty";
++      else it.status = dataTo && Date.parse(dataTo) - Date.parse(it.due) >= 3 * 864e5 ? "po terminie" : "brak danych";
++    }
++  }
++  const visible = items.filter((i) => !(i.month < month && i.status === "zapłacone")).sort((a, b) => a.due.localeCompare(b.due));
++  const unpaid = visible.filter((i) => i.status !== "zapłacone").reduce((s, i) => s + i.amount, 0);
++
++  const payrollMonths = history.map((m) => sum(bank.filter((r) => r.data.startsWith(m) && isPayroll(r)))).filter((x) => x > 0);
++  const typicalPay = median(payrollMonths);
++  const gotPay = sum(bank.filter((r) => r.data.startsWith(month) && isPayroll(r)));
++  const expectedPay = gotPay >= typicalPay * 0.8 ? 0 : typicalPay - gotPay;
++
++  const skip = new Set(input.skippedAccounts);
++  const D = dataTo.startsWith(month) ? +dataTo.slice(8, 10) : 0;
++  const billKeys = new Set(visible.map((i) => norm(i.vendor)).filter(Boolean));
++  const otherFlow = median(history.map((m) => bank
++    .filter((r) => r.data.startsWith(m) && +r.data.slice(8, 10) > D && !skip.has(r.account) && !isPayroll(r) && !billKeys.has(norm(r.sprzedawca)))
++    .reduce((s, r) => s + (r.kierunek === "przychód" ? r.kwota : -r.kwota), 0)));
++
++  const balances = input.balances.filter((b) => !skip.has(b.account));
++  const balanceNow = balances.length ? balances.reduce((s, b) => s + b.balance, 0) : null;
++  const end = balanceNow === null ? null : balanceNow + expectedPay - unpaid + otherFlow;
++
++  const cash = input.manual.filter((t) => !isImportedCopy(t) && t.status !== "do_uzupelnienia" && t.kierunek === "wydatek");
++  const spent = sum(expenses.filter((r) => r.data.startsWith(month))) + sum(cash.filter((r) => r.data.startsWith(month)));
++  const typicalSpent = median(history.map((m) => sum(expenses.filter((r) => r.data.startsWith(m) && +r.data.slice(8, 10) <= (D || 31)))));
++
++  return { month, dataTo, items: visible, unpaid, expectedPay, otherFlow, balanceNow, end, spent, typicalSpent, fewData: history.length < 3 };
++}
++
++export interface Draft {
++  type: "faktura" | "stała" | "kredyt" | "gotówka"; name: string; amount: number; date: string; count: number;
++}
++
++const toNumber = (s: string) => +s.replace(/[\s\u00a0]/g, "").replace(",", ".");
++const AMOUNT = /(\d{1,3}(?:[ \u00a0]\d{3})+|\d+)([.,]\d{2})?\s*(zł|zl|pln)|(\d{1,3}(?:[ \u00a0]\d{3})+|\d+),\d{2}(?!\d)/gi;
++const DATE = /\b(\d{4})-(\d{2})-(\d{2})\b|\b(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})\b/g;
++const iso = (m: RegExpMatchArray) => (m[1] ? `${m[1]}-${m[2]}-${m[3]}` : `${m[6]}-${pad(+m[5])}-${pad(+m[4])}`);
++
++/** Jeden blok tekstu (oddzielony pustą linią) = jedna pozycja. */
++export function parseText(text: string, today: string): Draft[] {
++  return text.split(/\n\s*\n/).map((b) => b.trim()).filter(Boolean).map((block) => {
++    const low = block.toLowerCase();
++    const noDates = block.replace(DATE, " ");
++    const key = noDates.match(/(?:do zapłaty|kwota|razem|należność|rata)[^\d\n]{0,20}((?:\d{1,3}(?:[ \u00a0]\d{3})+|\d+)(?:[.,]\d{2})?)\s*(?:zł|zl|pln)?/i);
++    const all = [...noDates.matchAll(AMOUNT)].map((m) => toNumber(m[0].replace(/zł|zl|pln/i, "")));
++    const count = +(low.match(/(\d{1,3})\s*rat/)?.[1] || 0);
++    const amount = key && !/^\s*rat/i.test(noDates.slice((key.index || 0) + key[0].length)) ? toNumber(key[1]) : all[0] || 0;
++    const due = block.match(/(?:termin|płatn|do dnia|pierwsza)[^\d\n]{0,30}((?:\d{4}-\d{2}-\d{2})|(?:\d{1,2}[.\/-]\d{1,2}[.\/-]\d{4}))/i);
++    const dates = [...(due ? due[1] : block).matchAll(DATE)].map(iso);
++    const day = low.match(/(?:do|dnia)\s+(\d{1,2})\.?\s*(?:dnia\s*)?(?:każdego|co)\b/)?.[1];
++    const type: Draft["type"] = /kredyt|pożyczk|\brat(a|y)?\b|\d+\s*rat/.test(low) ? "kredyt"
++      : /abonament|miesięczn|co miesiąc|każdego miesiąca|czynsz|umowa/.test(low) ? "stała"
++      : /paragon|gotówk|wydał|kupi/.test(low) ? "gotówka" : "faktura";
++    const label = block.match(/(?:sprzedawca|odbiorca|wystawca|firma|nazwa)\s*:\s*(.+)/i)?.[1];
++    const name = (label || block.split("\n")[0].split(/,|\brata\b|\bdo \d/i)[0]).replace(DATE, "").replace(AMOUNT, "").replace(/\s{2,}/g, " ").replace(/[,;:\-–\s]+$/, "").slice(0, 60).trim();
++    const date = dates[dates.length - 1] || (day ? dueIn(today.slice(0, 7), +day) : today);
++    return { type, name: name || "Bez nazwy", amount, date, count: count || (type === "kredyt" ? 12 : 0) };
++  });
++}
++
++export function installments(d: Draft) {
++  return Array.from({ length: d.count }, (_, i) => ({
++    numer: i + 1, kwota: d.amount, data: dueIn(addMonths(d.date.slice(0, 7), i), +d.date.slice(8, 10)), status: "oczekuje",
++  }));
++}
++
++// Liczniki – wzory z kalkulatorów w repozytorium marcin-platform.
++export const MEDIA = {
++  prad: { label: "Prąd", fields: { start: "2026-11-20", odczyt: "2026-12-04", koniec: "2026-12-04", p1: 14094.8, c1: 14128.5, p2: 317.4, c2: 348.4, p3: 1646.1, c3: 1749.2, s1: 0.487, s2: 0.795, s3: 0.435, d1: 0.2638, d2: 0.4333, d3: 0.0827, stale: 43.08, vat: 23 } },
++  gaz: { label: "Gaz", fields: { start: "2026-10-30", odczyt: "2026-11-30", p1: 2470, c1: 2595, wsp: 11.307, paliwo: 0.19729, dystr: 0.06766, stale: 23.25, vat: 23 } },
++  woda: { label: "Woda", fields: { start: "2026-07-01", odczyt: "2026-11-07", koniec: "2026-12-31", p1: 252, c1: 294.6, zaliczka: 60, cena: 14.81 } },
++} as const;
++
++export function mediaForecast(kind: keyof typeof MEDIA, f: any) {
++  const d = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
++  const n = (k: string) => +String(f[k] ?? 0).replace(",", ".") || 0;
++  const use = (i: number) => Math.max(0, n(`c${i}`) - n(`p${i}`));
++  if (kind === "gaz") {
++    const passed = Math.max(1, d(f.start, f.odczyt));
++    const last = new Date(+f.odczyt.slice(0, 4), +f.odczyt.slice(5, 7), 0).getDate();
++    const units = (use(1) / passed) * (passed + last - +f.odczyt.slice(8, 10));
++    const cost = (units * n("wsp") * (n("paliwo") + n("dystr")) + n("stale")) * (1 + n("vat") / 100);
++    return { units, cost, unit: "m³" };
++  }
++  const total = Math.max(1, d(f.start, f.koniec) + (kind === "woda" ? 1 : 0));
++  const passed = Math.min(total, Math.max(1, d(f.start, f.odczyt)));
++  const ratio = total / passed;
++  if (kind === "woda") {
++    const units = use(1) * ratio;
++    return { units, cost: (units - n("zaliczka")) * n("cena"), unit: "m³" };
++  }
++  const units = (use(1) + use(2) + use(3)) * ratio;
++  const net = [1, 2, 3].reduce((s, i) => s + use(i) * ratio * (n(`s${i}`) + n(`d${i}`)), 0) + n("stale");
++  return { units, cost: net * (1 + n("vat") / 100), unit: "kWh" };
++}
++
++export const vendorFrom = (name: string) => name.replace(/\b(faktura|rachunek|abonament|kredyt|pożyczka|umowa|rata|czynsz|paragon)\b/gi, "").replace(/\s{2,}/g, " ").trim();
+diff --git a/src/v2/ui.tsx b/src/v2/ui.tsx
+new file mode 100644
+index 0000000..63e107e
+--- /dev/null
++++ b/src/v2/ui.tsx
+@@ -0,0 +1,45 @@
++import { ReactNode } from "react";
++import { useStore } from "@/lib/store";
++import { Item, zl } from "./logic";
++
++export const box = "bg-[#141414] border border-[#2a2a2a] rounded-xl p-4";
++export const input = "w-full bg-[#1e1e1e] border border-[#2a2a2a] rounded-lg px-3 py-2 text-[#eaeaea]";
++export const btn = "px-3 py-2 rounded-lg text-sm font-bold bg-[#1e1e1e] border border-[#2a2a2a]";
++export const primary = "px-4 py-2 rounded-lg text-sm font-bold bg-[#e61e1e] text-white disabled:opacity-40";
++export const Card = ({ title, children }: { title?: string; children: ReactNode }) => (
++  <section className={box}>{title && <h2 className="font-black mb-3">{title}</h2>}{children}</section>
++);
++const COLOR: Record<string, string> = { "zapłacone": "text-green-500", "do zapłaty": "text-yellow-400", "po terminie": "text-red-500", "brak danych": "text-[#8a8a8a]" };
++
++export function ItemRow({ item }: { item: Item }) {
++  const { data, add, update } = useStore();
++  const markPaid = async () => {
++    if (item.source === "szablon") {
++      const t: any = data.templates.find((x: any) => x.id === item.id);
++      await update("templates", item.id!, { ["opłacone"]: { ...(t?.["opłacone"] || {}), [item.month]: true } } as any);
++    } else if (item.source === "rata") {
++      const o: any = data.obligations.find((x: any) => x.id === item.id);
++      await update("obligations", item.id!, { harmonogram: o.harmonogram.map((i: any) => i.numer === item.no ? { ...i, status: "zapłacona" } : i) } as any);
++    }
++  };
++  const track = (aktywny: boolean) => add("templates", {
++    nazwa: item.name, sprzedawca: item.vendor, kwota: Math.round(item.amount * 100) / 100,
++    okres: "miesiąc", ["dzieńPłatności"]: +item.due.slice(8), termin: item.due, aktywny,
++  } as any);
++  return (
++    <div className="flex flex-wrap items-center gap-2 py-2 border-b border-[#2a2a2a] last:border-0">
++      <div className="flex-1 min-w-[10rem]">
++        <p className="font-bold">{item.name}</p>
++        <p className="text-xs text-[#8a8a8a]">termin {item.due}{item.source === "wykryte" ? " · wykryte z historii" : ""}</p>
++      </div>
++      <div className="text-right">
++        <p className="font-bold">{zl(item.amount)}</p>
++        <p className={`text-xs font-bold ${COLOR[item.status]}`}>{item.status}</p>
++      </div>
++      {item.source === "wykryte" ? (<>
++        <button className={btn} onClick={() => track(true)}>Śledź</button>
++        <button className={btn} onClick={() => track(false)}>To nie rachunek</button>
++      </>) : item.status !== "zapłacone" && <button className={btn} onClick={markPaid}>Zapłacone</button>}
++    </div>
++  );
++}
